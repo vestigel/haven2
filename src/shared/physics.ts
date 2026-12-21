@@ -1,5 +1,5 @@
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
-import { bounds, nearby, surface, inTunnel, wedges } from './map.ts'
+import { bounds, nearby, surface, inTunnel, wedges, stairSteps } from './map.ts'
 import { hitbox, type Body, type SceneState } from './state.ts'
 
 export function velocity(b: Body) {
@@ -183,7 +183,27 @@ function integrateSlice(
     b[axis] += sign * Math.min(dx, dz)
     if (b[v] * sign < 0) b[v] *= car ? -0.32 : projectile ? -0.55 : 0
   }
-  for (const p of nearby(b.x, b.z, 3)) if (!s.removed.has(p.id)) collide(p, p.id)
+  let stepDown = false
+  for (const p of nearby(b.x, b.z, Math.max(shape.w, shape.d) / 2 + 0.2, b.y, b.h / 2 + 0.32)) {
+    if (s.removed.has(p.id)) continue
+    if (p.kind === 'stairs') {
+      for (const tread of stairSteps(p)) {
+        const top = tread.y + tread.h / 2
+        if (
+          was &&
+          !car &&
+          b.vy <= 0 &&
+          Math.abs(top - base) < 0.28 &&
+          Math.abs(tread.x - b.x) < (tread.w + b.w) / 2 &&
+          Math.abs(tread.z - b.z) < (tread.d + b.d) / 2
+        ) {
+          stepDown = true
+          floor = Math.max(floor, top)
+        } else collide(tread, p.id)
+      }
+    } else collide(p, p.id)
+  }
+  if (stepDown && floor < base && b.vy <= 0) b.y = floor + b.h / 2
   for (const p of s.bodies.values()) {
     if (p === b || p.holder || Math.abs(p.x - b.x) > 7) continue
     if (p.kind === 'block') collide(p, -1)

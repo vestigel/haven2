@@ -1,8 +1,9 @@
 import * as T from 'three'
-import type { Body } from '../shared/state.ts'
+import { skinTones, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 import { ground, type Crater } from '../shared/map.ts'
 
+export const shirts = ['#f7b12b', '#32bbac', '#fff7e2', '#eb4273', '#4477d9', '#9466c0', '#25c4ea']
 const ink = '#172136',
   white = '#fff5db'
 function gun(parent: T.Object3D, i: number) {
@@ -38,10 +39,9 @@ function gun(parent: T.Object3D, i: number) {
 }
 export function person(parent: T.Group, b: Body) {
   const player = b.kind === 'player'
-  const skin = ['#bf754b', '#744330', '#f2a97c', '#985333', '#cf865a', '#67392b', '#f4b994'][b.style]
-  const shirt = player
-    ? '#ff5128'
-    : ['#f7b12b', '#32bbac', '#fff7e2', '#eb4273', '#4477d9', '#9466c0', '#25c4ea'][b.style]
+  const skin = skinTones[(player ? b.style : b.id * 5) % skinTones.length]
+  const hair = ['#332636', '#824831', '#d89e56', '#472d26', '#c0b1a1'][b.id % 5]
+  const shirt = player ? '#ff5128' : shirts[b.style]
   const segments: T.Group[] = []
   const joints = (x: number, y: number, z: number) => {
     const group = new T.Group()
@@ -78,14 +78,14 @@ export function person(parent: T.Group, b: Body) {
     m.box('#322631', k * 0.086, 0.185, -0.176, 0.042, 0.05, 0.027)
     m.box('#241d25', k * 0.089, 0.231, -0.182, 0.079, 0.024, 0.026)
   }
-  m.box('#251e26', 0, 0.326, 0.024, 0.373, 0.187, 0.365)
-  m.box('#241d25', 0, 0.204, 0.132, 0.37, 0.18, 0.126)
-  if (player || b.style % 3 === 0) {
+  m.box(hair, 0, 0.326, 0.024, 0.373, 0.187, 0.365)
+  m.box(hair, 0, 0.204, 0.132, 0.37, 0.18, 0.126)
+  if ((player && b.id % 3 === 0) || (!player && b.style % 3 === 0)) {
     m.cyl(ink, 0, 0.371, 0.011, 0.247, 0.175, 0, 0, 10, 0.86)
     m.cyl('#252a39', 0, 0.46, 0, 0.214, 0.078, 0, 0, 10, 0.64)
     m.box('#141b29', 0, 0.306, player ? 0.22 : -0.217, 0.388, 0.048, 0.275, -0.083)
     m.box('#f15a25', 0, 0.387, 0.24, 0.11, 0.047, 0.028)
-  } else if (b.style % 2 === 1) m.box('#34232c', 0, 0.18, 0.175, 0.396, 0.433, 0.194)
+  } else if (!player && b.style % 2 === 1) m.box(hair, 0, 0.18, 0.175, 0.396, 0.433, 0.194)
   m.mesh(head)
   for (const k of [-1, 1]) {
     const arm = joints(k * 0.342, 0.364, 0)
@@ -129,8 +129,8 @@ export function person(parent: T.Group, b: Body) {
         s.rotation.set(0, 0, 0)
       })
     }
-    weapon.visible = true
-    const speed = Math.hypot(p.vx, p.vz)
+    weapon.visible = !p.ladder
+    const speed = p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
     phase += dt * Math.min(14, speed * 3.3)
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
     const lift = Math.abs(swing) * 0.072
@@ -141,11 +141,17 @@ export function person(parent: T.Group, b: Body) {
       const k = i ? 1 : -1,
         arm = segments[2 + i * 2],
         leg = segments[3 + i * 2]
-      leg.rotation.x = p.grounded ? swing * k + 0.149 * k : k * 0.48
+      leg.rotation.x = p.ladder ? 0.55 + swing * k * 0.55 : p.grounded ? swing * k + 0.149 * k : k * 0.48
       leg.rotation.z = k * 0.086
-      arm.rotation.x = player ? (i ? 1.54 + p.pitch : 1.34 + p.pitch) : swing * -k
+      arm.rotation.x = p.ladder
+        ? 2.3 - swing * k * 0.65
+        : player
+          ? i
+            ? 1.54 + p.pitch
+            : 1.34 + p.pitch
+          : swing * -k
       arm.rotation.order = 'YXZ'
-      arm.rotation.y = player ? (i ? 0.05 : -0.87) : 0
+      arm.rotation.y = player && !p.ladder ? (i ? 0.05 : -0.87) : 0
     }
     weapon.position.set(0.43, 0.37 + 0.57 * Math.sin(p.pitch), -0.49 * Math.cos(p.pitch))
     weapon.rotation.x = p.pitch - 0.15
@@ -155,6 +161,8 @@ export function person(parent: T.Group, b: Body) {
 // Verlet joints. The server owns the center of mass and collisions while the
 // client solves articulated limbs against the terrain without networking bones.
 class Ragdoll {
+  rest = 0
+  delta = new T.Vector3()
   points: T.Vector3[] = []
   previous: T.Vector3[] = []
   links: [number, number, number][] = []
@@ -191,11 +199,14 @@ class Ragdoll {
       this.links.push([a, c, this.points[a].distanceTo(this.points[c])])
   }
   move(parent: T.Group, segments: T.Group[], dt: number, p: Body, craters: Crater[]) {
+    parent.rotation.set(0, 0, 0)
+    this.rest = p.grounded && Math.hypot(p.vx, p.vz) < 0.01 ? this.rest + dt : 0
+    if (this.rest > 2) return
     const a = this.points
     for (let i = 0; i < a.length; i++) {
       const point = a[i],
         last = this.previous[i],
-        v = point.clone().sub(last).multiplyScalar(0.96)
+        v = this.delta.copy(point).sub(last).multiplyScalar(0.96)
       last.copy(point)
       point.add(v)
       point.y -= 18 * dt * dt
@@ -204,14 +215,13 @@ class Ragdoll {
     }
     for (let pass = 0; pass < 6; pass++) {
       for (const [u, v, len] of this.links) {
-        const delta = a[v].clone().sub(a[u])
+        const delta = this.delta.copy(a[v]).sub(a[u])
         delta.multiplyScalar(0.5 * (1 - len / Math.max(delta.length(), 0.001)))
         a[u].add(delta)
         a[v].sub(delta)
       }
       for (const v of a) v.y = Math.max(v.y, ground(v.x, v.z, craters, p.y < 9) + 0.17, p.y - p.h / 2 + 0.15)
     }
-    parent.rotation.set(0, 0, 0)
     ;[
       [0, 1],
       [1, 2],
@@ -222,7 +232,10 @@ class Ragdoll {
     ].forEach(([u, v], i) => {
       const g = segments[i]
       g.position.copy(a[u]).sub(parent.position)
-      g.quaternion.setFromUnitVectors(new T.Vector3(0, i < 2 ? 1 : -1, 0), a[v].clone().sub(a[u]).normalize())
+      g.quaternion.setFromUnitVectors(
+        new T.Vector3(0, i < 2 ? 1 : -1, 0),
+        this.delta.copy(a[v]).sub(a[u]).normalize(),
+      )
     })
   }
 }

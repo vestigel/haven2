@@ -211,19 +211,41 @@ export function landscape(scene: T.Scene, low: boolean) {
   geometry.setAttribute('color', colors)
   const heights = Float32Array.from({ length: pos.count }, (_, i) => ground(pos.getX(i), pos.getZ(i)))
   let old: Crater[] = []
-  const rebuild = (craters: Crater[]) => {
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i),
-        z = pos.getZ(i)
-      const h = craters.length ? ground(x, z, craters) : heights[i]
+  for (let i = 0; i < pos.count; i++) pos.setY(i, heights[i])
+  colors.array.fill(1)
+  geometry.computeVertexNormals()
+  const normals = geometry.getAttribute('normal') as T.BufferAttribute
+  const stride = mapWidth / 2 + 1
+  // A blast changes only the terrain under its footprint. Revisit the old
+  // footprints too, so overlapping craters heal correctly when one expires.
+  function rebuild(craters: Crater[]) {
+    const affected = new Set<number>()
+    for (const c of [...old, ...craters]) {
+      const x0 = Math.max(0, Math.floor((c.x - bounds.west - c.radius) / 2))
+      const x1 = Math.min(stride - 1, Math.ceil((c.x - bounds.west + c.radius) / 2))
+      const z0 = Math.max(0, Math.floor((c.z - bounds.north - c.radius) / 2))
+      const z1 = Math.min(mapDepth / 2, Math.ceil((c.z - bounds.north + c.radius) / 2))
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) affected.add(z * stride + x)
+    }
+    for (const i of affected) {
+      const h = ground(pos.getX(i), pos.getZ(i), craters)
       pos.setY(i, h)
       const t = Math.max(0.12, 1 - (heights[i] - h) * 0.68)
       colors.setXYZ(i, t, t ** 1.55, t * t)
     }
-    pos.needsUpdate = colors.needsUpdate = true
-    geometry.computeVertexNormals()
+    const normal = new T.Vector3()
+    for (const i of affected) {
+      if (!(i % stride) || i % stride === stride - 1 || i < stride || i >= pos.count - stride) continue
+      normal
+        .set(pos.getY(i - 1) - pos.getY(i + 1), 4, pos.getY(i - stride) - pos.getY(i + stride))
+        .normalize()
+      normals.setXYZ(i, normal.x, normal.y, normal.z)
+    }
+    for (const attr of [pos as T.BufferAttribute, colors, normals]) {
+      for (const i of affected) attr.addUpdateRange(3 * i, 3)
+      attr.needsUpdate = true
+    }
   }
-  rebuild([])
   const mat = new T.MeshLambertMaterial({ map, vertexColors: true })
   // Add road paint in world units so lane markings stay crisp underfoot.
   mat.onBeforeCompile = (shader) => {
@@ -268,7 +290,6 @@ export function landscape(scene: T.Scene, low: boolean) {
     tile.boundingSphere = new T.Sphere(center, 55)
     // Always keep the tiles with tunnel entrances at full detail.
     if (indices.length === cells * cells * 6) {
-      const stride = mapWidth / 2 + 1
       const first = cells * (row * stride + col)
       levels.push({ tile, center, near: tile.index!, far: distantTile(first, stride) })
     }
@@ -348,7 +369,9 @@ export function landscape(scene: T.Scene, low: boolean) {
     if (old.length !== craters.length || craters.some((c, i) => old[i].until !== c.until)) {
       rebuild(craters)
       old = craters.slice()
+      return true
     }
+    return false
   }
 }
 // Vertical coastal rock faces meet the final terrain vertices exactly. A low,
@@ -473,7 +496,16 @@ function scenery(scene: T.Scene) {
       h = rng() * 75 + 25
     const glass = ['#3b8b9f', '#49778c', '#59acc4', '#5e8799'][i % 4]
     skyline.box(glass, x, h / 2, z, w, h, w)
-    for (let y = 2; y < h; y += 3.8) skyline.box('#9fced6', x, y, z, w + 0.4, 0.6, w + 0.4)
+    for (let y = 2; y < h; y += 4.5) {
+      const u = w / 2 + 0.2
+      skyline.face(
+        '#9fced6',
+        [x - u, y, z + u],
+        [x + u, y, z + u],
+        [x + u, y + 0.6, z + u],
+        [x - u, y + 0.6, z + u],
+      )
+    }
     skyline.box('#dfe8ed', x, h, z, w + 1, 1.6, w + 1)
     skyline.box('#7893a4', x, h + 2, z, w * 0.55, 4, w * 0.55)
     for (const k of [-1, 1]) skyline.box('#d0ddd9', x + (k * w) / 2, h / 2, z, 0.9, h, w + 0.77)

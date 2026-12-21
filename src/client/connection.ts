@@ -1,13 +1,14 @@
 import { Simulation } from '../shared/simulation.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, type Packet } from '../shared/wire.ts'
-import { STEP, type SceneState, type Effect, type Input } from '../shared/state.ts'
+import { STEP, skinTones, type SceneState, type Effect, type Input } from '../shared/state.ts'
 
 const empty = (): SceneState => ({ bodies: new Map(), craters: [], removed: new Map() })
 const url = new URL(location.href)
 export const room = url.searchParams.get('room')?.match(/^[a-z0-9-]{1,32}$/)?.[0] || 'ocean'
 export const nickname = localStorage.getItem('name') || 'Player ' + Math.floor(100 + Math.random() * 900)
 
+const tone = Number(localStorage.getItem('tone') ?? Math.floor(Math.random() * skinTones.length))
 export class Connection {
   target = empty()
   scene = empty()
@@ -28,7 +29,7 @@ export class Connection {
   offline() {
     this.socket?.close()
     const sim = (this.local = new Simulation())
-    this.id = sim.join(nickname)
+    this.id = sim.join(nickname, tone)
     this.target = sim
     this.scene = empty()
     this.status = 'Solo'
@@ -40,7 +41,9 @@ export class Connection {
         '/room/' +
         room +
         '?name=' +
-        encodeURIComponent(nickname),
+        encodeURIComponent(nickname) +
+        '&tone=' +
+        tone,
     ))
     const watchdog = setTimeout(() => {
       if (!this.id) this.offline()
@@ -121,6 +124,7 @@ export class Connection {
     const scene = this.scene,
       src = this.target
     scene.removed = src.removed
+    scene.falling = src.falling
     scene.craters = src.craters
     // Advance between fixed simulation ticks as well as between network packets.
     const lead = this.local ? this.elapsed : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)

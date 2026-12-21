@@ -147,28 +147,36 @@ test('player health, infinite weapon selection and no fall or self damage', () =
   assert.equal(p.hp, 100)
   assert.equal(p.weapon, 3)
 })
-test('a gravity-gun wall becomes a physical, stackable block and resets', () => {
+test('the gravity gun pulls two real wall panels clear, stacks them in the street and resets', () => {
   const { s, p, input, ticks } = game()
-  Object.assign(input, { weapon: 4, yaw: -Math.PI / 2, pitch: -0.05, fire: true })
-  ticks(1)
-  input.fire = false
-  ticks(30)
-  const b = s.bodies.get(p.held)!
-  assert.equal(parts[b.source].kind, 'wall')
-  assert.ok(s.removed.has(b.source))
-  input.use = true
-  ticks(1)
-  assert.equal(b.y, b.h / 2)
-  const top = s.create('block', b.x, 5, b.z, b.w, b.h, b.d)
-  top.until = s.now + RESET
-  hold(s, p, top)
-  release(s, p, false)
-  ticks(5)
-  assert.equal(top.y, b.y + b.h)
+  function place(pitch: number, level: number) {
+    Object.assign(input, { weapon: 4, yaw: -Math.PI / 2, pitch, fire: true })
+    ticks(1)
+    input.fire = false
+    ticks(40)
+    const block = s.bodies.get(p.held)!
+    const panel = parts[block.source]
+    assert.equal(panel.kind, 'wall')
+    assert.equal(panel.level, level)
+    assert.ok(s.removed.has(panel.id))
+    assert.ok(block.x - panel.x > 8, 'panel left the building')
+    input.use = true
+    ticks(5)
+    return block
+  }
+  const bottom = place(-0.05, 0)
+  assert.equal(bottom.y, bottom.h / 2)
+  const top = place(0.265, 1)
+  assert.notEqual(top.id, bottom.id)
+  assert.equal(top.x, bottom.x)
+  assert.equal(top.z, bottom.z)
+  assert.equal(top.y, bottom.y + bottom.h)
   s.now += RESET + 10
   s.restore()
-  assert.ok(!s.bodies.has(b.id))
-  assert.ok(!s.removed.has(b.source))
+  for (const block of [bottom, top]) {
+    assert.ok(!s.bodies.has(block.id))
+    assert.ok(!s.removed.has(block.source))
+  }
 })
 test('cars lift off the ramp and can fire while airborne', () => {
   const { s, p, input, ticks } = game(),
@@ -196,7 +204,7 @@ test('NPCs stay passive after gunfire, damage and grabbing, and can still ragdol
   input.fire = false
   ticks(120)
   assert.equal(p.hp, 100)
-  assert.ok(n.hp > 0)
+  assert.equal(n.hp, 0)
   hold(s, p, n)
   release(s, p, true)
   assert.ok(n.stun > 0 && n.vz < -20)
@@ -214,7 +222,7 @@ test('solid pedestrians cannot walk through a stationary player or be crossed on
   ticks(10)
   assert.ok(n.z <= p.z - 0.699)
 })
-test('NPC routes cover every district, including after mass respawn and migrating a version one room', () => {
+test('NPCs stay dead beyond the old respawn timer and across room reloads', () => {
   const { s, ticks } = game()
   const crowd = (sim: Simulation) => [...sim.bodies.values()].filter((b) => b.kind === 'npc')
   function check(sim: Simulation) {
@@ -234,8 +242,11 @@ test('NPC routes cover every district, including after mass respawn and migratin
   for (const b of crowd(s)) s.hurt(b, 200, 0)
   s.now += 46000
   ticks(1)
-  check(s)
-  const old = s.save()
+  assert.ok(crowd(s).every((n) => !n.hp))
+  const reloaded = new Simulation(s.now, s.save())
+  assert.equal(crowd(reloaded).length, crowd(s).length)
+  assert.ok(crowd(reloaded).every((n) => !n.hp))
+  const old = new Simulation(s.now).save()
   old.bodies = old.bodies.filter((b) => b.kind !== 'npc' || b.id < 45)
   for (const b of old.bodies) if (b.kind === 'npc') b.source = -1
   check(new Simulation(s.now, old))
@@ -317,7 +328,7 @@ test('room frames replicate changes, extras and departures', () => {
   const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
   decode(scene, encoder.snapshot(s, true))
   const q = s.join('Buddy')
-  s.breakPart(parts[8])
+  s.breakPart(parts[8], 'blast')
   ticks(2)
   s.bodies.get(q)!.hp = 55
   decode(scene, encoder.snapshot(s, false))

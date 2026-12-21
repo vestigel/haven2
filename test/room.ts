@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
+import { parts } from '../src/shared/map.ts'
 import { idle, type SceneState } from '../src/shared/state.ts'
 import { decode, type Packet } from '../src/shared/wire.ts'
 const origin = process.argv[2] || 'http://localhost:3000'
@@ -14,7 +15,9 @@ async function until(cond: () => unknown, label: string) {
   }
 }
 async function join(name: string) {
-  const ws = new WebSocket(origin.replace('http', 'ws') + '/room/' + key + '?name=' + name, { origin })
+  const ws = new WebSocket(origin.replace('http', 'ws') + '/room/' + key + '?name=' + name + '&tone=6', {
+    origin,
+  })
   const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
   let id = 0
   ws.on('message', (frame) => {
@@ -31,11 +34,17 @@ try {
   await until(() => a.scene.bodies.has(b.id), 'second player')
   const peer = b.scene.bodies.get(a.id)!
   assert.equal(peer.name, 'One')
+  assert.equal(peer.style, 6)
   const z = peer.z
   a.ws.send(JSON.stringify({ ...idle(), move: 1 }))
   await until(() => z - peer.z > 1, 'movement replicated')
   a.ws.send(JSON.stringify({ ...idle(), weapon: 4, yaw: -1.57, pitch: -0.05, fire: true }))
   await until(() => peer.held && b.scene.removed.size, 'gravity gun and destruction replicated')
+  a.ws.send(JSON.stringify({ ...idle(), weapon: 4, yaw: -1.57, pitch: -0.05 }))
+  const panel = b.scene.bodies.get(peer.held)!
+  assert.equal(panel.kind, 'block')
+  assert.equal(parts[panel.source].kind, 'wall')
+  await until(() => panel.x - parts[panel.source].x > 7, 'wall pulled clear on second client')
   a.ws.send(JSON.stringify({ ...idle(), use: true }))
   await until(() => !peer.held, 'block release')
   // Move far enough apart to see the drone replicated before detonation.

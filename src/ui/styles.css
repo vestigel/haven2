@@ -805,3 +805,29 @@ h1 {
     display: none;
   }
 }
+
+#tones {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  margin: 1px 4px 10px;
+}
+#content #tones button {
+  padding: 0;
+  height: 36px;
+  border: 1px solid #ffffff36;
+  border-radius: 9px;
+}
+#tones button[aria-pressed='true'] {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+#tones button[aria-pressed='true']::after {
+  content: '✓';
+  color: white;
+  background: var(--ink);
+  border-radius: 50%;
+  width: 18px;
+  line-height: 18px;
+  font-size: 13px;
+}

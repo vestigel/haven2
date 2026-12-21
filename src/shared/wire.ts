@@ -22,6 +22,7 @@ const fields = [
   'target',
   'grounded',
   'owner',
+  'ladder',
 ] as const
 const round = (n: number) => Math.round(n * 100) / 100
 type Row = ReturnType<typeof row>
@@ -35,6 +36,7 @@ export type Packet = {
   update: Row[]
   gone: number[]
   effects: Effect[]
+  falling?: [number, number][]
   removed?: number[]
   craters?: Crater[]
   derailed: boolean
@@ -43,6 +45,7 @@ export type Packet = {
 export class Encoder {
   cache = new Map<number, string>()
   terrain = ''
+  wasFalling = false
   snapshot(sim: Simulation, full: boolean): Packet {
     const packet: Packet = {
       create: [],
@@ -51,6 +54,9 @@ export class Encoder {
       effects: sim.effects.splice(0, 128),
       derailed: !!sim.derailed,
     }
+    if (sim.falling.size || this.wasFalling || full)
+      packet.falling = Array.from(sim.falling, ([id, d]) => [id, round(d)])
+    this.wasFalling = sim.falling.size > 0
     for (const b of sim.bodies.values()) {
       const r = row(b),
         key = r.join('/')
@@ -86,6 +92,7 @@ export function decode(s: SceneState, packet: Packet) {
       })
   }
   for (const id of packet.gone) s.bodies.delete(id)
+  if (packet.falling) s.falling = new Map(packet.falling)
   if (packet.removed) s.removed = new Map(packet.removed.map((v) => [v, 1]))
   if (packet.craters) s.craters = packet.craters
 }

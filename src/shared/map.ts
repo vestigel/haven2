@@ -96,7 +96,7 @@ export const district = (p: Point) =>
 
 export type Part = Box & {
   id: number
-  kind: 'wall' | 'roof' | 'palm' | 'light' | 'crate' | 'signal'
+  kind: 'wall' | 'entry' | 'floor' | 'stairs' | 'roof' | 'palm' | 'light' | 'crate' | 'signal'
   side: number
   style: number
   level: number
@@ -126,15 +126,25 @@ function part(
       grid.get(k)!.push(p)
     }
 }
-export function nearby(x: number, z: number, r: number) {
+export function nearby(x: number, z: number, r: number, y = 0, halfHeight = Infinity) {
   const result = new Set<Part>()
   for (let a = Math.floor((x - r) / 10); a <= Math.floor((x + r) / 10); a++)
     for (let b = Math.floor((z - r) / 10); b <= Math.floor((z + r) / 10); b++) {
       const group = grid.get(a * 1000 + b)
-      if (group) for (const p of group) result.add(p)
+      if (group)
+        for (const p of group)
+          if (
+            Math.abs(p.y - y) <= halfHeight + p.h / 2 &&
+            Math.abs(p.x - x) <= r + p.w / 2 &&
+            Math.abs(p.z - z) <= r + p.d / 2
+          )
+            result.add(p)
     }
   return result
 }
+export const storey = 3.6
+export const ladders: { x: number; z: number; top: number; anchors: number[] }[] = []
+export const ladderPanels = new Set<number>()
 export const buildings: { x: number; z: number; w: number; d: number; floors: number; style: number }[] = []
 function building(x: number, z: number, nx: number, nz: number, floors: number, style: number) {
   const id = buildings.length,
@@ -196,7 +206,7 @@ for (const z of [-92, -70, -53, -32, -15, 1, 17, 39, 57, 76, 98]) {
   part('palm', 11, 3.4, z, 0.55, 6.8, 0.55, Math.floor(rng() * 4))
   if (z !== 1) part('palm', -10, 3.4, z + 2, 0.55, 6.8, 0.55, Math.floor(rng() * 4))
   for (const x of [-149, -96, -63, -43]) {
-    part('palm', x, 3.4, z, 0.55, 6.8, 0.55, Math.floor(rng() * 4))
+    part('palm', x === -43 && z === 98 ? -41.2 : x, 3.4, z, 0.55, 6.8, 0.55, Math.floor(rng() * 4))
   }
 }
 for (let z = -150; z < 160; z += 8 + 10 * rng()) {
@@ -219,6 +229,79 @@ for (const [x, z] of [
   [15, -34],
 ])
   part('crate', x, 0.6, z, 1.2, 1.2, 1.2)
+
+// All original wall and roof IDs are stable across saved rooms. Cut out
+// entrances and append the interior pieces only after the original city.
+export const buildingParts = buildings.map(() => [] as Part[])
+for (const [id, b] of buildings.entries()) {
+  const front = b.z > 90 ? -1 : 1
+  const doorX = b.x - (b.w % 8 ? 4 : 2)
+  const walls = parts.filter((p) => p.building === id && p.kind === 'wall')
+  const door = walls.find((p) => p.level === 0 && p.side === (front > 0 ? 0 : 2) && p.x === doorX)!
+  door.kind = 'entry'
+  door.h = 0.8
+  door.y = storey - door.h / 2
+  const ladderZ = b.z + Math.max(0, b.d / 2 - 6)
+  const anchors = walls.filter((p) => p.side === 1 && p.z === ladderZ).map((p) => p.id)
+  for (const anchor of anchors) ladderPanels.add(anchor)
+  ladders.push({ x: b.x + b.w / 2 + 0.62, z: ladderZ, top: b.floors * storey + 0.34, anchors })
+
+  // A through lane next to each flight leads back to the start of the next
+  // flight, even in the shallow shop buildings along the edge of town.
+  const stairZ = b.z - front * (b.d === 4 ? 0.76 : 1.25)
+  const width = b.d === 4 ? 1.48 : 2.2
+  const left = b.x - 3.6,
+    right = b.x + 3.6
+  for (let level = 0; level < b.floors; level++) {
+    const deck = level * storey
+    const slab = (x0: number, x1: number, z0: number, z1: number) => {
+      for (let x = x0; x < x1 - 0.01; x += 4)
+        for (let z = z0; z < z1 - 0.01; z += 4) {
+          const w = Math.min(4, x1 - x),
+            d = Math.min(4, z1 - z)
+          part('floor', x + w / 2, deck - 0.1, z + d / 2, w, 0.2, d, b.style, level, 0, id)
+        }
+    }
+    const west = b.x - b.w / 2,
+      east = b.x + b.w / 2,
+      north = b.z - b.d / 2,
+      south = b.z + b.d / 2
+    if (level === 0) slab(west, east, north, south)
+    else {
+      slab(west, left, north, south)
+      slab(right, east, north, south)
+      slab(left, right, north, stairZ - width / 2)
+      slab(left, right, stairZ + width / 2, south)
+    }
+    if (level + 1 < b.floors)
+      part('stairs', b.x, deck + storey / 2, stairZ, 7.2, storey, width, b.style, level, 0, id)
+  }
+}
+for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)
+
+// Separate treads leave usable space under the flight and an open line of
+// sight above it. They all belong to one removable stair assembly.
+export const steps = 18
+const treads = new Map<number, Box[]>()
+for (const p of parts)
+  if (p.kind === 'stairs') {
+    const w = p.w / steps,
+      h = p.h / steps
+    treads.set(
+      p.id,
+      Array.from({ length: steps }, (_, i) => ({
+        x: p.x - p.w / 2 + (i + 0.5) * w,
+        y: p.y - p.h / 2 + (i + 0.5) * h,
+        z: p.z,
+        w,
+        h,
+        d: p.d,
+      })),
+    )
+  }
+export function stairSteps(p: Part) {
+  return treads.get(p.id)!
+}
 
 // Closed loop. Each carriage samples the same path at its own distance.
 const radius = 24,

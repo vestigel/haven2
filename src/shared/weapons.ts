@@ -1,7 +1,7 @@
 import { deployDrone } from './drones.ts'
 import type { Simulation } from './simulation.ts'
-import { add, facing, forward, position, rayBox, type Box } from './math.ts'
-import { nearby, surface, type Part } from './map.ts'
+import { add, facing, forward, position, rayBox, type Box, type Point } from './math.ts'
+import { nearby, surface, stairSteps, parts, type Part } from './map.ts'
 import { camera, hitbox, MAX_BOMBS, RESET, type Body, type Input, type SceneState } from './state.ts'
 import { impulse } from './physics.ts'
 
@@ -31,7 +31,10 @@ export function focus(sim: Simulation, p: Body, i: Input, limit = 120) {
     for (const b of nearby(v.x, v.z, 4)) {
       if (tested.has(b.id) || sim.removed.has(b.id)) continue
       tested.add(b.id)
-      const t = rayBox(eye, front, b, distance)
+      const t =
+        b.kind === 'stairs'
+          ? Math.min(...stairSteps(b).map((step) => rayBox(eye, front, step, distance)))
+          : rayBox(eye, front, b, distance)
       if (t < distance) {
         distance = t
         part = b
@@ -46,31 +49,49 @@ export function focus(sim: Simulation, p: Body, i: Input, limit = 120) {
 export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
   const target = add({ ...position(p), y: p.y + 1.1 }, forward(i.yaw, i.pitch), p.ride ? 7 : 4.6)
   const box = hitbox(b)
-  const v = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
-  let t = 0.32
-  function sweep(wall: Box) {
-    const k = rayBox(
-      b,
-      v,
-      {
-        x: wall.x,
-        y: wall.y,
-        z: wall.z,
-        w: wall.w + box.w - 0.02,
-        h: wall.h + box.h - 0.02,
-        d: wall.d + box.d - 0.02,
-      },
-      t,
-    )
-    if (k > 0 && k < t) t = Math.max(0, k - 0.001)
+  const motion = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
+  const obstacles: Box[] = []
+  const reach = Math.max(Math.abs(motion.x), Math.abs(motion.z)) * 0.32 + Math.max(box.w, box.d) / 2
+  for (const wall of nearby(b.x, b.z, reach)) {
+    if (sim.removed.has(wall.id)) continue
+    if (wall.kind === 'stairs') obstacles.push(...stairSteps(wall))
+    else obstacles.push(wall)
   }
-  for (const wall of nearby(b.x, b.z, Math.max(Math.abs(v.x), Math.abs(v.z)) * t + 4)) {
-    if (!sim.removed.has(wall.id)) sweep(wall)
+  for (const other of sim.bodies.values())
+    if (other !== b && other.kind === 'block' && !other.holder) obstacles.push(other)
+
+  function sweep(v: Point) {
+    let t = 0.32
+    for (const wall of obstacles) {
+      const k = rayBox(
+        b,
+        v,
+        {
+          x: wall.x,
+          y: wall.y,
+          z: wall.z,
+          w: wall.w + box.w - 0.02,
+          h: wall.h + box.h - 0.02,
+          d: wall.d + box.d - 0.02,
+        },
+        t,
+      )
+      if (k > 0 && k < t) t = Math.max(0, k - 0.001)
+    }
+    Object.assign(b, add(b, v, t))
   }
-  for (const other of sim.bodies.values()) {
-    if (other !== b && other.kind === 'block' && !other.holder) sweep(other)
-  }
-  Object.assign(b, add(b, v, t))
+  if (b.kind === 'block') {
+    // Pull along the panel normal before sliding sideways. A diagonal sweep
+    // alone jams a snug wall panel against its neighbours or the floor above.
+    const part = parts[b.source]
+    const slab = part?.kind === 'floor' || part?.kind === 'roof'
+    const axes: (keyof Point)[] = slab ? ['y', 'x', 'z'] : part?.side % 2 ? ['x', 'z', 'y'] : ['z', 'x', 'y']
+    for (const axis of axes) {
+      const v = { x: 0, y: 0, z: 0 }
+      v[axis] = motion[axis]
+      if (v[axis]) sweep(v)
+    }
+  } else sweep(motion)
   b.y = Math.max(b.y, surface(b.x, b.z, sim.craters, b.y) + b.h / 2 + 0.18)
   b.vx = b.vy = b.vz = 0
 }
@@ -158,7 +179,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
   if (i.weapon === 4) {
     if (object) hold(sim, p, object)
     else if (part) {
-      sim.breakPart(part, true)
+      sim.breakPart(part, 'grab')
       const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
       b.source = part.id
       b.until = sim.now + RESET
@@ -197,7 +218,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
       sim.hurt(object, i.weapon === 0 ? 42 : 24, p.id)
       if (object.kind === 'npc') impulse(object, yaw, 6, 3)
     }
-    if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part)
+    if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part, 'bullet')
     if (object || part) sim.fx('hit', point)
   }
 }

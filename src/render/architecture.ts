@@ -1,10 +1,54 @@
 import * as T from 'three'
-import { parts, type Part } from '../shared/map.ts'
+import { parts, buildings, storey, steps, ladderPanels, ladders, type Part } from '../shared/map.ts'
 import { random, type Point } from '../shared/math.ts'
 import { Model, instances, sign } from './shapes.ts'
 const pi = Math.PI
 const wallColors = ['#ffe6c6', '#f49776', '#75c8b8', '#fada75', '#eeeeeb', '#dc9e8f']
 const accents = ['#ff604c', '#fcede1', '#217585', '#f37954', '#44989c', '#f7ebc7']
+
+// One mesh for a distant, intact building. It is replaced immediately when
+// damaged, keeping gaps and collapsing floors visible from across town.
+function skyline(id: number) {
+  const b = buildings[id],
+    m = new Model()
+  const h = b.floors * storey
+  m.box(wallColors[b.style], 0, h / 2, 0, b.w, h, b.d)
+  m.box('#f1e2ce', 0, h + 0.17, 0, b.w + 0.12, 0.34, b.d + 0.12)
+  for (let i = 0; i < b.floors; i++) {
+    const y = (i + 0.5) * storey
+    for (const side of [-1, 1]) {
+      const z = (b.d / 2 + 0.07) * side,
+        x = (b.w / 2 + 0.07) * side
+      m.face(
+        '#37748a',
+        [-b.w / 2 + 0.4, y - 1, z],
+        [b.w / 2 - 0.4, y - 1, z],
+        [b.w / 2 - 0.4, y + 0.85, z],
+        [-b.w / 2 + 0.4, y + 0.85, z],
+      )
+      m.face(
+        '#37748a',
+        [x, y - 1, -b.d / 2 + 0.45],
+        [x, y - 1, b.d / 2 - 0.45],
+        [x, y + 0.85, b.d / 2 - 0.45],
+        [x, y + 0.85, -b.d / 2 + 0.45],
+      )
+    }
+  }
+  return m
+}
+
+function exteriorLadder(height: number) {
+  const m = new Model()
+  for (const k of [-1, 1]) {
+    m.box('#ffad26', 0, (height + 0.8) / 2, k * 0.47, 0.11, height + 0.8, 0.11)
+    for (let y = 0.4; y < height; y += 1.8) m.box('#374257', -0.18, y, k * 0.47, 0.38, 0.13, 0.12)
+    m.box('#ffc847', -0.34, height + 0.82, k * 0.47, 0.79, 0.12, 0.12)
+    m.box('#ffad26', -0.68, height + 0.43, k * 0.47, 0.12, 0.82, 0.12)
+  }
+  for (let y = 0.28; y < height; y += 0.34) m.box('#fff1b7', 0, y, 0, 0.095, 0.075, 0.95)
+  return m
+}
 
 // Panels are batched by material and design. Individual matrices can be
 // hidden and restored without rebuilding a whole city after an explosion.
@@ -12,10 +56,21 @@ export function architecture(scene: T.Scene, low: boolean) {
   const templates = new Map<string, Part[]>(),
     entries: { m: T.InstancedMesh; i: number; pose: T.Matrix4 }[] = []
   const extras = new Map<number, T.Object3D>()
+  const blocks = buildings.map((b, id) => {
+    const building = new T.Group()
+    scene.add(building)
+    const far = skyline(id).mesh(scene, false)
+    far.position.set(b.x, 0, b.z)
+    const l = ladders[id]
+    const ladder = exteriorLadder(l.top).mesh(building, false)
+    ladder.position.set(l.x - 0.31, 0, l.z)
+    return { building, far, ladder }
+  })
   const details: { mesh: T.InstancedMesh; full: T.BufferGeometry; simple: T.BufferGeometry }[] = []
   for (const p of parts) {
     const area = p.building >= 0 ? p.building : Math.floor(p.x / 40) + ',' + Math.floor(p.z / 45)
-    const key = area + '/' + p.kind + p.style + (p.level ? 'u' : 'g')
+    const key =
+      area + '/' + p.kind + p.style + (p.level ? 'u' : 'g') + (ladderPanels.has(p.id) ? 'ladder' : '')
     if (!templates.has(key)) templates.set(key, [])
     templates.get(key)!.push(p)
   }
@@ -23,7 +78,7 @@ export function architecture(scene: T.Scene, low: boolean) {
     const part = group[0]
     const model = partModel(part)
     const m = instances(
-      scene,
+      blocks[part.building]?.building ?? scene,
       model,
       group.map((p) => ({ ...p, rot: (p.side * pi) / 2 })),
     )
@@ -36,6 +91,10 @@ export function architecture(scene: T.Scene, low: boolean) {
     group.forEach((p, i) => {
       const pose = new T.Matrix4()
       m.getMatrixAt(i, pose)
+      if (p.kind === 'floor') {
+        pose.scale(new T.Vector3(p.w / part.w, 1, p.d / part.d))
+        m.setMatrixAt(i, pose)
+      }
       entries[p.id] = { m, i, pose }
     })
   }
@@ -52,12 +111,25 @@ export function architecture(scene: T.Scene, low: boolean) {
   extras.set(parts.find((p) => p.building === 0 && p.side === 1 && p.level === 2 && p.z === -9)!.id, motel)
   const zero = new T.Matrix4().makeScale(0, 0, 0)
   let old = new Set<number>()
-  return (removed: Map<number, number>, player: Point) => {
+  const fallingPose = new T.Matrix4()
+  const damaged = new Set<number>()
+  const dropping = new Set<number>()
+  return (removed: Map<number, number>, player: Point, falling?: Map<number, number>) => {
+    damaged.clear()
+    for (const id of removed.keys()) damaged.add(parts[id].building)
+    blocks.forEach(({ building, far, ladder }, i) => {
+      const b = buildings[i]
+      const distanceSq = (player.x - b.x) ** 2 + (player.z - b.z) ** 2
+      const detailed = distanceSq < (low ? 74 : 110) ** 2 || damaged.has(i)
+      building.visible = detailed
+      far.visible = !detailed
+      ladder.visible = !ladders[i].anchors.some((id) => removed.has(id))
+    })
     for (const { mesh, full, simple } of details) {
       const { center, radius } = mesh.boundingSphere!
       const dx = center.x - player.x,
         dz = center.z - player.z
-      const range = radius + (low ? 40 : 65) + (mesh.geometry === full ? 5 : 0)
+      const range = radius + (low ? 18 : 40) + (mesh.geometry === full ? 5 : 0)
       mesh.geometry = dx * dx + dz * dz < range * range ? full : simple
     }
     let changed = false
@@ -72,12 +144,75 @@ export function architecture(scene: T.Scene, low: boolean) {
     for (const id of old) if (!removed.has(id)) set(id, true)
     for (const id of removed.keys()) if (!old.has(id)) set(id, false)
     if (changed) old = new Set(removed.keys())
+    for (const id of dropping)
+      if (!falling?.has(id)) {
+        set(id, !removed.has(id))
+        dropping.delete(id)
+      }
+    if (falling)
+      for (const [id, drop] of falling) {
+        const { m, i, pose } = entries[id]
+        const part = parts[id]
+        const angle = Math.min(0.65, drop * 0.09) * Math.sin(id * 19)
+        fallingPose.makeRotationZ(angle).multiply(pose)
+        fallingPose.setPosition(part.x, part.y - drop, part.z)
+        m.setMatrixAt(i, fallingPose)
+        m.instanceMatrix.needsUpdate = true
+        dropping.add(id)
+      }
     return changed
   }
 }
 export function partModel(p: Part, distant = false) {
   const m = new Model()
   const s = p.style
+  if (p.kind === 'floor') {
+    m.box('#ddc6a2', 0, 0, 0, p.w, p.h, p.d)
+    m.face(
+      '#efe1c7',
+      [-p.w / 2 + 0.02, 0.102, -p.d / 2 + 0.02],
+      [-p.w / 2 + 0.02, 0.102, p.d / 2 - 0.02],
+      [p.w / 2 - 0.02, 0.102, p.d / 2 - 0.02],
+      [p.w / 2 - 0.02, 0.102, -p.d / 2 + 0.02],
+    )
+  }
+  if (p.kind === 'entry') {
+    m.box(wallColors[s], 0, 0, 0, 4, p.h, 0.44)
+    m.box('#184554', 0, -0.08, 0.28, 4, 0.49, 0.2)
+    m.box('#f5c13b', 0, -0.35, 0.26, 4, 0.09, 0.25)
+    for (const k of [-1, 1]) {
+      m.box('#fff7cc', k * 0.15, -0.08, 0.39, 0.42, 0.08, 0.04, 0, 0, k * 0.55)
+      m.box('#ffd14a', k * 1.77, -0.08, 0.39, 0.14, 0.25, 0.05)
+    }
+  }
+  if (p.kind === 'stairs') {
+    const w = p.w / steps,
+      h = p.h / steps
+    for (let i = 0; i < steps; i++) {
+      const x = -p.w / 2 + (i + 0.5) * w,
+        y = -p.h / 2 + (i + 0.5) * h
+      m.box('#3b5162', x, y, 0, w, h, p.d)
+      m.box('#ffc44e', x - w / 2 + 0.04, y + h / 2, 0, 0.08, 0.025, p.d)
+    }
+    for (const k of [-1, 1])
+      m.box(
+        '#203e54',
+        0,
+        -0.18,
+        k * (p.d / 2 - 0.17),
+        Math.hypot(p.w, p.h),
+        0.2,
+        0.11,
+        0,
+        0,
+        Math.atan2(p.h, p.w),
+      )
+    const side = buildings[p.building].z > 90 ? 1 : -1
+    const z = side * (p.d / 2 - 0.08)
+    for (let i = 0; i <= steps; i += 3)
+      m.box('#215261', -p.w / 2 + i * w, -p.h / 2 + i * h + 0.48, z, 0.065, 0.96, 0.065)
+    m.box('#ffab35', 0, 0.96, z, Math.hypot(p.w, p.h), 0.09, 0.1, 0, 0, Math.atan2(p.h, p.w))
+  }
   if (p.kind === 'roof') {
     m.box('#e6d8c8', 0, 0, 0, 4, 0.34, 4)
     if (!distant) m.box('#c4b9b0', 0, 0.176, 0, 3.96, 0.02, 3.96)
@@ -86,6 +221,20 @@ export function partModel(p: Part, distant = false) {
     const trim = accents[s],
       glass = ['#277083', '#254d63', '#226778', '#345679', '#306785', '#29425f'][s]
     m.box(wallColors[s], 0, 0, 0, 4, 3.6, 0.44)
+    if (!distant) {
+      const panel = (color: string, half: number, bottom: number, top: number, z: number) =>
+        m.face(color, [half, bottom, z], [-half, bottom, z], [-half, top, z], [half, top, z])
+      panel('#315268', 2, -1.79, -0.97, -0.225)
+      panel(trim, 2, -0.99, -0.91, -0.23)
+      panel('#fff4df', 1.56, -0.74, 1.12, -0.225)
+      panel('#8cc0c4', 1.48, -0.66, 1.04, -0.23)
+      panel('#fffae8', 0.04, -0.71, 1.09, -0.235)
+      m.box('#fff4df', 0, -0.74, -0.29, 3.24, 0.09, 0.16)
+    }
+    if (ladderPanels.has(p.id)) {
+      m.box(trim, 0, 1.52, 0.24, 4, 0.23, 0.06)
+      return m
+    }
     if (distant) {
       // At street-block distances use flat windows and trim in place of individual rails and awnings.
       const panel = (color: string, x: number, bottom: number, top: number, z: number) =>

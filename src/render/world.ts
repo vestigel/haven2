@@ -7,6 +7,7 @@ import { landscape } from './landscape.ts'
 import { car, train, prop } from './vehicles.ts'
 import { person } from './people.ts'
 import { canvas, texture } from './shapes.ts'
+import { Traffic } from './traffic.ts'
 import { Resolution } from './resolution.ts'
 
 type Actor = { mesh: T.Group; key: string; update?: (dt: number, b: Body, craters: Crater[]) => void }
@@ -32,6 +33,10 @@ export class World {
   actors = new Map<number, Actor>()
   buildings: ReturnType<typeof architecture>
   terrain: ReturnType<typeof landscape>
+  traffic = new Traffic()
+  frustum = new T.Frustum()
+  projection = new T.Matrix4()
+  bounds = new T.Sphere()
   sky: T.Mesh
   shadows: T.InstancedMesh
   sparks: T.InstancedMesh
@@ -58,8 +63,10 @@ export class World {
       canvas: el,
       context,
     })
-    this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.autoUpdate = !low
+    // Cache static scenery shadows. Moving actors use contact shadows, so
+    // turning the camera does not draw a second copy of the whole city.
+    this.renderer.shadowMap.enabled = !this.software
+    this.renderer.shadowMap.autoUpdate = false
     this.renderer.shadowMap.needsUpdate = true
     this.renderer.shadowMap.type = low ? T.BasicShadowMap : T.PCFSoftShadowMap
     this.scene.background = new T.Color('#bdebf7')
@@ -85,7 +92,7 @@ export class World {
     const light = this.sun
     light.castShadow = true
     Object.assign(light.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 })
-    light.shadow.mapSize.setScalar(low ? 1024 : 1536)
+    light.shadow.mapSize.setScalar(low ? 768 : 1280)
     light.shadow.bias = -0.00036
     light.shadow.normalBias = 0.027
     this.scene.add(light, light.target)
@@ -106,7 +113,7 @@ export class World {
     this.shadows.frustumCulled = false
     this.sparks = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 768)
     this.sparks.frustumCulled = false
-    this.scene.add(this.shadows, this.sparks)
+    this.scene.add(this.shadows, this.sparks, this.traffic.mesh)
     this.resize()
     new ResizeObserver(() => this.resize()).observe(el)
   }
@@ -117,19 +124,13 @@ export class World {
     // Preserve more peripheral vision on narrow portrait screens.
     this.view.fov = this.view.aspect < 1 ? Math.min(92, 58 / Math.sqrt(this.view.aspect)) : 58
     this.view.updateProjectionMatrix()
-    const pixels = this.software ? 800_000 : this.low ? 1_200_000 : 2_100_000
+    const pixels = this.software ? 450_000 : this.low ? 950_000 : 1_650_000
     const ratio = Math.min(
       devicePixelRatio,
-      this.software ? 1 : this.low ? 1.15 : 1.65,
+      this.software ? 0.82 : this.low ? 1.05 : 1.4,
       Math.sqrt(pixels / (width * height)),
     )
     this.renderer.setDrawingBufferSize(width, height, ratio * this.resolution.scale)
-  }
-  private setActorShadows(mesh: T.Group) {
-    // Cached shadows contain only scenery. Actors keep their moving contact shadows.
-    mesh.traverse((object) => {
-      if (object instanceof T.Mesh) object.castShadow = this.renderer.shadowMap.autoUpdate
-    })
   }
   actor(b: Body, key: string) {
     const mesh = new T.Group()
@@ -152,7 +153,9 @@ export class World {
       default:
         prop(mesh, b)
     }
-    this.setActorShadows(mesh)
+    mesh.traverse((o) => {
+      if (o instanceof T.Mesh) o.castShadow = false
+    })
     this.actors.set(b.id, actor)
     return actor
   }
@@ -226,15 +229,7 @@ export class World {
   draw(dt: number, s: SceneState, p: Body, input: Input) {
     // Scale down only the 3D buffer under sustained load. HUD text stays native.
     const shadowMap = this.renderer.shadowMap
-    if (this.resolution.update(dt)) {
-      this.resize()
-      const dynamic = !this.low && this.resolution.scale > 0.875
-      if (dynamic !== shadowMap.autoUpdate) {
-        shadowMap.autoUpdate = dynamic
-        shadowMap.needsUpdate = true
-        for (const actor of this.actors.values()) this.setActorShadows(actor.mesh)
-      }
-    }
+    if (this.resolution.update(dt)) this.resize()
     const { eye, front } = camera(s, p, input.yaw, input.pitch)
     this.view.position.copy(eye)
     this.view.lookAt(vec(eye).add(vec(front)))
@@ -252,13 +247,30 @@ export class World {
       this.sun.position.set(p.x + 52, p.y + 68, p.z - 29)
       shadowMap.needsUpdate = true
     }
-    if (this.buildings(s.removed, p)) shadowMap.needsUpdate = true
-    this.terrain(s.craters, p)
+    if (this.buildings(s.removed, p, s.falling)) shadowMap.needsUpdate = true
+    if (this.terrain(s.craters, p)) shadowMap.needsUpdate = true
+    this.view.updateMatrixWorld()
+    this.frustum.setFromProjectionMatrix(
+      this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
+    )
+    this.traffic.mesh.count = 0
     let shadows = 0
     const o = new T.Object3D()
     for (const [id, actor] of this.actors) if (!s.bodies.has(id)) this.remove(id, actor)
     for (const b of s.bodies.values()) {
       let a = this.actors.get(b.id)
+      const distance = dist(b, p)
+      const radius = Math.max(b.w, b.h, b.d) * 0.8 + 1
+      this.bounds.center.copy(b)
+      this.bounds.radius = radius
+      if (
+        distance > (b.kind === 'npc' ? 46 : b.kind === 'train' ? 180 : 95) ||
+        (b !== p && !this.frustum.intersectsSphere(this.bounds)) ||
+        this.traffic.add(b, distance, this.low)
+      ) {
+        if (a) a.mesh.visible = false
+        continue
+      }
       const key =
         b.kind +
         (b.kind === 'player'
@@ -266,20 +278,16 @@ export class World {
           : b.kind === 'car'
             ? [b.tires, b.hp < 55, b.hp <= 0].join()
             : b.source)
-      if (dist(b, p) > (b.kind === 'npc' ? 46 : b.kind === 'train' ? 180 : 95)) {
-        if (a) a.mesh.visible = false
-        continue
-      }
       if (a && a.key !== key) {
         this.remove(b.id, a)
         a = undefined
       }
       a ??= this.actor(b, key)
       const g = a.mesh
-      g.visible = !(b.ride && s.bodies.get(b.ride)?.kind === 'car') && !(p === b && dist(p, eye) < 1.65)
+      g.visible = !(b.ride && s.bodies.get(b.ride)?.kind === 'car') && !(p === b && dist(p, eye) < 2.35)
       if (!g.visible) continue
       g.position.copy(b)
-      const yaw = b === p ? input.yaw : b.yaw
+      const yaw = b.ladder ? -Math.PI / 2 : b === p ? input.yaw : b.yaw
       g.rotation.set(
         b.kind === 'player' ? 0 : b.pitch,
         b.kind === 'block' ? (parts[b.source].side * Math.PI) / 2 : -yaw,
@@ -300,14 +308,15 @@ export class World {
       }
       if (b.kind === 'rocket')
         this.trail(b, { x: b.x - b.vx * 0.09, y: b.y - b.vy * 0.09, z: b.z - b.vz * 0.09 }, '#ff8a23', 0.15)
-      if (shadows >= 256 || dist(b, p) > 100) continue
-      const y = ground(b.x, b.z, s.craters, b.y < 9)
+      if (shadows >= 256 || distance > 100) continue
+      const y = b.grounded ? b.y - b.h / 2 : ground(b.x, b.z, s.craters, b.y < 9)
       o.position.set(b.x, y + 0.024, b.z)
       o.rotation.y = -b.yaw
       o.scale.set(b.w * 1.47 + 0.28, 1, b.d * 1.27 + 0.27)
       o.updateMatrix()
       this.shadows.setMatrixAt(shadows++, o.matrix)
     }
+    this.traffic.finish()
     this.shadows.count = shadows
     this.shadows.instanceMatrix.needsUpdate = true
     this.particles(dt)

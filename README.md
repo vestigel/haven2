@@ -12,7 +12,7 @@ Click, tap or press a game key to enable audio. Nearby pedestrians play short me
 
 ## Play together
 
-Open the **Online** button to see who is playing, pick a name or copy an invite. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. A full room or an unavailable initial WebSocket connection starts a separate solo session.
+Open **Online** or **Solo** in the top bar to see the player list. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. A full room or an unavailable initial WebSocket connection starts a separate solo session.
 
 | Action | Computer | Phone |
 | --- | --- | --- |
@@ -21,23 +21,29 @@ Open the **Online** button to see who is playing, pick a name or copy an invite.
 | Aim | Move mouse or use arrows | Swipe on the world |
 | Fire, grab or launch | Left click or F | Crosshair button, drag to aim |
 | Get in, get out, board, pick up a trampoline or set down an object | E | Hand button |
-| Jump or handbrake | Space | Up arrow |
+| Grab or release a ladder | E | Hand button |
+| Climb up or down | W or S | Left stick up or down |
+| Jump, jump off a ladder or handbrake | Space | Up arrow |
 | Select weapon | 1–6, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
-Try the yellow car beside the spawn point. Accelerate toward the striped ramp. You can shoot while driving. Aim low to puncture tires. Nearby cars can ignite one another. Big blasts excavate the ground and damage individual wall and roof panels. Wrecks clear and cars reappear at other locations after 15 real minutes. Removed panels and craters also reset after 15 minutes.
+Try the yellow car beside the spawn point. Accelerate toward the striped ramp. You can shoot while driving. Aim low to puncture tires. Nearby cars can ignite one another. Wrecks clear and cars reappear at other locations after 15 real minutes. Craters also reset after 15 minutes.
+
+Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. A yellow ladder on the east wall leads to the roof. You can also grab it at the roof edge to climb down.
+
+Explosions and trains destroy building blocks. Bullets and direct vehicle impacts leave them intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. The building repairs as a unit 15 minutes after the last damage.
 
 Ocean Drive continues into a loop through the rolling fields. The playable island spans 512 by 704 meters. Open the map to see the roads back into town.
 
 Slot 4 throws a pipe bomb. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them, the train crushes them or you leave the room.
 
-Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. Align loose blocks to stack them. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 96 seconds. Board from the side and ride through the western tunnel.
+Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 96 seconds. Board from the side and ride through the western tunnel.
 
 Slot 6 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 
-Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Pedestrians stay peaceful even if attacked. Other players, the train and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Pedestrians stay peaceful. When damage knocks one down, they stay dead in that room. Start a new room or reload Solo for a fresh population. Other players, the train and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Development
 
@@ -74,19 +80,22 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
 | Terrain, spawn, ramps, modular buildings, spatial index and rail curves | `src/shared/map.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
+| Structural support, falling panels and ladder access | `src/shared/structures.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
 | Train schedule, carriages, riding, collisions and derailment | `src/shared/train.ts` |
 | Authoritative tick order, damage, explosions, spawn and reset timers | `src/shared/simulation.ts` |
 | Body fields, camera, input validation, tuning constants | `src/shared/state.ts` |
-| Pedestrian routes, respawn locations and walking | `src/shared/pedestrians.ts` |
+| Pedestrian routes, starting locations and walking | `src/shared/pedestrians.ts` |
 | Drone selection, flight and collision | `src/shared/drones.ts` |
 | Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
-| World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts` |
+| World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/game.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/game.test.ts`, `test/structures.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
+
+The server checks support only when parts change. Connected floors distribute loads to the surviving walls below. The server sends panel IDs and fall distances while clients draw the collapse. Intact distant buildings use simpler meshes. Distant vehicles and pedestrians share a draw call, and the renderer reuses scenery shadows between updates.
 
 Static part IDs come from deterministic map generation. Preserve their order when updating a live map or migrate the saved state version in `Simulation`. When adding a replicated field update the encoder and decoder together and cover it in the replication tests.
 

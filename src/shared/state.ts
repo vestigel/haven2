@@ -1,7 +1,17 @@
 import { clamp, forward, add, type Point, type Box } from './math.ts'
-import { surface, nearby, inTunnel, type Crater } from './map.ts'
+import { buildings, stairSteps, surface, nearby, inTunnel, type Crater } from './map.ts'
 
 export const weapons = ['Pistol', 'Assault rifle', 'Launcher', 'Pipe bomb', 'Gravity gun', 'Attack drone']
+export const skinTones = [
+  '#ffe0c2',
+  '#a9603e',
+  '#f4b385',
+  '#704333',
+  '#ebc5a0',
+  '#8e5137',
+  '#d68e59',
+  '#53352e',
+]
 export const colors = ['#ffbd16', '#19bdcf', '#f44033', '#8a72f6', '#fd7650', '#4ab06d', '#eff6fc']
 export const RESET = 900_000
 export const STEP = 1 / 30
@@ -76,6 +86,7 @@ export type Body = Box & {
   source: number
   holder: number
   held: number
+  ladder: number
   ride: number
   weapon: number
   tires: number
@@ -120,6 +131,7 @@ export function body(
     source: -1,
     holder: 0,
     held: 0,
+    ladder: 0,
     ride: 0,
     weapon: 1,
     tires: 0,
@@ -137,7 +149,12 @@ export type Effect = Point & {
   from?: Point
   scale: number
 }
-export type SceneState = { bodies: Map<number, Body>; removed: Map<number, number>; craters: Crater[] }
+export type SceneState = {
+  falling?: Map<number, number>
+  bodies: Map<number, Body>
+  removed: Map<number, number>
+  craters: Crater[]
+}
 export function hitbox(b: Body): Box {
   if (b.kind !== 'car' && b.kind !== 'train') return b
   const c = Math.abs(Math.cos(b.yaw)),
@@ -148,13 +165,24 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
   const ride = state.bodies.get(p.ride)
   const front = forward(yaw, pitch),
     right = forward(yaw + Math.PI / 2)
-  const length = ride?.kind === 'car' ? 8 : ride ? 9 : 5.98
-  const start = add({ x: p.x, y: p.y + (ride?.kind === 'car' ? 1.75 : 1.59), z: p.z }, right, ride ? 0 : 1.05)
+  const inside =
+    !ride &&
+    buildings.some(
+      (b) => Math.abs(p.x - b.x) < b.w / 2 + 1 && Math.abs(p.z - b.z) < b.d / 2 + 1 && p.y < b.floors * 3.6,
+    )
+  const length = inside ? 3 : ride?.kind === 'car' ? 8 : ride ? 9 : 5.98
+  const shoulder = ride || p.ladder ? 0 : inside ? 0.67 : 1.05
+  const start = { x: p.x, y: p.y + (inside ? 0.67 : ride?.kind === 'car' ? 1.75 : 1.59), z: p.z }
   // Keep the camera between the avatar and walls, including freshly exposed interiors.
   let eye = start
-  const obstacles = nearby(p.x, p.z, length + 1)
+  const obstacles: Box[] = []
+  for (const part of nearby(p.x, p.z, length + 1, start.y, Math.abs(front.y) * length + 0.25)) {
+    if (state.removed.has(part.id)) continue
+    if (part.kind === 'stairs') obstacles.push(...stairSteps(part))
+    else obstacles.push(part)
+  }
   for (let t = 0.2; t <= length + 0.01; t += 0.2) {
-    const pt = add(start, front, -t)
+    const pt = add(add(start, front, -t), right, shoulder * Math.min(t / 2, 1))
     if (
       pt.y < surface(pt.x, pt.z, state.craters, p.y) + 0.22 ||
       (inTunnel(p.x, p.z) && p.y < 9 && pt.y > 7.6)
@@ -165,8 +193,7 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
       if (
         Math.abs(pt.x - b.x) < b.w * 0.5 + 0.18 &&
         Math.abs(pt.y - b.y) < b.h * 0.5 + 0.18 &&
-        Math.abs(pt.z - b.z) < b.d * 0.5 + 0.18 &&
-        !state.removed.has(b.id)
+        Math.abs(pt.z - b.z) < b.d * 0.5 + 0.18
       ) {
         blocked = true
         break

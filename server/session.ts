@@ -32,7 +32,7 @@ export class Session {
         .replace(/[^A-Za-z0-9 _-]/g, '')
         .trim()
         .slice(0, 16) || 'Guest'
-    const id = this.sim.join(name)
+    const id = this.sim.join(name, Number(url.searchParams.get('tone') ?? -1))
     this.peers.set(socket, { id, last: Date.now(), count: 0 })
     this.sim.now = Date.now()
     this.sim.restore()

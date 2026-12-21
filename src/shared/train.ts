@@ -57,8 +57,8 @@ export function moveTrain(sim: Simulation, dt: number) {
       const dir = b.yaw + ((side > 0 ? 1 : -1) * Math.PI) / 2
       impulse(obj, dir, 28, 11)
       Object.assign(obj, add(obj, forward(dir), 2))
-      sim.hurt(obj, 9999, b.id, true)
+      sim.hurt(obj, 9999, b.id, 'train')
     }
-    for (const p of nearby(b.x, b.z, 7)) if (overlap(box, p)) sim.breakPart(p)
+    for (const p of nearby(b.x, b.z, 7)) if (overlap(box, p)) sim.breakPart(p, 'train')
   }
 }

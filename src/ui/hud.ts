@@ -2,8 +2,9 @@ import { droneTarget } from '../shared/drones.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
 import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
+import { ladderNear } from '../shared/structures.ts'
 import { usable } from '../shared/simulation.ts'
-import { weapons, MAX_BOMBS, type Body, type SceneState } from '../shared/state.ts'
+import { weapons, MAX_BOMBS, skinTones, type Body, type SceneState } from '../shared/state.ts'
 import { armedBombs } from '../shared/weapons.ts'
 import { streetTexture } from '../render/landscape.ts'
 import { touch, type Controls } from '../client/input.ts'
@@ -130,7 +131,7 @@ export class Hud {
             ['Look / aim', 'Swipe the world'],
             ['Shoot / grab / launch', 'Crosshair'],
             ['Trigger pipe bombs', 'Detonate'],
-            ['Enter / exit / place', 'Hand'],
+            ['Enter / exit / place / ladder', 'Hand'],
             ['Jump / brake', 'Up arrow'],
           ]
         : [
@@ -139,7 +140,7 @@ export class Hud {
             ['Release mouse', 'Esc'],
             ['Shoot / grab / launch', 'Left click or F'],
             ['Trigger pipe bombs', 'R'],
-            ['Enter / exit / place', 'E'],
+            ['Enter / exit / place / ladder', 'E'],
             ['Jump / brake', 'Space'],
             ['Sprint', 'Shift'],
             ['Weapons', '1–6 or scroll'],
@@ -147,7 +148,7 @@ export class Hud {
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Throw up to eight pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        '<p>Throw up to eight pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -156,7 +157,7 @@ export class Hud {
         room +
         '</b></article><div id="roster"></div><input id="link" readonly aria-label="Room link">' +
         buttons(['Copy invite link', 'New room', room === 'solo' ? 'Join Ocean Drive' : 'Play solo']) +
-        '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><button id="rename">Save and rejoin</button>'
+        '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><p>Skin tone</p><div id="tones" role="group" aria-label="Skin tone"></div><button id="rename">Save and rejoin</button>'
       $('#roster').textContent = [...this.server.scene.bodies.values()]
         .filter((b) => b.kind === 'player')
         .map((b) => b.name)
@@ -164,6 +165,19 @@ export class Hud {
       const link = $<HTMLInputElement>('#link'),
         name = $<HTMLInputElement>('#name')
       name.value = nickname
+      let selected = this.server.scene.bodies.get(this.server.id)?.style ?? 0
+      const choices = skinTones.map((color, index) => {
+        const button = document.createElement('button')
+        button.setAttribute('aria-label', 'Skin tone ' + (index + 1))
+        button.style.backgroundColor = color
+        button.setAttribute('aria-pressed', String(selected === index))
+        button.onclick = () => {
+          selected = index
+          choices.forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)))
+        }
+        $('#tones').appendChild(button)
+        return button
+      })
       link.value = location.origin + '/?room=' + room
       if (this.server.local) {
         link.hidden = true
@@ -182,6 +196,7 @@ export class Hud {
       option(2, () => (location.search = room === 'solo' ? '' : '?room=solo'))
       $('#rename').onclick = () => {
         localStorage.setItem('name', name.value.trim().slice(0, 16))
+        localStorage.setItem('tone', String(selected))
         location.reload()
       }
     } else {
@@ -342,22 +357,29 @@ export class Hud {
       $('#health b').style.width = p.hp + '%'
       $('#health span').textContent = '' + Math.ceil(p.hp)
     }
-    const near = usable(s, p)
+    const ladder = ladderNear(s, p)
+    const near = ladder || p.ladder ? undefined : usable(s, p)
     const prompt = !p.hp
       ? 'Respawning…'
-      : p.held
-        ? 'Place'
-        : ride
-          ? touch
-            ? 'Exit'
-            : ''
-          : near
-            ? near.kind === 'train'
-              ? 'Ride train'
-              : near.kind === 'pad'
-                ? 'Pick up trampoline'
-                : 'Drive'
-            : ''
+      : p.ladder
+        ? touch
+          ? 'Stick up / down'
+          : 'W / S to climb'
+        : ladder
+          ? 'Climb ladder'
+          : p.held
+            ? 'Place'
+            : ride
+              ? touch
+                ? 'Exit'
+                : ''
+              : near
+                ? near.kind === 'train'
+                  ? 'Ride train'
+                  : near.kind === 'pad'
+                    ? 'Pick up trampoline'
+                    : 'Drive'
+                : ''
     const ctx = $('#context')
     ctx.hidden = !prompt
     if (near && prompt && p.hp && !ride && !p.held) {
