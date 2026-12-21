@@ -6,7 +6,7 @@
 
 ## Mouse and sound
 
-Click once in the world to capture the mouse. Move the mouse to turn the camera, with the crosshair fixed in the center. Click again to fire. Press **Esc** to release the mouse and use the menus. Browsers without pointer lock support still accept ordinary mouse motion and the arrow keys.
+Click once in the world to capture the mouse. Move the mouse to turn the camera, with the crosshair fixed in the center. Click again to fire. Press **Esc** to release the mouse and use the menus. Moving with WASD or turning with the arrow keys hides the pointer even without mouse capture. Browsers without pointer lock support still accept ordinary mouse motion and the arrow keys.
 
 Click, tap or press a game key to enable audio. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. Use the speaker icon to mute all game sounds. See [audio sources and license notes](public/audio/CREDITS.txt).
 

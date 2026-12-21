@@ -47,6 +47,7 @@ export class Hud {
   server: Connection
   noticeUntil = 0
   nextMap = 0
+  lastHeading = NaN
   hint = -1
   lastHealth = 100
   lastWeapon = -1
@@ -298,7 +299,10 @@ export class Hud {
       if (this.tab === 'map')
         this.radar($<HTMLCanvasElement>('#content canvas').getContext('2d')!, s, p, 0, true)
     }
-    if (!touch && innerWidth > 930) this.compass(i.yaw)
+    if (!touch && innerWidth > 930 && i.yaw !== this.lastHeading) {
+      this.compass(i.yaw)
+      this.lastHeading = i.yaw
+    }
     const hint = p.held ? 2 : ride ? (ride.kind === 'car' ? 1 : 3) : 0
     if (this.hint !== hint) {
       this.hint = hint
@@ -360,8 +364,8 @@ export class Hud {
     const labels = $('#labels'),
       used = new Set<string>()
     for (const b of s.bodies.values()) {
-      const d = dist(p, b)
-      if (b === p || !b.hp || !((b.kind === 'player' && d < 75) || (b.kind === 'drone' && d < 50))) continue
+      if (b === p || !b.hp || (b.kind !== 'player' && b.kind !== 'drone')) continue
+      if (dist(p, b) >= (b.kind === 'player' ? 75 : 50)) continue
       const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
       if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
       const id = 'tag' + b.id
@@ -370,15 +374,17 @@ export class Hud {
       if (!tag) {
         tag = document.createElement('div')
         tag.id = id
+        tag.appendChild(document.createTextNode(''))
+        tag.appendChild(document.createElement('b'))
         labels.appendChild(tag)
       }
       tag.style.left = (1 + v.x) * 50 + '%'
       tag.style.top = (1 - v.y) * 50 + '%'
       tag.classList.toggle('target', b === lock)
-      tag.textContent = b.kind === 'drone' ? (b.target === p.id ? '⚠ INCOMING' : 'DRONE') : b.name
-      const bar = document.createElement('b')
-      bar.style.width = b.hp + '%'
-      tag.appendChild(bar)
+      const text = b.kind === 'drone' ? (b.target === p.id ? '⚠ INCOMING' : 'DRONE') : b.name
+      if (tag.firstChild!.nodeValue !== text) tag.firstChild!.nodeValue = text
+      const bar = tag.lastElementChild as HTMLElement
+      if (bar.style.width !== b.hp + '%') bar.style.width = b.hp + '%'
     }
     for (const tag of Array.from(labels.children)) if (!used.has(tag.id)) tag.remove()
   }

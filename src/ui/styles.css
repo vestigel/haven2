@@ -67,8 +67,9 @@ svg {
   width: 100%;
   height: 100%;
 }
-#game {
-  cursor: default;
+#game:not(.released),
+#game.moving ~ #hud button {
+  cursor: none;
 }
 #loading {
   background: #182235;
@@ -150,7 +151,6 @@ nav button,
   border: 1px solid #ffffff32;
   background: var(--glass);
   box-shadow: 0 3px 9px #07112526;
-  backdrop-filter: blur(10px);
 }
 nav button,
 #close {

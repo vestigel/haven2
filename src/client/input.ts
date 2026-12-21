@@ -1,7 +1,9 @@
 import { angle, clamp } from '../shared/math.ts'
 import { idle, weapons, type Body } from '../shared/state.ts'
 export const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
+const motionKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 export class Controls {
+  canvas: HTMLCanvasElement
   state = idle()
   keys = new Set<string>()
   look = 0
@@ -9,6 +11,7 @@ export class Controls {
   firstFire = false
   stick = { x: 0, y: 0 }
   constructor(canvas: HTMLCanvasElement, menu: (tab: string) => void, sound: () => void) {
+    this.canvas = canvas
     const i = this.state
     const key = (code: string) => {
       if (code === 'Space') i.jump = true
@@ -45,11 +48,16 @@ export class Controls {
       if (this.paused || e.ctrlKey || e.metaKey) return
       sound()
       this.keys.add(e.code)
+      if (motionKeys.includes(e.code)) {
+        canvas.classList.remove('released')
+        canvas.classList.add('moving')
+      }
       key(e.code)
       if (e.code === 'Space') e.preventDefault()
     })
     document.addEventListener('keyup', (e) => {
       this.keys.delete(e.code)
+      if (!motionKeys.some((code) => this.keys.has(code))) canvas.classList.remove('moving')
       if (e.code === 'KeyF') i.fire = false
     })
     window.addEventListener('blur', () => this.reset())
@@ -64,11 +72,18 @@ export class Controls {
     })
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement !== canvas) this.reset()
+      else canvas.classList.remove('released')
     })
     // A locked mouse has fixed client coordinates. Relative events keep working
     // across the entire screen, even when the cursor would have hit the edge.
     document.addEventListener('mousemove', (e) => {
-      if (this.paused || (document.pointerLockElement !== canvas && e.target !== canvas)) return
+      if (this.paused || canvas.classList.contains('released')) return
+      if (
+        document.pointerLockElement !== canvas &&
+        e.target !== canvas &&
+        !canvas.classList.contains('moving')
+      )
+        return
       if (
         (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
           ?.firesTouchEvents
@@ -80,6 +95,7 @@ export class Controls {
       if (this.paused) return
       sound()
       if (e.pointerType === 'mouse') {
+        canvas.classList.remove('released')
         if (!document.pointerLockElement && lockAvailable) {
           try {
             canvas.requestPointerLock()?.catch(() => {
@@ -156,6 +172,8 @@ export class Controls {
     stick.onlostpointercapture = () => set(0, 0)
   }
   reset() {
+    this.canvas.classList.remove('moving')
+    this.canvas.classList.add('released')
     const { yaw, pitch, weapon } = this.state
     Object.assign(this.state, idle(), { yaw, pitch, weapon })
     this.keys.clear()

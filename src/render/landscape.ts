@@ -182,6 +182,7 @@ export function landscape(scene: T.Scene, low: boolean) {
     )
   }
   for (const [i, indices] of tiles.entries()) {
+    if (!indices.length) continue
     const tile = new T.BufferGeometry()
     tile.attributes = geometry.attributes
     tile.setIndex(indices)
@@ -199,17 +200,21 @@ export function landscape(scene: T.Scene, low: boolean) {
   cliffs(scene)
   scene.add(water)
   const rng = random(87654),
-    m = new Model()
-  for (let i = 0; i < 640; i++)
-    m.box(
+    waves = new Model()
+  for (let i = 0; i < 640; i++) {
+    const x = 60 + rng() * 140,
+      z = -190 + rng() * 380,
+      length = 1 + rng() * 7
+    waves.face(
       i % 2 ? '#83e3e6' : '#4cdae3',
-      60 + rng() * 140,
-      -15.96,
-      -190 + rng() * 380,
-      0.17,
-      0.02,
-      1 + rng() * 7,
+      [x, -15.95, z],
+      [x, -15.95, z + length],
+      [x + 0.17, -15.95, z + length],
+      [x + 0.17, -15.95, z],
     )
+  }
+  waves.mesh(scene, false)
+  const m = new Model()
   for (const { x, z, w, height: h, d, base: y } of wedges) {
     const s = Math.atan2(h, d),
       length = Math.hypot(d, h)
@@ -265,7 +270,6 @@ export function landscape(scene: T.Scene, low: boolean) {
 function cliffs(scene: T.Scene) {
   const { west, east, north, south } = bounds
   const rng = random(777)
-  const rim = new Model()
   for (const [x1, z1, x2, z2] of [
     [west, north, east, north],
     [east, north, east, south],
@@ -275,7 +279,8 @@ function cliffs(scene: T.Scene) {
     const dx = Math.sign(x2 - x1),
       dz = Math.sign(z2 - z1)
     const len = Math.abs(x2 - x1) + Math.abs(z2 - z1)
-    const side = new Model()
+    // Keep each stretch of cliff and guardrail independently frustum-cullable.
+    let side = new Model()
     for (let n = 0; n < len; n += 2) {
       const x = x1 + n * dx,
         z = z1 + n * dz,
@@ -296,8 +301,8 @@ function cliffs(scene: T.Scene) {
       )
       const slope = Math.atan2(b - a, 2),
         rot = -Math.atan2(dz, dx)
-      rim.box('#38404a', x, a + 0.42, z, 0.2, 0.9, 0.2)
-      rim.box(
+      side.box('#38404a', x, a + 0.42, z, 0.2, 0.9, 0.2)
+      side.box(
         n % 4 ? '#ffd055' : '#35343a',
         x + dx,
         (a + b) * 0.5 + 0.65,
@@ -309,10 +314,12 @@ function cliffs(scene: T.Scene) {
         rot,
         slope,
       )
+      if ((n + 2) % 96 === 0 || n + 2 >= len) {
+        side.mesh(scene, false)
+        side = new Model()
+      }
     }
-    side.mesh(scene, false)
   }
-  rim.mesh(scene, false)
 }
 function rail(scene: T.Scene) {
   const track = new Model()
@@ -330,7 +337,7 @@ function rail(scene: T.Scene) {
 }
 function scenery(scene: T.Scene) {
   const rng = random(195)
-  const city = new Model()
+  const islands = new Model()
   // Distant islands and trading port outside the playable shoreline.
   for (let i = 0; i < 105; i++) {
     const a = i * 0.36,
@@ -338,8 +345,10 @@ function scenery(scene: T.Scene) {
       h = 28 + rng() * 114
     const x = Math.sin(a) * r - 65,
       z = Math.cos(a) * r
-    city.cyl(i % 2 ? '#559189' : '#669998', x, h * 0.4 - 13, z, 85, h, 0, 0, 7, 0.21)
+    islands.cyl(i % 2 ? '#559189' : '#669998', x, h * 0.4 - 13, z, 85, h, 0, 0, 7, 0.21)
   }
+  islands.mesh(scene, false)
+  const city = new Model()
   for (let i = 0; i < 58; i++) {
     const x = rng() * 280 - 247,
       z = -258 - rng() * 70,

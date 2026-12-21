@@ -7,9 +7,23 @@ import { landscape } from './landscape.ts'
 import { car, train, prop } from './vehicles.ts'
 import { person } from './people.ts'
 import { canvas, texture } from './shapes.ts'
+import { Resolution } from './resolution.ts'
 
 type Actor = { mesh: T.Group; key: string; update?: (dt: number, b: Body, craters: Crater[]) => void }
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
+// Antialiasing is fixed when the context is created. Check a small temporary
+// context first so a software renderer doesn't pay for multisampling.
+function softwareRendering() {
+  const probe = document.createElement('canvas')
+  probe.width = probe.height = 1
+  const gl = probe.getContext('webgl2', { powerPreference: 'high-performance' })
+  if (!gl) return false
+  const ext = gl.getExtension('WEBGL_debug_renderer_info')
+  const software =
+    !!ext && /swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+  return software
+}
 export class World {
   renderer: T.WebGLRenderer
   scene = new T.Scene()
@@ -25,33 +39,28 @@ export class World {
   trails: { line: T.Line; life: number }[] = []
   shake = 0
   software: boolean
-  scale = 1
-  slowFrames = 0
+  resolution = new Resolution()
   low: boolean
   constructor(el: HTMLCanvasElement, low: boolean) {
-    const probe = el.getContext('webgl2', {
-      antialias: !low,
+    this.software = softwareRendering()
+    this.low = low = low || this.software
+    const context = el.getContext('webgl2', {
+      antialias: !low && devicePixelRatio <= 1,
       powerPreference: 'high-performance',
       alpha: false,
     })
-    if (!probe) {
+    if (!context) {
       document.querySelector('#loading small')!.textContent =
         'WebGL 2 is required. Enable hardware acceleration or try another browser.'
       throw new Error('WebGL 2 unavailable')
     }
-    const ext = probe.getExtension('WEBGL_debug_renderer_info')
-    const software =
-      !!ext && /swiftshader|llvmpipe|software/i.test(probe.getParameter(ext.UNMASKED_RENDERER_WEBGL))
-    this.software = software
-    this.low = low = low || software
     this.renderer = new T.WebGLRenderer({
       canvas: el,
-      context: probe,
-      antialias: !low,
-      alpha: false,
-      powerPreference: 'high-performance',
+      context,
     })
     this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.autoUpdate = !low
+    this.renderer.shadowMap.needsUpdate = true
     this.renderer.shadowMap.type = low ? T.BasicShadowMap : T.PCFSoftShadowMap
     this.scene.background = new T.Color('#bdebf7')
     this.scene.fog = new T.FogExp2('#bae2ef', 0.0048)
@@ -69,7 +78,8 @@ export class World {
    }`,
     })
     this.sky = new T.Mesh(new T.SphereGeometry(630, 32, 18), sky)
-    this.sky.renderOrder = -10
+    // Let opaque geometry reject covered sky pixels before running the sky shader.
+    this.sky.renderOrder = 10
     this.scene.add(this.sky)
     this.scene.add(new T.HemisphereLight('#fff9f5', '#f5d3d6', 1.84))
     const light = this.sun
@@ -80,7 +90,7 @@ export class World {
     light.shadow.normalBias = 0.027
     this.scene.add(light, light.target)
     this.terrain = landscape(this.scene, low)
-    this.buildings = architecture(this.scene)
+    this.buildings = architecture(this.scene, low)
     const c = canvas(64, 64),
       g = c.createRadialGradient(32, 32, 2, 32, 32, 32)
     g.addColorStop(0, '#16172bb0')
@@ -104,11 +114,19 @@ export class World {
     this.view.aspect = innerWidth / innerHeight
     this.view.fov = this.view.aspect < 1 ? 73 : 58
     this.view.updateProjectionMatrix()
-    this.renderer.setPixelRatio(
-      this.scale *
-        Math.min(devicePixelRatio, this.software ? Math.min(1, 1440 / innerWidth) : this.low ? 1.15 : 1.65),
+    const pixels = this.software ? 800_000 : this.low ? 1_200_000 : 2_100_000
+    const ratio = Math.min(
+      devicePixelRatio,
+      this.software ? 1 : this.low ? 1.15 : 1.65,
+      Math.sqrt(pixels / (innerWidth * innerHeight)),
     )
-    this.renderer.setSize(innerWidth, innerHeight, false)
+    this.renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio * this.resolution.scale)
+  }
+  private setActorShadows(mesh: T.Group) {
+    // Cached shadows contain only scenery. Actors keep their moving contact shadows.
+    mesh.traverse((object) => {
+      if (object instanceof T.Mesh) object.castShadow = this.renderer.shadowMap.autoUpdate
+    })
   }
   actor(b: Body, key: string) {
     const mesh = new T.Group()
@@ -131,6 +149,7 @@ export class World {
       default:
         prop(mesh, b)
     }
+    this.setActorShadows(mesh)
     this.actors.set(b.id, actor)
     return actor
   }
@@ -203,11 +222,15 @@ export class World {
   }
   draw(dt: number, s: SceneState, p: Body, input: Input) {
     // Scale down only the 3D buffer under sustained load. HUD text stays native.
-    this.slowFrames = dt > 0.044 ? this.slowFrames + 1 : 0
-    if (this.slowFrames > 30 && this.scale > 0.65) {
-      this.scale *= 0.8
-      this.slowFrames = 0
+    const shadowMap = this.renderer.shadowMap
+    if (this.resolution.update(dt)) {
       this.resize()
+      const dynamic = !this.low && this.resolution.scale > 0.875
+      if (dynamic !== shadowMap.autoUpdate) {
+        shadowMap.autoUpdate = dynamic
+        shadowMap.needsUpdate = true
+        for (const actor of this.actors.values()) this.setActorShadows(actor.mesh)
+      }
     }
     const { eye, front } = camera(s, p, input.yaw, input.pitch)
     this.view.position.copy(eye)
@@ -215,11 +238,18 @@ export class World {
     this.sky.position.copy(eye)
     this.view.position.y += Math.random() * this.shake
     this.shake = Math.max(0, this.shake - dt * 0.9)
-    const lightX = Math.floor(p.x / 4) * 4,
-      lightZ = Math.floor(p.z / 4) * 4
-    this.sun.target.position.set(lightX, p.y, lightZ)
-    this.sun.position.copy(this.sun.target.position).add(new T.Vector3(52, 68, -29))
-    this.buildings(s.removed)
+    const center = this.sun.target.position
+    if (
+      shadowMap.needsUpdate ||
+      Math.abs(p.x - center.x) > 8 ||
+      Math.abs(p.z - center.z) > 8 ||
+      Math.abs(p.y - center.y) > 8
+    ) {
+      center.copy(p)
+      this.sun.position.set(p.x + 52, p.y + 68, p.z - 29)
+      shadowMap.needsUpdate = true
+    }
+    if (this.buildings(s.removed, p)) shadowMap.needsUpdate = true
     this.terrain(s.craters)
     let shadows = 0
     const o = new T.Object3D()

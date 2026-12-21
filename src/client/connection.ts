@@ -18,10 +18,10 @@ export class Connection {
   derailed = false
   status = 'Connecting'
   lastSend = 0
-  lastInput = ''
+  lastInput?: Input
   elapsed = 0
   lastPacket = 0
-  constructor() {
+  start() {
     if (room === 'solo') this.offline()
     else this.connect()
   }
@@ -51,7 +51,7 @@ export class Connection {
       const data: Packet = JSON.parse(e.data)
       if (data.you) {
         this.id = data.you
-        this.lastInput = ''
+        this.lastInput = undefined
         this.target = empty()
         this.scene = empty()
         this.status = 'Online'
@@ -74,28 +74,31 @@ export class Connection {
     }
   }
   send(i: Input) {
-    const copy = { ...i }
-    const text = JSON.stringify(copy)
-    if (
-      !this.local &&
-      text === this.lastInput &&
-      performance.now() - this.lastSend < 2000 &&
-      !i.jump &&
-      !i.use &&
-      !i.drop &&
-      !i.respawn
-    )
-      return
-    if (this.local) this.local.input(this.id, copy)
-    else if (this.socket?.readyState === WebSocket.OPEN && this.id) this.socket.send(text)
-    else return
-    this.lastSend = performance.now()
-    this.lastInput = text
+    if (this.local) this.local.input(this.id, { ...i })
+    else {
+      if (this.socket?.readyState !== WebSocket.OPEN || !this.id) return
+      const last = this.lastInput
+      const now = performance.now()
+      if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.drop && !i.respawn) {
+        let changed = false
+        for (const key in i) {
+          const field = key as keyof Input
+          if (last[field] !== i[field]) {
+            changed = true
+            break
+          }
+        }
+        if (!changed) return
+      }
+      this.socket.send(JSON.stringify(i))
+      this.lastSend = now
+      this.lastInput = { ...i }
+    }
     i.use = i.jump = i.drop = i.respawn = false
   }
   frame(dt: number, i: Input) {
-    if (performance.now() - this.lastSend >= 60 || this.local) this.send(i)
     if (this.local) {
+      this.send(i)
       this.elapsed += dt
       while (this.elapsed >= STEP) {
         this.local.step(STEP, Date.now())
@@ -103,19 +106,33 @@ export class Connection {
       }
       this.derailed = !!this.local.derailed
       this.effects.push(...this.local.effects.splice(0))
+    } else {
+      // Direction changes should reach the next physics tick. Keep ordinary
+      // look updates at the existing cadence and below the room message limit.
+      const last = this.lastInput
+      const steering =
+        !last ||
+        i.move !== last.move ||
+        i.strafe !== last.strafe ||
+        i.brake !== last.brake ||
+        i.sprint !== last.sprint
+      if (performance.now() - this.lastSend >= (steering ? STEP * 1000 : 60)) this.send(i)
     }
     const scene = this.scene,
       src = this.target
     scene.removed = src.removed
     scene.craters = src.craters
-    const lead = this.local ? 0 : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
+    // Advance between fixed simulation ticks as well as between network packets.
+    const lead = this.local ? this.elapsed : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
+    const localBlend = 1 - Math.exp(-dt * 28)
+    const remoteBlend = 1 - Math.exp(-dt * 20)
     for (const [id, b] of src.bodies) {
       const old = scene.bodies.get(id)
       if (!old || dist(b, old) > 7) {
         scene.bodies.set(id, { ...b })
         continue
       }
-      const f = 1 - Math.exp(-dt * (id === this.id ? 28 : 20))
+      const f = id === this.id ? localBlend : remoteBlend
       const x = mix(old.x, b.x + b.vx * lead, f),
         y = mix(old.y, b.y + b.vy * lead, f),
         z = mix(old.z, b.z + b.vz * lead, f)

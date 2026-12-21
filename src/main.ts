@@ -17,6 +17,8 @@ const controls = new Controls(
 const world = new World(canvas, touch)
 const server = new Connection()
 const hud = new Hud(controls, server, () => sound.toggle(), sound.muted)
+// Build the map texture before starting the multiplayer connection timeout.
+server.start()
 let last = performance.now()
 window.addEventListener('blur', () => server.send(controls.state))
 document.addEventListener('visibilitychange', () => {

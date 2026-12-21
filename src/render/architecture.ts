@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { parts, type Part } from '../shared/map.ts'
-import { random } from '../shared/math.ts'
+import { random, type Point } from '../shared/math.ts'
 import { Model, instances, sign } from './shapes.ts'
 const pi = Math.PI
 const wallColors = ['#ffe6c6', '#f49776', '#75c8b8', '#fada75', '#eeeeeb', '#dc9e8f']
@@ -8,29 +8,31 @@ const accents = ['#ff604c', '#fcede1', '#217585', '#f37954', '#44989c', '#f7ebc7
 
 // Panels are batched by material and design. Individual matrices can be
 // hidden and restored without rebuilding a whole city after an explosion.
-export function architecture(scene: T.Scene) {
+export function architecture(scene: T.Scene, low: boolean) {
   const templates = new Map<string, Part[]>(),
     entries: { m: T.InstancedMesh; i: number; pose: T.Matrix4 }[] = []
   const extras = new Map<number, T.Object3D>()
+  const details: { mesh: T.InstancedMesh; full: T.BufferGeometry; simple: T.BufferGeometry }[] = []
   for (const p of parts) {
-    const key =
-      Math.floor(p.x / 40) +
-      ',' +
-      Math.floor(p.z / 45) +
-      '/' +
-      p.kind +
-      (p.kind === 'wall' || p.kind === 'palm' ? p.style : '') +
-      (p.level ? 'u' : 'g')
+    const area = p.building >= 0 ? p.building : Math.floor(p.x / 40) + ',' + Math.floor(p.z / 45)
+    const key = area + '/' + p.kind + p.style + (p.level ? 'u' : 'g')
     if (!templates.has(key)) templates.set(key, [])
     templates.get(key)!.push(p)
   }
   for (const group of templates.values()) {
-    const model = partModel(group[0])
+    const part = group[0]
+    const model = partModel(part)
     const m = instances(
       scene,
       model,
       group.map((p) => ({ ...p, rot: (p.side * pi) / 2 })),
     )
+    if (part.kind === 'wall' || part.kind === 'palm' || part.kind === 'roof') {
+      // Use full bounds for both levels. Only geometry changes, so the same
+      // per-panel transforms still hide destroyed parts at either distance.
+      m.computeBoundingSphere()
+      details.push({ mesh: m, full: m.geometry, simple: partModel(part, true).geometry() })
+    }
     group.forEach((p, i) => {
       const pose = new T.Matrix4()
       m.getMatrixAt(i, pose)
@@ -50,8 +52,17 @@ export function architecture(scene: T.Scene) {
   extras.set(parts.find((p) => p.building === 0 && p.side === 1 && p.level === 2 && p.z === -9)!.id, motel)
   const zero = new T.Matrix4().makeScale(0, 0, 0)
   let old = new Set<number>()
-  return (removed: Map<number, number>) => {
+  return (removed: Map<number, number>, player: Point) => {
+    for (const { mesh, full, simple } of details) {
+      const { center, radius } = mesh.boundingSphere!
+      const dx = center.x - player.x,
+        dz = center.z - player.z
+      const range = radius + (low ? 40 : 65) + (mesh.geometry === full ? 5 : 0)
+      mesh.geometry = dx * dx + dz * dz < range * range ? full : simple
+    }
+    let changed = false
     const set = (id: number, visible: boolean) => {
+      changed = true
       const { m, i, pose } = entries[id]
       m.setMatrixAt(i, visible ? pose : zero)
       m.instanceMatrix.needsUpdate = true
@@ -60,20 +71,32 @@ export function architecture(scene: T.Scene) {
     }
     for (const id of old) if (!removed.has(id)) set(id, true)
     for (const id of removed.keys()) if (!old.has(id)) set(id, false)
-    if (old.size !== removed.size || [...old].some((id) => !removed.has(id))) old = new Set(removed.keys())
+    if (changed) old = new Set(removed.keys())
+    return changed
   }
 }
-export function partModel(p: Part) {
+export function partModel(p: Part, distant = false) {
   const m = new Model()
   const s = p.style
   if (p.kind === 'roof') {
     m.box('#e6d8c8', 0, 0, 0, 4, 0.34, 4)
-    m.box('#c4b9b0', 0, 0.176, 0, 3.96, 0.02, 3.96)
+    if (!distant) m.box('#c4b9b0', 0, 0.176, 0, 3.96, 0.02, 3.96)
   }
   if (p.kind === 'wall') {
     const trim = accents[s],
       glass = ['#277083', '#254d63', '#226778', '#345679', '#306785', '#29425f'][s]
     m.box(wallColors[s], 0, 0, 0, 4, 3.6, 0.44)
+    if (distant) {
+      // At street-block distances use flat windows and trim in place of individual rails and awnings.
+      const panel = (color: string, x: number, bottom: number, top: number, z: number) =>
+        m.face(color, [-x, bottom, z], [x, bottom, z], [x, top, z], [-x, top, z])
+      panel(trim, 2, 1.38, 1.72, 0.35)
+      panel('#fff4e1', 2, 1.72, 1.81, 0.49)
+      panel(p.level ? glass : '#215060', 1.55, p.level ? -0.9 : -1.6, 1.04, 0.31)
+      panel('#4894a5', 1.5, -0.28, 0.96, 0.35)
+      panel('#fbe7c4', 0.05, -0.9, 1.04, 0.4)
+      return m
+    }
     m.box(trim, 0, 1.55, 0.26, 4, 0.34, 0.19)
     m.box('#fff4e1', 0, 1.76, 0.31, 4, 0.09, 0.38)
     if (p.level === 0) {
@@ -99,7 +122,7 @@ export function partModel(p: Part) {
       }
     }
   }
-  if (p.kind === 'palm') palm(m, s)
+  if (p.kind === 'palm') palm(m, s, distant)
   if (p.kind === 'signal' || p.kind === 'light') {
     const signal = p.kind === 'signal',
       grey = '#344552'
@@ -133,23 +156,25 @@ export function partModel(p: Part) {
   }
   return m
 }
-function palm(m: Model, style: number) {
+function palm(m: Model, style: number, distant: boolean) {
   const rng = random(363 + style),
     h = 6 + style * 0.72
-  for (let i = 0; i < 9; i++) {
-    m.cyl(
-      i % 2 ? '#a37550' : '#8c5d41',
-      0.53 * (i / 9) ** 2,
-      ((i + 0.5) * h) / 9 - 3.4,
-      0,
-      0.32 - i * 0.016,
-      h / 9 + 0.03,
-      0,
-      -i * 0.017,
-      8,
-      0.87,
-    )
-  }
+  if (distant) m.cyl('#8c5d41', 0.25, h / 2 - 3.4, 0, 0.3, h, 0, -0.5 / h, 5, 0.6)
+  else
+    for (let i = 0; i < 9; i++) {
+      m.cyl(
+        i % 2 ? '#a37550' : '#8c5d41',
+        0.53 * (i / 9) ** 2,
+        ((i + 0.5) * h) / 9 - 3.4,
+        0,
+        0.32 - i * 0.016,
+        h / 9 + 0.03,
+        0,
+        -i * 0.017,
+        8,
+        0.87,
+      )
+    }
   const colors = ['#258656', '#67b942', '#429438', '#93c941', '#327f37', '#4ca034']
   for (let i = 0; i < 16; i++) {
     const a = i * 2.4 + style,
@@ -164,13 +189,15 @@ function palm(m: Model, style: number) {
     }
     for (const side of [-1, 1]) {
       const c = colors[(i + (side === 1 ? 2 : 0)) % 6]
-      for (let j = 0; j < 6; j++) {
-        const a = j / 6,
-          b = (j + 1) / 6
+      const segments = distant ? 2 : 6
+      for (let j = 0; j < segments; j++) {
+        const a = j / segments,
+          b = (j + 1) / segments
         const w = (t: number) => Math.sin(t * Math.PI) ** 0.65 * side * 0.52
         m.face(c, at(a), at(b), at(b + 0.024, w(b) * 0.77, -0.17), at(a + 0.046, w(a), -0.15))
       }
     }
   }
-  for (const x of [0.21, 0.56, 0.8]) m.cyl('#775033', x, h - 3.65, 0.22, 0.19, 0.46, 0, 0.3, 7, 0.68)
+  if (!distant)
+    for (const x of [0.21, 0.56, 0.8]) m.cyl('#775033', x, h - 3.65, 0.22, 0.19, 0.46, 0, 0.3, 7, 0.68)
 }
