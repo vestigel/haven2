@@ -1,0 +1,74 @@
+// Exercise the real DOM events and WebAudio graph in Chromium, including locked mouse deltas.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+})
+const origin = process.argv[2] || 'http://localhost:3000/'
+try {
+  const page = await browser.newPage({ viewport: { width: 900, height: 540 } })
+  page.setDefaultTimeout(60000)
+  const errors = []
+  page.on('console', (m) => {
+    if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 220))
+  })
+  page.on('pageerror', (err) => errors.push(err.message))
+  const inputs = []
+  page.on('websocket', (socket) => {
+    if (socket.url().includes('/room/')) socket.on('framesent', (m) => inputs.push(JSON.parse(m.payload)))
+  })
+  await page.addInitScript(() => {
+    window.samples = []
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.samples.push({
+        duration: this.buffer.duration,
+        peak: this.buffer.getChannelData(0).reduce((max, v) => Math.max(Math.abs(v), max), 0),
+      })
+      return start.apply(this, args)
+    }
+  })
+  await page.goto(origin + '?room=control-' + Date.now())
+  await page.waitForSelector('#loading[hidden]', { state: 'attached' })
+  const rect = await page.locator('#reticle').boundingBox()
+  await page.mouse.move(450, 270)
+  await page.mouse.click(450, 270)
+  await page.waitForFunction(() => document.pointerLockElement === document.querySelector('#game'))
+  console.log('Mouse captured')
+  const yaw = inputs.at(-1)?.yaw ?? 0,
+    pitch = inputs.at(-1)?.pitch ?? -0.157
+  await page.mouse.move(610, 198)
+  const until = async (fn) => {
+    const started = Date.now()
+    while (!fn()) {
+      if (Date.now() - started > 50000)
+        throw new Error('No matching input in ' + JSON.stringify(inputs.slice(-3)))
+      await page.waitForTimeout(100)
+    }
+  }
+  await until(() => inputs.some((i) => Math.abs(i.yaw - yaw) > 0.1 && Math.abs(i.pitch - pitch) > 0.04))
+  assert.deepEqual(await page.locator('#reticle').boundingBox(), rect)
+  console.log('Camera turned, crosshair remained fixed')
+  await page.mouse.down()
+  await until(() => inputs.some((i) => i.fire))
+  await page.mouse.up()
+  await page.waitForFunction(() =>
+    window.samples.some((s) => s.duration > 0.8 && s.duration < 0.86 && s.peak > 0.1),
+  )
+  console.log(
+    'Mouse fires while locked and nearby NPC voice is audible',
+    await page.evaluate(() => window.samples.slice(0, 5)),
+  )
+  await page.evaluate(() => document.exitPointerLock())
+  await page.waitForFunction(() => !document.pointerLockElement)
+  await page.keyboard.press('6')
+  await page.waitForSelector('#slots button:nth-child(6).active')
+  await page.getByRole('button', { name: 'Toggle sound' }).click()
+  assert.equal(await page.evaluate(() => localStorage.mute), '1')
+  assert.deepEqual(errors, [])
+  console.log('Mouse released, drone selectable, sound muted')
+} finally {
+  await browser.close()
+}

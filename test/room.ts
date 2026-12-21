@@ -1,0 +1,66 @@
+// Run against a running dev server or wrangler dev, e.g. node test/room.ts http://localhost:8787
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import { WebSocket } from 'ws'
+import { idle, type SceneState } from '../src/shared/state.ts'
+import { decode, type Packet } from '../src/shared/wire.ts'
+const origin = process.argv[2] || 'http://localhost:3000'
+const key = 'test-' + Date.now()
+async function until(cond: () => unknown, label: string) {
+  const start = Date.now()
+  while (!cond()) {
+    if (Date.now() - start > 6000) throw new Error('Timed out waiting for ' + label)
+    await delay(30)
+  }
+}
+async function join(name: string) {
+  const ws = new WebSocket(origin.replace('http', 'ws') + '/room/' + key + '?name=' + name, { origin })
+  const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  let id = 0
+  ws.on('message', (frame) => {
+    const p: Packet = JSON.parse(frame.toString())
+    if (p.you) id = p.you
+    decode(scene, p)
+  })
+  await until(() => id, 'initial world')
+  return { id, scene, ws }
+}
+const a = await join('One'),
+  b = await join('Two')
+try {
+  await until(() => a.scene.bodies.has(b.id), 'second player')
+  const peer = b.scene.bodies.get(a.id)!
+  assert.equal(peer.name, 'One')
+  const z = peer.z
+  a.ws.send(JSON.stringify({ ...idle(), move: 1 }))
+  await until(() => z - peer.z > 1, 'movement replicated')
+  a.ws.send(JSON.stringify({ ...idle(), weapon: 4, yaw: -1.57, pitch: -0.05, fire: true }))
+  await until(() => peer.held && b.scene.removed.size, 'gravity gun and destruction replicated')
+  a.ws.send(JSON.stringify({ ...idle(), use: true }))
+  await until(() => !peer.held, 'block release')
+  // Move far enough apart to see the drone replicated before detonation.
+  b.ws.send(JSON.stringify({ ...idle(), move: -1 }))
+  await until(() => b.scene.bodies.get(b.id)!.z - peer.z > 11, 'players separated')
+  b.ws.send(JSON.stringify(idle()))
+  await delay(360)
+  a.ws.send(JSON.stringify({ ...idle(), weapon: 5, fire: true, yaw: Math.PI }))
+  await until(
+    () =>
+      [...b.scene.bodies.values()].some((d) => d.kind === 'drone' && d.owner === a.id && d.target === b.id),
+    'drone owner and opponent replicated',
+  )
+  a.ws.close()
+  await until(() => !b.scene.bodies.has(a.id), 'player departure')
+  assert.ok(![...b.scene.bodies.values()].some((d) => d.kind === 'drone'))
+  b.ws.close()
+  await delay(350)
+  const reconnect = await join('Three')
+  assert.ok(reconnect.scene.removed.size > 0)
+  reconnect.ws.close()
+  console.log(
+    'Verified two players, movement, gravity gun, shared wall damage, targeted drone, clean disconnect and persistence.',
+  )
+} finally {
+  a.ws.close()
+  b.ws.close()
+}

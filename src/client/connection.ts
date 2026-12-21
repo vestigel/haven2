@@ -1,0 +1,128 @@
+import { Simulation } from '../shared/simulation.ts'
+import { angle, dist, mix } from '../shared/math.ts'
+import { decode, type Packet } from '../shared/wire.ts'
+import { STEP, type SceneState, type Effect, type Input } from '../shared/state.ts'
+
+const empty = (): SceneState => ({ bodies: new Map(), craters: [], removed: new Map() })
+const url = new URL(location.href)
+export const room = url.searchParams.get('room')?.match(/^[a-z0-9-]{1,32}$/)?.[0] || 'ocean'
+export const nickname = localStorage.getItem('name') || 'Player ' + Math.floor(100 + Math.random() * 900)
+
+export class Connection {
+  target = empty()
+  scene = empty()
+  effects: Effect[] = []
+  socket?: WebSocket
+  local?: Simulation
+  id = 0
+  derailed = false
+  status = 'Connecting'
+  lastSend = 0
+  lastInput = ''
+  elapsed = 0
+  lastPacket = 0
+  constructor() {
+    if (room === 'solo') this.offline()
+    else this.connect()
+  }
+  offline() {
+    this.socket?.close()
+    const sim = (this.local = new Simulation())
+    this.id = sim.join(nickname)
+    this.target = sim
+    this.scene = empty()
+    this.status = 'Solo'
+  }
+  connect() {
+    const ws = (this.socket = new WebSocket(
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
+        location.host +
+        '/room/' +
+        room +
+        '?name=' +
+        encodeURIComponent(nickname),
+    ))
+    const watchdog = setTimeout(() => {
+      if (!this.id) this.offline()
+    }, 5000)
+    ws.onmessage = (e) => {
+      if (this.local || ws !== this.socket) return
+      clearTimeout(watchdog)
+      const data: Packet = JSON.parse(e.data)
+      if (data.you) {
+        this.id = data.you
+        this.lastInput = ''
+        this.target = empty()
+        this.scene = empty()
+        this.status = 'Online'
+      }
+      decode(this.target, data)
+      this.lastPacket = performance.now()
+      if (!document.hidden && this.effects.length < 150) this.effects.push(...data.effects)
+      this.derailed = data.derailed
+    }
+    ws.onclose = (e) => {
+      clearTimeout(watchdog)
+      if (this.local) return
+      if (!this.id || e.code === 4001) {
+        this.offline()
+        if (e.code === 4001) this.status = 'Room full · Solo'
+        return
+      }
+      this.status = 'Reconnecting'
+      setTimeout(() => this.connect(), 1700)
+    }
+  }
+  send(i: Input) {
+    const copy = { ...i }
+    const text = JSON.stringify(copy)
+    if (
+      !this.local &&
+      text === this.lastInput &&
+      performance.now() - this.lastSend < 2000 &&
+      !i.jump &&
+      !i.use &&
+      !i.drop &&
+      !i.respawn
+    )
+      return
+    if (this.local) this.local.input(this.id, copy)
+    else if (this.socket?.readyState === WebSocket.OPEN && this.id) this.socket.send(text)
+    else return
+    this.lastSend = performance.now()
+    this.lastInput = text
+    i.use = i.jump = i.drop = i.respawn = false
+  }
+  frame(dt: number, i: Input) {
+    if (performance.now() - this.lastSend >= 60 || this.local) this.send(i)
+    if (this.local) {
+      this.elapsed += dt
+      while (this.elapsed >= STEP) {
+        this.local.step(STEP, Date.now())
+        this.elapsed -= STEP
+      }
+      this.derailed = !!this.local.derailed
+      this.effects.push(...this.local.effects.splice(0))
+    }
+    const scene = this.scene,
+      src = this.target
+    scene.removed = src.removed
+    scene.craters = src.craters
+    const lead = this.local ? 0 : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
+    for (const [id, b] of src.bodies) {
+      const old = scene.bodies.get(id)
+      if (!old || dist(b, old) > 7) {
+        scene.bodies.set(id, { ...b })
+        continue
+      }
+      const f = 1 - Math.exp(-dt * (id === this.id ? 28 : 20))
+      const x = mix(old.x, b.x + b.vx * lead, f),
+        y = mix(old.y, b.y + b.vy * lead, f),
+        z = mix(old.z, b.z + b.vz * lead, f)
+      const yaw = angle(old.yaw, b.yaw, f)
+      Object.assign(old, b, { x, y, z, yaw })
+    }
+    for (const id of scene.bodies.keys()) if (!src.bodies.has(id)) scene.bodies.delete(id)
+    return scene.bodies.get(this.id)
+  }
+}

@@ -1,0 +1,175 @@
+import { clamp, forward, add, type Point, type Box } from './math.ts'
+import { surface, nearby, inTunnel, type Crater } from './map.ts'
+
+export const weapons = ['Pistol', 'Assault rifle', 'Launcher', 'Pipe bomb', 'Gravity gun', 'Attack drone']
+export const colors = ['#ffbd16', '#19bdcf', '#f44033', '#8a72f6', '#fd7650', '#4ab06d', '#eff6fc']
+export const RESET = 900_000
+export const STEP = 1 / 30
+export const TRAIN_SPEED = 8
+export const MAX_PLAYERS = 8
+export type Input = {
+  move: number
+  strafe: number
+  yaw: number
+  pitch: number
+  weapon: number
+  fire: boolean
+  jump: boolean
+  use: boolean
+  drop: boolean
+  sprint: boolean
+  brake: boolean
+  respawn: boolean
+}
+export const idle = (): Input => ({
+  move: 0,
+  strafe: 0,
+  yaw: 0,
+  pitch: -0.157,
+  weapon: 1,
+  fire: false,
+  jump: false,
+  use: false,
+  drop: false,
+  sprint: false,
+  brake: false,
+  respawn: false,
+})
+export function parseInput(data: unknown): Input | null {
+  if (!data || typeof data !== 'object') return null
+  const i = data as Input
+  const n = (v: number, max = 1) => (Number.isFinite(v) ? clamp(v, -max, max) : 0)
+  return {
+    move: n(i.move),
+    strafe: n(i.strafe),
+    yaw: n(i.yaw, 1e5),
+    pitch: clamp(n(i.pitch, 1.45), -1.45, 1.35),
+    weapon: clamp(Math.floor(n(i.weapon, weapons.length - 1)), 0, weapons.length - 1),
+    fire: !!i.fire,
+    jump: !!i.jump,
+    use: !!i.use,
+    drop: !!i.drop,
+    sprint: !!i.sprint,
+    brake: !!i.brake,
+    respawn: !!i.respawn,
+  }
+}
+export type Kind = 'player' | 'npc' | 'car' | 'pad' | 'block' | 'train' | 'drone' | 'bomb' | 'rocket'
+export type Body = Box & {
+  id: number
+  kind: Kind
+  vx: number
+  vy: number
+  vz: number
+  yaw: number
+  pitch: number
+  roll: number
+  hp: number
+  style: number
+  grounded: boolean
+  until: number
+  owner: number
+  source: number
+  holder: number
+  held: number
+  ride: number
+  weapon: number
+  tires: number
+  name: string
+  cooldown: number
+  target: number
+  stun: number
+  immune: number
+  spin: number
+}
+export function body(
+  id: number,
+  kind: Kind,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  style = 0,
+): Body {
+  return {
+    id,
+    kind,
+    x,
+    y,
+    z,
+    w,
+    h,
+    d,
+    style,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    hp: 100,
+    grounded: false,
+    until: 0,
+    owner: 0,
+    source: -1,
+    holder: 0,
+    held: 0,
+    ride: 0,
+    weapon: 1,
+    tires: 0,
+    name: '',
+    cooldown: 0,
+    target: 0,
+    stun: 0,
+    immune: 0,
+    spin: 0,
+  }
+}
+export type Effect = Point & {
+  type:
+    'blast' | 'shot' | 'hit' | 'debris' | 'bounce' | 'derail' | 'horn' | 'grab' | 'launch' | 'crash' | 'throw'
+  from?: Point
+  scale: number
+}
+export type SceneState = { bodies: Map<number, Body>; removed: Map<number, number>; craters: Crater[] }
+export function hitbox(b: Body): Box {
+  if (b.kind !== 'car' && b.kind !== 'train') return b
+  const c = Math.abs(Math.cos(b.yaw)),
+    s = Math.abs(Math.sin(b.yaw))
+  return { x: b.x, y: b.y, z: b.z, w: c * b.w + s * b.d, h: b.h, d: c * b.d + s * b.w }
+}
+export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
+  const ride = state.bodies.get(p.ride)
+  const front = forward(yaw, pitch),
+    right = forward(yaw + Math.PI / 2)
+  const length = ride?.kind === 'car' ? 8 : ride ? 9 : 5.98
+  const start = add({ x: p.x, y: p.y + (ride?.kind === 'car' ? 1.75 : 1.59), z: p.z }, right, ride ? 0 : 1.05)
+  // Keep the camera between the avatar and walls, including freshly exposed interiors.
+  let eye = start
+  const obstacles = nearby(p.x, p.z, length + 1)
+  for (let t = 0.2; t <= length + 0.01; t += 0.2) {
+    const pt = add(start, front, -t)
+    if (
+      pt.y < surface(pt.x, pt.z, state.craters, p.y) + 0.22 ||
+      (inTunnel(p.x, p.z) && p.y < 9 && pt.y > 7.6)
+    )
+      break
+    let blocked = false
+    for (const b of obstacles) {
+      if (
+        Math.abs(pt.x - b.x) < b.w * 0.5 + 0.18 &&
+        Math.abs(pt.y - b.y) < b.h * 0.5 + 0.18 &&
+        Math.abs(pt.z - b.z) < b.d * 0.5 + 0.18 &&
+        !state.removed.has(b.id)
+      ) {
+        blocked = true
+        break
+      }
+    }
+    if (blocked) break
+    eye = pt
+  }
+  return { eye, front }
+}

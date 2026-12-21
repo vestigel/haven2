@@ -1,0 +1,228 @@
+import * as T from 'three'
+import type { Body } from '../shared/state.ts'
+import { Model } from './shapes.ts'
+import { ground, type Crater } from '../shared/map.ts'
+
+const ink = '#172136',
+  white = '#fff5db'
+function gun(parent: T.Object3D, i: number) {
+  const m = new Model()
+  if (i === 5) {
+    m.box(ink, 0, 0, 0, 0.44, 0.13, 0.31)
+    m.box('#4feaba', 0, 0.073, -0.03, 0.29, 0.02, 0.19)
+    for (const k of [-1, 1]) m.cyl(ink, k * 0.18, 0.15, -0.12, 0.014, 0.27)
+  } else if (i === 3) {
+    m.cyl('#485761', 0, 0, 0, 0.065, 0.38)
+    m.cyl('#ea5634', 0, 0.1, 0, 0.069, 0.06)
+    m.cyl('#ffc62f', 0, 0.24, 0, 0.013, 0.11)
+  } else if (i === 2) {
+    m.cyl('#556146', 0, 0.08, 0, 0.13, 1.02, Math.PI / 2)
+    m.cyl(ink, 0, 0.08, 0.45, 0.17, 0.2, Math.PI / 2)
+    m.cyl('#ec692d', 0, 0.08, -0.61, 0.15, 0.28, -Math.PI / 2, 0, 8, 0)
+  } else if (i === 4) {
+    m.box(ink, 0, 0.04, -0.13, 0.23, 0.25, 0.45)
+    m.cyl('#20ffff', 0, 0.05, -0.31, 0.14, 0.18, Math.PI / 2)
+    for (const x of [-0.15, 0.15]) m.box('#ff9f23', x, 0.05, -0.42, 0.062, 0.15, 0.36)
+  } else {
+    m.box('#172030', 0, 0, 0, 0.099, 0.19, 0.121, -0.2)
+    m.box('#374053', 0, 0.115, -0.12, 0.123, 0.13, i ? 0.57 : 0.38)
+    if (i) {
+      m.box('#181d27', 0, 0.086, -0.41, 0.116, 0.145, 0.39)
+      m.box('#161c25', 0, 0.055, 0.28, 0.137, 0.19, 0.31)
+      m.box('#242733', 0, -0.02, -0.17, 0.078, 0.31, 0.108, -0.25)
+      m.cyl('#151a23', 0, 0.11, -0.72, 0.039, 0.31, Math.PI / 2)
+      m.box('#111827', 0, 0.207, -0.048, 0.084, 0.075, 0.109)
+    }
+  }
+  m.mesh(parent)
+}
+export function person(parent: T.Group, b: Body) {
+  const player = b.kind === 'player'
+  const skin = ['#bf754b', '#744330', '#f2a97c', '#985333', '#cf865a', '#67392b', '#f4b994'][b.style]
+  const shirt = player
+    ? '#ff5128'
+    : ['#f7b12b', '#32bbac', '#fff7e2', '#eb4273', '#4477d9', '#9466c0', '#25c4ea'][b.style]
+  const segments: T.Group[] = []
+  const joints = (x: number, y: number, z: number) => {
+    const group = new T.Group()
+    group.position.set(x, y, z)
+    parent.add(group)
+    segments.push(group)
+    return group
+  }
+  const torso = joints(0, -0.13, 0),
+    head = joints(0, 0.47, 0)
+  let m = new Model()
+  m.box(ink, 0, 0.03, 0, 0.49, 0.22, 0.36)
+  m.box(shirt, 0, 0.33, 0, 0.55, 0.553, 0.395)
+  m.box(shirt, 0, 0.545, 0, 0.61, 0.17, 0.38)
+  if (player) {
+    m.box('#ad271c', 0, 0.095, 0, 0.56, 0.082, 0.409)
+    m.box(white, 0, 0.129, 0, 0.57, 0.026, 0.417)
+    m.box('#d8361b', 0, 0.565, 0.144, 0.452, 0.182, 0.257, -0.36)
+    m.box('#ff6830', 0, 0.6, 0.146, 0.48, 0.137, 0.286, -0.22)
+    m.box(ink, 0, 0.334, -0.201, 0.043, 0.55, 0.03)
+    // Lightning patch on the back of the jacket.
+    m.face(white, [-0.036, 0.48, 0.205], [0.105, 0.48, 0.205], [-0.018, 0.324, 0.205], [-0.136, 0.324, 0.205])
+    m.face(white, [0.13, 0.373, 0.206], [-0.026, 0.367, 0.206], [-0.112, 0.16, 0.206])
+    m.box(ink, -0.068, 0.345, 0.217, 0.057, 0.655, 0.038, 0, 0, -0.64)
+    m.box('#343447', -0.18, 0.133, 0.24, 0.213, 0.15, 0.078, 0, 0, -0.23)
+  }
+  m.box(skin, 0, 0.658, 0, 0.199, 0.18, 0.217)
+  m.mesh(torso)
+  m = new Model()
+  m.box(skin, 0, 0.183, 0, 0.347, 0.356, 0.345)
+  m.box(skin, 0, 0.106, -0.052, 0.291, 0.205, 0.299)
+  for (const k of [-1, 1]) {
+    m.box(skin, k * 0.177, 0.152, 0, 0.055, 0.087, 0.077)
+    m.box('#322631', k * 0.086, 0.185, -0.176, 0.042, 0.05, 0.027)
+    m.box('#241d25', k * 0.089, 0.231, -0.182, 0.079, 0.024, 0.026)
+  }
+  m.box('#251e26', 0, 0.326, 0.024, 0.373, 0.187, 0.365)
+  m.box('#241d25', 0, 0.204, 0.132, 0.37, 0.18, 0.126)
+  if (player || b.style % 3 === 0) {
+    m.cyl(ink, 0, 0.371, 0.011, 0.247, 0.175, 0, 0, 10, 0.86)
+    m.cyl('#252a39', 0, 0.46, 0, 0.214, 0.078, 0, 0, 10, 0.64)
+    m.box('#141b29', 0, 0.306, player ? 0.22 : -0.217, 0.388, 0.048, 0.275, -0.083)
+    m.box('#f15a25', 0, 0.387, 0.24, 0.11, 0.047, 0.028)
+  } else if (b.style % 2 === 1) m.box('#34232c', 0, 0.18, 0.175, 0.396, 0.433, 0.194)
+  m.mesh(head)
+  for (const k of [-1, 1]) {
+    const arm = joints(k * 0.342, 0.364, 0)
+    m = new Model()
+    m.box(shirt, 0, -0.122, 0, 0.192, 0.337, 0.28)
+    m.box(player ? shirt : skin, 0, -0.376, 0, 0.162, 0.26, 0.201)
+    if (player) {
+      m.box(white, 0, -0.14, 0, 0.197, 0.055, 0.285)
+      m.box(white, 0, -0.212, 0, 0.197, 0.027, 0.285)
+      m.box('#a82720', 0, -0.5, 0, 0.17, 0.071, 0.209)
+    }
+    m.box(skin, 0, -0.57, 0, 0.153, 0.158, 0.172)
+    m.mesh(arm)
+    const leg = joints(k * 0.157, -0.117, 0)
+    m = new Model()
+    m.box('#27304a', 0, -0.216, 0, 0.245, 0.44, 0.331)
+    m.box('#1c2336', 0, -0.545, 0, 0.223, 0.34, 0.276)
+    if (player) m.box('#323950', k * 0.088, -0.3, 0, 0.117, 0.178, 0.27)
+    m.box(white, 0, -0.726, -0.049, 0.231, 0.155, 0.394)
+    m.box('#a8aab4', 0, -0.794, -0.05, 0.237, 0.04, 0.406)
+    m.box(shirt, 0, -0.718, 0.131, 0.23, 0.05, 0.044)
+    m.mesh(leg)
+  }
+  const weapon = new T.Group()
+  parent.add(weapon)
+  if (player) gun(weapon, b.weapon)
+  let phase = 0,
+    rag: Ragdoll | undefined
+  const base = segments.map((s) => s.position.clone())
+  return (dt: number, p: Body, craters: Crater[]) => {
+    if (!p.hp || p.stun > 0) {
+      weapon.visible = false
+      rag ??= new Ragdoll(p)
+      rag.move(parent, segments, dt, p, craters)
+      return
+    }
+    if (rag) {
+      rag = undefined
+      segments.forEach((s, i) => {
+        s.position.copy(base[i])
+        s.rotation.set(0, 0, 0)
+      })
+    }
+    weapon.visible = true
+    const speed = Math.hypot(p.vx, p.vz)
+    phase += dt * Math.min(14, speed * 3.3)
+    const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
+    const lift = Math.abs(swing) * 0.072
+    torso.position.y = -0.13 + lift
+    head.position.y = 0.545 + lift
+    head.rotation.x = p.pitch * 0.61
+    for (let i = 0; i < 2; i++) {
+      const k = i ? 1 : -1,
+        arm = segments[2 + i * 2],
+        leg = segments[3 + i * 2]
+      leg.rotation.x = p.grounded ? swing * k + 0.149 * k : k * 0.48
+      leg.rotation.z = k * 0.086
+      arm.rotation.x = player ? (i ? 1.54 + p.pitch : 1.34 + p.pitch) : swing * -k
+      arm.rotation.order = 'YXZ'
+      arm.rotation.y = player ? (i ? 0.05 : -0.87) : 0
+    }
+    weapon.position.set(0.43, 0.37 + 0.57 * Math.sin(p.pitch), -0.49 * Math.cos(p.pitch))
+    weapon.rotation.x = p.pitch - 0.15
+    weapon.rotation.y = -0.12
+  }
+}
+// Verlet joints. The server owns the center of mass and collisions while the
+// client solves articulated limbs against the terrain without networking bones.
+class Ragdoll {
+  points: T.Vector3[] = []
+  previous: T.Vector3[] = []
+  links: [number, number, number][] = []
+  constructor(b: Body) {
+    for (const [x, y] of [
+      [0, -0.11],
+      [0, 0.52],
+      [0, 0.95],
+      [-0.37, 0.4],
+      [-0.49, -0.19],
+      [-0.15, -0.88],
+      [0.37, 0.4],
+      [0.49, -0.19],
+      [0.15, -0.88],
+    ]) {
+      const v = new T.Vector3(b.x + x, b.y + y, b.z)
+      this.points.push(v)
+      this.previous.push(v.clone().add(new T.Vector3(-b.vx / 50, y * -0.035, (x + y) * 0.081 - b.vz / 50)))
+    }
+    for (const [a, c] of [
+      [0, 1],
+      [1, 2],
+      [1, 3],
+      [1, 6],
+      [3, 4],
+      [6, 7],
+      [0, 5],
+      [0, 8],
+      [3, 6],
+      [0, 3],
+      [0, 6],
+      [2, 0],
+    ])
+      this.links.push([a, c, this.points[a].distanceTo(this.points[c])])
+  }
+  move(parent: T.Group, segments: T.Group[], dt: number, p: Body, craters: Crater[]) {
+    const a = this.points
+    for (let i = 0; i < a.length; i++) {
+      const point = a[i],
+        last = this.previous[i],
+        v = point.clone().sub(last).multiplyScalar(0.96)
+      last.copy(point)
+      point.add(v)
+      point.y -= 18 * dt * dt
+      point.x += (p.x - a[0].x) * 0.18
+      point.z += (p.z - a[0].z) * 0.18
+    }
+    for (let pass = 0; pass < 6; pass++) {
+      for (const [u, v, len] of this.links) {
+        const delta = a[v].clone().sub(a[u])
+        delta.multiplyScalar(0.5 * (1 - len / Math.max(delta.length(), 0.001)))
+        a[u].add(delta)
+        a[v].sub(delta)
+      }
+      for (const v of a) v.y = Math.max(v.y, ground(v.x, v.z, craters, p.y < 9) + 0.17, p.y - p.h / 2 + 0.15)
+    }
+    parent.rotation.set(0, 0, 0)
+    ;[
+      [0, 1],
+      [1, 2],
+      [3, 4],
+      [0, 5],
+      [6, 7],
+      [0, 8],
+    ].forEach(([u, v], i) => {
+      const g = segments[i]
+      g.position.copy(a[u]).sub(parent.position)
+      g.quaternion.setFromUnitVectors(new T.Vector3(0, i < 2 ? 1 : -1, 0), a[v].clone().sub(a[u]).normalize())
+    })
+  }
+}

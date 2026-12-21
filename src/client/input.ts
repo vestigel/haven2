@@ -1,0 +1,185 @@
+import { angle, clamp } from '../shared/math.ts'
+import { idle, weapons, type Body } from '../shared/state.ts'
+export const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
+export class Controls {
+  state = idle()
+  keys = new Set<string>()
+  look = 0
+  paused = false
+  firstFire = false
+  stick = { x: 0, y: 0 }
+  constructor(canvas: HTMLCanvasElement, menu: (tab: string) => void, sound: () => void) {
+    const i = this.state
+    const key = (code: string) => {
+      if (code === 'Space') i.jump = true
+      if (code === 'KeyE') i.use = true
+      if (code === 'KeyQ') i.drop = true
+      if (code === 'KeyF') {
+        i.fire = true
+        this.firstFire = true
+      }
+      if (/^Digit[1-9]$/.test(code) && Number(code.at(-1)) <= weapons.length)
+        i.weapon = Number(code.at(-1)) - 1
+    }
+    const aim = (dx: number, dy: number) => {
+      i.yaw += dx * 0.0042
+      i.pitch = clamp(i.pitch - dy * 0.0036, -1.31, 1.2)
+      this.look = performance.now()
+    }
+    const cycle = (n: number) => (i.weapon = (i.weapon + n + weapons.length) % weapons.length)
+    document.addEventListener('keydown', (e) => {
+      if (e.repeat) return
+      if (e.code === 'Escape') {
+        if (document.pointerLockElement === canvas) {
+          document.exitPointerLock()
+          return
+        }
+        e.preventDefault()
+        menu(this.paused ? '' : 'pause')
+        return
+      }
+      if (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)) {
+        menu('map')
+        return
+      }
+      if (this.paused || e.ctrlKey || e.metaKey) return
+      sound()
+      this.keys.add(e.code)
+      key(e.code)
+      if (e.code === 'Space') e.preventDefault()
+    })
+    document.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code)
+      if (e.code === 'KeyF') i.fire = false
+    })
+    window.addEventListener('blur', () => this.reset())
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.paused) cycle(Math.sign(e.deltaY))
+    })
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+    const pointers = new Map<number, { x: number; y: number }>()
+    let lockAvailable = typeof canvas.requestPointerLock === 'function'
+    document.addEventListener('pointerlockerror', () => {
+      lockAvailable = false
+    })
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== canvas) this.reset()
+    })
+    // A locked mouse has fixed client coordinates. Relative events keep working
+    // across the entire screen, even when the cursor would have hit the edge.
+    document.addEventListener('mousemove', (e) => {
+      if (this.paused || (document.pointerLockElement !== canvas && e.target !== canvas)) return
+      if (
+        (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
+          ?.firesTouchEvents
+      )
+        return
+      if (e.movementX || e.movementY) aim(e.movementX, e.movementY)
+    })
+    canvas.addEventListener('pointerdown', (e) => {
+      if (this.paused) return
+      sound()
+      if (e.pointerType === 'mouse') {
+        if (!document.pointerLockElement && lockAvailable) {
+          try {
+            canvas.requestPointerLock()?.catch(() => {
+              lockAvailable = false
+            })
+          } catch {
+            lockAvailable = false
+          }
+          if (lockAvailable) return
+        }
+        if (e.button === 0) {
+          i.fire = true
+          this.firstFire = true
+        }
+        return
+      }
+      canvas.setPointerCapture(e.pointerId)
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    })
+    canvas.addEventListener('pointermove', (e) => {
+      const p = pointers.get(e.pointerId)
+      if (!p || this.paused || e.pointerType === 'mouse') return
+      aim(e.clientX - p.x, e.clientY - p.y)
+      p.x = e.clientX
+      p.y = e.clientY
+    })
+    const end = (e: PointerEvent) => {
+      pointers.delete(e.pointerId)
+      if (e.pointerType === 'mouse' && e.button === 0) i.fire = false
+    }
+    document.addEventListener('pointerup', end)
+    document.addEventListener('pointercancel', end)
+    document.querySelectorAll<HTMLElement>('[data-key]').forEach((button) => {
+      const code = button.dataset.key!
+      button.onpointerdown = (e) => {
+        sound()
+        button.setPointerCapture(e.pointerId)
+        key(code)
+        this.keys.add(code)
+        if (code === 'KeyF') pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      }
+      button.onpointermove = (e) => {
+        const p = pointers.get(e.pointerId)
+        if (!p) return
+        aim(e.clientX - p.x, e.clientY - p.y)
+        p.x = e.clientX
+        p.y = e.clientY
+      }
+      button.onlostpointercapture = (e) => {
+        this.keys.delete(code)
+        pointers.delete(e.pointerId)
+        if (code === 'KeyF') i.fire = false
+      }
+    })
+    const stick = document.querySelector<HTMLElement>('#stick')!
+    const set = (x: number, y: number) => {
+      this.stick = { x, y }
+      stick.firstElementChild!.setAttribute('style', 'transform:translate(' + x * 35 + 'px,' + y * 35 + 'px)')
+    }
+    stick.onpointerdown = (e) => {
+      sound()
+      stick.setPointerCapture(e.pointerId)
+      move(e)
+    }
+    const move = (e: PointerEvent) => {
+      if (!stick.hasPointerCapture(e.pointerId)) return
+      const rect = stick.getBoundingClientRect(),
+        x = e.clientX - rect.x - rect.width / 2,
+        y = e.clientY - rect.y - rect.height / 2,
+        len = Math.max(33, Math.hypot(x, y))
+      set(x / len, y / len)
+    }
+    stick.onpointermove = move
+    stick.onlostpointercapture = () => set(0, 0)
+  }
+  reset() {
+    const { yaw, pitch, weapon } = this.state
+    Object.assign(this.state, idle(), { yaw, pitch, weapon })
+    this.keys.clear()
+    this.firstFire = false
+    this.stick = { x: 0, y: 0 }
+  }
+  frame(dt: number, ride?: Body) {
+    const i = this.state,
+      down = (s: string) => Number(this.keys.has(s))
+    i.move = clamp(down('KeyW') - down('KeyS') - this.stick.y, -1, 1)
+    i.strafe = clamp(down('KeyD') - down('KeyA') + this.stick.x, -1, 1)
+    i.brake = !!down('Space')
+    i.sprint = !!(down('ShiftLeft') || down('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.94)
+    const dx = down('ArrowRight') - down('ArrowLeft'),
+      dy = down('ArrowUp') - down('ArrowDown')
+    if (dx || dy) {
+      i.yaw += dx * dt * 2.4
+      i.pitch = clamp(i.pitch + dy * dt * 1.7, -1.31, 1.2)
+      this.look = performance.now()
+    }
+    if (ride?.kind === 'car' && performance.now() - this.look > 1550 && !i.fire) {
+      i.yaw = angle(i.yaw, ride.yaw, Math.min(1, dt * 6))
+      i.pitch += (-0.31 - i.pitch) * dt * 3
+    }
+    return i
+  }
+}

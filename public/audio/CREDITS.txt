@@ -1,0 +1,50 @@
+Haven 2 audio sources
+
+The following files were converted to mono MP3, with loudness and sample rate adjustments.
+All files are served locally. No third-party audio requests occur during play.
+
+PlinkFX 0.3.0 by Maximilian Feix. Sound output is CC0 1.0.
+https://github.com/maximilianfeix/plinkfx
+https://www.npmjs.com/package/plinkfx/v/0.3.0
+gunshot, explosion-big, missile, shockwave, engine-idle, engine-start, tire-screech,
+car-crash, car-horn, alarm, glass-break, rock-crumble, grenade-launch.
+
+Kenney Impact Sounds and Digital Audio by Kenney. CC0 1.0.
+https://kenney.nl/assets/impact-sounds
+https://kenney.nl/assets/digital-audio
+footstep_concrete_000, footstep_concrete_001, impactMetal_medium_000 and phaserUp4 (grab).
+Mirrors https://github.com/mge372585-png/kenney-audio-packs
+and https://github.com/ismetcabbar9-oss/kenney-audio-assets
+
+Boing by vrodge, trimmed and normalized. CC0 1.0.
+https://freesound.org/people/vrodge/sounds/119518/
+Mirror https://github.com/minghuadev/stk-assets/tree/master/sfx
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Short reaction MP3s from Memeboard for F-Droid
+https://github.com/THEbluefirestudios/memeboard-fdroid/tree/main/app/src/main/res/raw
+bruh, get_out, oh_my_god, six_seven, fah.
+The upstream repository includes the following license. Individual recordings do not
+have separate rights information in the repository.
+
+MIT License
+
+Copyright (c) 2026 Aarav Raut
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

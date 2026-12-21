@@ -1,0 +1,385 @@
+import { droneTarget } from '../shared/drones.ts'
+import * as T from 'three'
+import { dist, clamp } from '../shared/math.ts'
+import { district, ramps } from '../shared/map.ts'
+import { usable } from '../shared/simulation.ts'
+import { weapons, type Body, type SceneState } from '../shared/state.ts'
+import { streetTexture } from '../render/landscape.ts'
+import { touch, type Controls } from '../client/input.ts'
+import { nickname, room, type Connection } from '../client/connection.ts'
+import { icon, weaponIcon } from './icons.ts'
+
+const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
+function label(selector: string, text: string) {
+  const element = $(selector)
+  if (element.textContent !== text) element.textContent = text
+}
+const buttons = (labels: string[]) =>
+  labels.map((l, i) => '<button id="option' + i + '">' + l + '</button>').join('')
+const tips = (list: string[][]) => list.map(([k, t]) => '<span><kbd>' + k + '</kbd>' + t + '</span>').join('')
+const hints = [
+  tips([
+    ['WASD', 'Move'],
+    [icon('mouse'), 'Mouse look'],
+    ['F', 'Fire'],
+    ['Space', 'Jump'],
+  ]),
+  tips([
+    ['WASD', 'Drive'],
+    ['Space', 'Brake'],
+    ['F', 'Fire'],
+    ['E', 'Exit'],
+  ]),
+  tips([
+    ['E', 'Place'],
+    ['F', 'Launch'],
+  ]),
+  tips([
+    ['E', 'Leave train'],
+    ['Space', 'Jump'],
+    ['F', 'Fire'],
+  ]),
+]
+export class Hud {
+  city = streetTexture(1024, true)
+  tab = ''
+  controls: Controls
+  server: Connection
+  noticeUntil = 0
+  nextMap = 0
+  hint = -1
+  lastHealth = 100
+  lastWeapon = -1
+  constructor(controls: Controls, server: Connection, toggleSound: () => boolean, muted: boolean) {
+    this.controls = controls
+    this.server = server
+    document.body.classList.toggle('touch', touch)
+    document
+      .querySelectorAll<HTMLElement>('[data-icon]')
+      .forEach((e) => (e.innerHTML = icon(e.dataset.icon!)))
+    $('#slots').innerHTML = weapons
+      .map(
+        (w, i) =>
+          '<button aria-label="' +
+          w +
+          '" title="' +
+          w +
+          '"><span>' +
+          (i + 1) +
+          '</span>' +
+          weaponIcon(i) +
+          '</button>',
+      )
+      .join('')
+    document
+      .querySelectorAll<HTMLButtonElement>('#slots button')
+      .forEach((b, i) => (b.onclick = () => (controls.state.weapon = i)))
+    $('#menu').onclick = () => this.menu('pause')
+    $('#online').onclick = () => this.menu('room')
+    $('#map').onclick = () => this.menu('map')
+    if (muted) $('#audio i').innerHTML = icon('mute')
+    $('#audio').onclick = () => ($('#audio i').innerHTML = icon(toggleSound() ? 'mute' : 'volume'))
+    $('#full').onclick = async () => {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    }
+    if (!document.fullscreenEnabled) $('#full').hidden = true
+    $('#close').onclick = () => this.menu('')
+    $('#panel').oncancel = (e) => {
+      e.preventDefault()
+      this.menu('')
+    }
+    $('#panel').onclick = (e) => {
+      if (e.target === $('#panel')) this.menu('')
+    }
+  }
+  menu(tab: string) {
+    const dialog = $<HTMLDialogElement>('#panel'),
+      body = $('#content')
+    if (this.tab === tab || !tab || (tab === 'pause' && this.tab)) {
+      this.tab = ''
+      this.controls.paused = false
+      dialog.close()
+      return
+    }
+    if (document.pointerLockElement) document.exitPointerLock()
+    this.controls.paused = true
+    this.controls.reset()
+    this.tab = tab
+    if (!dialog.open) dialog.showModal()
+    $('h1').textContent = (
+      { room: 'Multiplayer', map: 'City map', help: 'Controls', pause: 'Haven 2' } as Record<string, string>
+    )[tab]
+    const option = (i: number, cb: () => void) => ($('#option' + i).onclick = cb)
+    if (tab === 'pause') {
+      body.innerHTML = buttons(['Resume', 'Controls', 'Multiplayer', 'City map', 'Respawn at Ocean Drive'])
+      option(0, () => this.menu(''))
+      option(1, () => this.menu('help'))
+      option(2, () => this.menu('room'))
+      option(3, () => this.menu('map'))
+      option(4, () => {
+        this.controls.state.respawn = true
+        this.menu('')
+      })
+    } else if (tab === 'help') {
+      const rows = touch
+        ? [
+            ['Move / drive', 'Left stick'],
+            ['Look / aim', 'Swipe the world'],
+            ['Shoot / grab / launch', 'Crosshair'],
+            ['Enter / exit / place', 'Hand'],
+            ['Jump / brake', 'Up arrow'],
+          ]
+        : [
+            ['Move / drive', 'W A S D'],
+            ['Free look', 'Click, then move mouse'],
+            ['Release mouse', 'Esc'],
+            ['Shoot / grab / launch', 'Left click or F'],
+            ['Enter / exit / place', 'E'],
+            ['Jump / brake', 'Space'],
+            ['Sprint', 'Shift'],
+            ['Weapons', '1–6 or scroll'],
+            ['Map', 'M'],
+          ]
+      body.innerHTML =
+        rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
+        '<p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        buttons(['Resume'])
+      option(0, () => this.menu(''))
+    } else if (tab === 'room') {
+      body.innerHTML =
+        '<article>Room <b>' +
+        room +
+        '</b></article><div id="roster"></div><input id="link" readonly aria-label="Room link">' +
+        buttons(['Copy invite link', 'New room', room === 'solo' ? 'Join Ocean Drive' : 'Play solo']) +
+        '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><button id="rename">Save and rejoin</button>'
+      $('#roster').textContent = [...this.server.scene.bodies.values()]
+        .filter((b) => b.kind === 'player')
+        .map((b) => b.name)
+        .join(' · ')
+      const link = $<HTMLInputElement>('#link'),
+        name = $<HTMLInputElement>('#name')
+      name.value = nickname
+      link.value = location.origin + '/?room=' + room
+      if (this.server.local) {
+        link.hidden = true
+        $('#option0').hidden = true
+      }
+      option(0, async () => {
+        try {
+          await navigator.clipboard.writeText(link.value)
+          $('#option0').textContent = 'Copied!'
+        } catch {
+          link.select()
+          $('#option0').textContent = 'Select and copy the link'
+        }
+      })
+      option(1, () => (location.search = '?room=' + crypto.getRandomValues(new Uint32Array(2)).join('-')))
+      option(2, () => (location.search = room === 'solo' ? '' : '?room=solo'))
+      $('#rename').onclick = () => {
+        localStorage.setItem('name', name.value.trim().slice(0, 16))
+        location.reload()
+      }
+    } else {
+      body.innerHTML =
+        '<canvas width="740" height="740"></canvas><p>Yellow marks the railway. Pink dots are trampolines. Orange triangles mark ramps.</p>'
+      this.nextMap = 0
+    }
+  }
+  notify(text: string, duration = 2200) {
+    this.noticeUntil = performance.now() + duration
+    $('#notice').textContent = text
+  }
+  radar(ctx: CanvasRenderingContext2D, s: SceneState, p: Body, yaw: number, full = false) {
+    const n = ctx.canvas.width / 2,
+      zoom = full ? 1.6 : 3.05
+    ctx.save()
+    ctx.translate(n, n)
+    ctx.rotate(-yaw)
+    ctx.scale(zoom, zoom)
+    ctx.translate(full ? 96 : -p.x, full ? 0 : -p.z)
+    ctx.fillStyle = '#275160'
+    ctx.fillRect(-512, -512, 1024, 1024)
+    ctx.drawImage(this.city, -320, -256, 512, 512)
+    ctx.lineWidth = 1.4
+    ctx.strokeStyle = '#131f31'
+    for (const b of s.bodies.values()) {
+      if (b === p) continue
+      const c = (
+        { player: '#a4ff40', pad: '#ff65af', car: '#ececea', train: '#ff6223', drone: '#ff2f27' } as Record<
+          string,
+          string
+        >
+      )[b.kind]
+      if (!c || !b.hp || (full && b.kind === 'car')) continue
+      ctx.fillStyle = c
+      ctx.beginPath()
+      ctx.arc(b.x, b.z, b.kind === 'car' ? 1.3 : full ? 3.2 : 2.4, 0, 7)
+      ctx.fill()
+      ctx.stroke()
+    }
+    for (const r of ramps) {
+      ctx.fillStyle = '#ffa12f'
+      ctx.beginPath()
+      ctx.moveTo(r.x, r.z - 3)
+      ctx.lineTo(r.x + 3, r.z + 2)
+      ctx.lineTo(r.x - 3, r.z + 2)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.translate(p.x, p.z)
+    ctx.rotate(this.controls.state.yaw)
+    ctx.scale(3 / zoom, 3 / zoom)
+    ctx.beginPath()
+    ctx.moveTo(0, -10)
+    ctx.lineTo(6, 6)
+    ctx.lineTo(0, 3)
+    ctx.lineTo(-6, 6)
+    ctx.closePath()
+    ctx.fillStyle = '#ceff44'
+    ctx.fill()
+    ctx.strokeStyle = '#0e1725'
+    ctx.lineWidth = 1.6
+    ctx.stroke()
+    ctx.restore()
+    if (!full) {
+      ctx.save()
+      ctx.translate(n, n)
+      ctx.rotate(-yaw)
+      ctx.translate(0, -n + 25)
+      ctx.rotate(yaw)
+      ctx.fillStyle = '#0d1722'
+      ctx.beginPath()
+      ctx.arc(0, 0, 20, 0, 7)
+      ctx.fill()
+      ctx.fillStyle = 'white'
+      ctx.font = 'bold 24px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText('N', 0, 8)
+      ctx.restore()
+    }
+  }
+  compass(yaw: number) {
+    const ctx = $<HTMLCanvasElement>('#compass').getContext('2d')!
+    ctx.clearRect(0, 0, 680, 110)
+    const base = (yaw * 180) / Math.PI
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 30px Barlow'
+    for (let i = Math.floor(base / 5) - 14; i <= Math.floor(base / 5) + 14; i++) {
+      const x = 340 + (i * 5 - base) * 5
+      ctx.globalAlpha = clamp((340 - Math.abs(x - 340)) / 120, 0, 1)
+      ctx.fillStyle = '#fff'
+      if (i % 9 === 0)
+        ctx.fillText(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(((i / 9) % 8) + 8) % 8], x, 57)
+      else ctx.fillRect(x - 1.5, 39, 3, i % 3 === 0 ? 20 : 10)
+    }
+    ctx.globalAlpha = 1
+    ctx.fillStyle = '#caff42'
+    ctx.beginPath()
+    ctx.moveTo(340, 23)
+    ctx.lineTo(329, 7)
+    ctx.lineTo(351, 7)
+    ctx.fill()
+  }
+  draw(p: Body, view: T.PerspectiveCamera) {
+    const now = performance.now(),
+      s = this.server.scene,
+      i = this.controls.state,
+      ride = s.bodies.get(p.ride)
+    $('#loading').hidden = true
+    const players = [...s.bodies.values()].filter((b) => b.kind === 'player')
+    label('#online span', this.server.status === 'Online' ? players.length + ' Online' : this.server.status)
+    label('#district span', district(p))
+    $('#notice').hidden = this.noticeUntil < now
+    if (now >= this.nextMap) {
+      this.nextMap = now + 85
+      this.radar($<HTMLCanvasElement>('#map canvas').getContext('2d')!, s, p, i.yaw)
+      if (this.tab === 'map')
+        this.radar($<HTMLCanvasElement>('#content canvas').getContext('2d')!, s, p, 0, true)
+    }
+    if (!touch && innerWidth > 930) this.compass(i.yaw)
+    const hint = p.held ? 2 : ride ? (ride.kind === 'car' ? 1 : 3) : 0
+    if (this.hint !== hint) {
+      this.hint = hint
+      $('#tips').innerHTML = hints[hint]
+    }
+    if (this.lastWeapon !== i.weapon) {
+      this.lastWeapon = i.weapon
+      Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j === i.weapon))
+      $('#weapon span').textContent = weapons[i.weapon]
+    }
+    const lock = i.weapon === 5 ? droneTarget(s, p, i.yaw, i.pitch) : undefined
+    if (i.weapon === 5) {
+      const active = [...s.bodies.values()].some((b) => b.kind === 'drone' && b.owner === p.id)
+      label(
+        '#weapon span',
+        active ? 'Drone in flight' : lock ? 'Target · ' + lock.name : 'Needs another player',
+      )
+    }
+    label('#speed', ride ? Math.round(Math.hypot(ride.vx, ride.vz) * 3.6) + ' KM/H' : '')
+    if (this.lastHealth !== p.hp) {
+      if (this.lastHealth > p.hp) {
+        $('#hurt').style.opacity = '1'
+        setTimeout(() => ($('#hurt').style.opacity = '0'), 180)
+      }
+      this.lastHealth = p.hp
+      $('#health b').style.width = p.hp + '%'
+      $('#health span').textContent = '' + Math.ceil(p.hp)
+    }
+    const near = usable(s, p)
+    const prompt = !p.hp
+      ? 'Respawning…'
+      : p.held
+        ? 'Place'
+        : ride
+          ? touch
+            ? 'Exit'
+            : ''
+          : near
+            ? near.kind === 'train'
+              ? 'Ride train'
+              : near.kind === 'pad'
+                ? 'Pick up trampoline'
+                : 'Drive'
+            : ''
+    const ctx = $('#context')
+    ctx.hidden = !prompt
+    if (near && prompt && p.hp && !ride && !p.held) {
+      const v = new T.Vector3(near.x, near.y + near.h * 0.5 + 0.31, near.z).project(view)
+      const visible = v.z < 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.5
+      ctx.style.left = visible ? (1 + v.x) * 50 + '%' : ''
+      ctx.style.bottom = visible ? (1 - v.y) * 50 + '%' : ''
+    } else {
+      ctx.style.left = ctx.style.bottom = ''
+    }
+    if (prompt && ctx.dataset.prompt !== prompt) {
+      ctx.dataset.prompt = prompt
+      ctx.innerHTML = (p.hp ? '<kbd>' + (touch ? icon('hand') : 'E') + '</kbd>' : '') + prompt
+    }
+    const labels = $('#labels'),
+      used = new Set<string>()
+    for (const b of s.bodies.values()) {
+      const d = dist(p, b)
+      if (b === p || !b.hp || !((b.kind === 'player' && d < 75) || (b.kind === 'drone' && d < 50))) continue
+      const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
+      if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
+      const id = 'tag' + b.id
+      used.add(id)
+      let tag = document.getElementById(id)
+      if (!tag) {
+        tag = document.createElement('div')
+        tag.id = id
+        labels.appendChild(tag)
+      }
+      tag.style.left = (1 + v.x) * 50 + '%'
+      tag.style.top = (1 - v.y) * 50 + '%'
+      tag.classList.toggle('target', b === lock)
+      tag.textContent = b.kind === 'drone' ? (b.target === p.id ? '⚠ INCOMING' : 'DRONE') : b.name
+      const bar = document.createElement('b')
+      bar.style.width = b.hp + '%'
+      tag.appendChild(bar)
+    }
+    for (const tag of Array.from(labels.children)) if (!used.has(tag.id)) tag.remove()
+  }
+}

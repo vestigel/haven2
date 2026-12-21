@@ -1,0 +1,283 @@
+import * as T from 'three'
+import { ground, parts, type Crater } from '../shared/map.ts'
+import { dist, type Point } from '../shared/math.ts'
+import { camera, type Body, type Effect, type SceneState, type Input } from '../shared/state.ts'
+import { architecture, partModel } from './architecture.ts'
+import { landscape } from './landscape.ts'
+import { car, train, prop } from './vehicles.ts'
+import { person } from './people.ts'
+import { canvas, texture } from './shapes.ts'
+
+type Actor = { mesh: T.Group; key: string; update?: (dt: number, b: Body, craters: Crater[]) => void }
+const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
+export class World {
+  renderer: T.WebGLRenderer
+  scene = new T.Scene()
+  view = new T.PerspectiveCamera(60, 1, 0.075, 850)
+  sun = new T.DirectionalLight('#fff0d9', 2.34)
+  actors = new Map<number, Actor>()
+  buildings: ReturnType<typeof architecture>
+  terrain: ReturnType<typeof landscape>
+  sky: T.Mesh
+  shadows: T.InstancedMesh
+  sparks: T.InstancedMesh
+  effects: { pos: T.Vector3; v: T.Vector3; color: T.Color; size: number; life: number; smoke: boolean }[] = []
+  trails: { line: T.Line; life: number }[] = []
+  shake = 0
+  software: boolean
+  scale = 1
+  slowFrames = 0
+  low: boolean
+  constructor(el: HTMLCanvasElement, low: boolean) {
+    const probe = el.getContext('webgl2', {
+      antialias: !low,
+      powerPreference: 'high-performance',
+      alpha: false,
+    })
+    if (!probe) {
+      document.querySelector('#loading small')!.textContent =
+        'WebGL 2 is required. Enable hardware acceleration or try another browser.'
+      throw new Error('WebGL 2 unavailable')
+    }
+    const ext = probe.getExtension('WEBGL_debug_renderer_info')
+    const software =
+      !!ext && /swiftshader|llvmpipe|software/i.test(probe.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+    this.software = software
+    this.low = low = low || software
+    this.renderer = new T.WebGLRenderer({
+      canvas: el,
+      context: probe,
+      antialias: !low,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = low ? T.BasicShadowMap : T.PCFSoftShadowMap
+    this.scene.background = new T.Color('#bdebf7')
+    this.scene.fog = new T.FogExp2('#bae2ef', 0.0048)
+    const sky = new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader:
+        'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec3 dir;
+   void main(){vec3 n=normalize(dir);float a=smoothstep(-.08,.56,n.y);
+    vec3 col=mix(vec3(.63,.87,.94),vec3(.052,.445,.94),pow(a,.55));
+    col+=vec3(1.,.83,.42)*pow(max(0.,dot(n,normalize(vec3(.55,.42,-1.)))),24.)*.56;
+    gl_FragColor=vec4(col,1.);
+    #include <colorspace_fragment>
+   }`,
+    })
+    this.sky = new T.Mesh(new T.SphereGeometry(630, 32, 18), sky)
+    this.sky.renderOrder = -10
+    this.scene.add(this.sky)
+    this.scene.add(new T.HemisphereLight('#fff9f5', '#f5d3d6', 1.84))
+    const light = this.sun
+    light.castShadow = true
+    Object.assign(light.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 })
+    light.shadow.mapSize.setScalar(low ? 1024 : 1536)
+    light.shadow.bias = -0.00036
+    light.shadow.normalBias = 0.027
+    this.scene.add(light, light.target)
+    this.terrain = landscape(this.scene, low)
+    this.buildings = architecture(this.scene)
+    const c = canvas(64, 64),
+      g = c.createRadialGradient(32, 32, 2, 32, 32, 32)
+    g.addColorStop(0, '#16172bb0')
+    g.addColorStop(0.58, '#16172b6a')
+    g.addColorStop(1, '#16172b00')
+    c.fillStyle = g
+    c.fillRect(0, 0, 64, 64)
+    this.shadows = new T.InstancedMesh(
+      new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ map: texture(c), transparent: true, depthWrite: false }),
+      256,
+    )
+    this.shadows.frustumCulled = false
+    this.sparks = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 768)
+    this.sparks.frustumCulled = false
+    this.scene.add(this.shadows, this.sparks)
+    this.resize()
+    window.addEventListener('resize', () => this.resize())
+  }
+  resize() {
+    this.view.aspect = innerWidth / innerHeight
+    this.view.fov = this.view.aspect < 1 ? 73 : 58
+    this.view.updateProjectionMatrix()
+    this.renderer.setPixelRatio(
+      this.scale *
+        Math.min(devicePixelRatio, this.software ? Math.min(1, 1440 / innerWidth) : this.low ? 1.15 : 1.65),
+    )
+    this.renderer.setSize(innerWidth, innerHeight, false)
+  }
+  actor(b: Body, key: string) {
+    const mesh = new T.Group()
+    this.scene.add(mesh)
+    const actor: Actor = { mesh, key }
+    switch (b.kind) {
+      case 'player':
+      case 'npc':
+        actor.update = person(mesh, b)
+        break
+      case 'car':
+        actor.update = car(mesh, b)
+        break
+      case 'train':
+        train(mesh, b)
+        break
+      case 'block':
+        partModel(parts[b.source]).mesh(mesh)
+        break
+      default:
+        prop(mesh, b)
+    }
+    this.actors.set(b.id, actor)
+    return actor
+  }
+  remove(id: number, a: Actor) {
+    this.scene.remove(a.mesh)
+    a.mesh.traverse((m) => {
+      if (m instanceof T.Mesh) m.geometry.dispose()
+    })
+    this.actors.delete(id)
+  }
+  trail(from: Point, to: Point, color: string, life: number) {
+    const line = new T.Line(
+      new T.BufferGeometry().setFromPoints([vec(from), vec(to)]),
+      new T.LineBasicMaterial({ color, transparent: true }),
+    )
+    this.scene.add(line)
+    this.trails.push({ line, life })
+  }
+  effect(e: Effect) {
+    if (e.from) this.trail(e.from, e, '#ffed9a', 0.095)
+    const fire = e.type === 'blast' || e.type === 'derail'
+    if (fire)
+      this.shake = Math.max(this.shake, 0.21 - Math.min(0.21, this.view.position.distanceTo(vec(e)) * 0.004))
+    const count = fire ? 88 : e.type === 'debris' ? 15 : e.type === 'hit' ? 6 : 0
+    const colors = fire
+      ? ['#fff5a3', '#ff8a13', '#ed3b0c', '#413845']
+      : e.type === 'debris'
+        ? ['#c1b49e', '#ffe1aa', '#857a73']
+        : ['#fffdb1', '#ff963b']
+    for (let i = 0; i < count && this.effects.length < 760; i++) {
+      const smoke = fire && i % 4 === 3
+      this.effects.push({
+        pos: vec(e),
+        v: new T.Vector3(Math.random() - 0.5, Math.random() * 0.74, Math.random() - 0.5).multiplyScalar(
+          fire ? 17 : 8,
+        ),
+        color: new T.Color(colors[i % colors.length]),
+        size: (0.2 + Math.random()) * (fire ? 1.52 : e.type === 'debris' ? 0.43 : 0.09),
+        life: smoke ? 1.3 : fire ? 0.58 : 0.38,
+        smoke,
+      })
+    }
+  }
+  particles(dt: number) {
+    for (const t of this.trails) {
+      t.life -= dt
+      if (t.life <= 0) {
+        this.scene.remove(t.line)
+        t.line.geometry.dispose()
+        ;(t.line.material as T.Material).dispose()
+      }
+    }
+    this.trails = this.trails.filter((t) => t.life > 0)
+    const o = new T.Object3D()
+    this.effects = this.effects.filter((e, i) => {
+      e.life -= dt
+      e.pos.addScaledVector(e.v, dt)
+      e.v.y -= dt * (e.smoke ? 3 : 16)
+      o.position.copy(e.pos)
+      o.rotation.set(i, e.life * 7, i * 2)
+      o.scale.setScalar(Math.max(0, e.size * Math.min(1, e.life * 4)))
+      o.updateMatrix()
+      this.sparks.setMatrixAt(i, o.matrix)
+      this.sparks.setColorAt(i, e.color)
+      return e.life > 0
+    })
+    this.sparks.count = this.effects.length
+    this.sparks.instanceMatrix.needsUpdate = true
+    if (this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate = true
+  }
+  draw(dt: number, s: SceneState, p: Body, input: Input) {
+    // Scale down only the 3D buffer under sustained load. HUD text stays native.
+    this.slowFrames = dt > 0.044 ? this.slowFrames + 1 : 0
+    if (this.slowFrames > 30 && this.scale > 0.65) {
+      this.scale *= 0.8
+      this.slowFrames = 0
+      this.resize()
+    }
+    const { eye, front } = camera(s, p, input.yaw, input.pitch)
+    this.view.position.copy(eye)
+    this.view.lookAt(vec(eye).add(vec(front)))
+    this.sky.position.copy(eye)
+    this.view.position.y += Math.random() * this.shake
+    this.shake = Math.max(0, this.shake - dt * 0.9)
+    const lightX = Math.floor(p.x / 4) * 4,
+      lightZ = Math.floor(p.z / 4) * 4
+    this.sun.target.position.set(lightX, p.y, lightZ)
+    this.sun.position.copy(this.sun.target.position).add(new T.Vector3(52, 68, -29))
+    this.buildings(s.removed)
+    this.terrain(s.craters)
+    let shadows = 0
+    const o = new T.Object3D()
+    for (const [id, actor] of this.actors) if (!s.bodies.has(id)) this.remove(id, actor)
+    for (const b of s.bodies.values()) {
+      let a = this.actors.get(b.id)
+      const key =
+        b.kind +
+        (b.kind === 'player'
+          ? b.weapon
+          : b.kind === 'car'
+            ? [b.tires, b.hp < 55, b.hp <= 0].join()
+            : b.source)
+      if (dist(b, p) > (b.kind === 'npc' ? 46 : b.kind === 'train' ? 180 : 95)) {
+        if (a) a.mesh.visible = false
+        continue
+      }
+      if (a && a.key !== key) {
+        this.remove(b.id, a)
+        a = undefined
+      }
+      a ??= this.actor(b, key)
+      const g = a.mesh
+      g.visible = !(b.ride && s.bodies.get(b.ride)?.kind === 'car') && !(p === b && dist(p, eye) < 1.65)
+      if (!g.visible) continue
+      g.position.copy(b)
+      const yaw = b === p ? input.yaw : b.yaw
+      g.rotation.set(
+        b.kind === 'player' ? 0 : b.pitch,
+        b.kind === 'block' ? (parts[b.source].side * Math.PI) / 2 : -yaw,
+        b.roll,
+        'YXZ',
+      )
+      if (b === p) b.pitch = input.pitch
+      a.update?.(dt, b, s.craters)
+      if (b.held) {
+        const other = s.bodies.get(b.held)
+        if (other)
+          this.trail(
+            { x: b.x + 0.36 * Math.cos(yaw), y: b.y + 0.46, z: b.z + 0.36 * Math.sin(yaw) },
+            other,
+            '#69ffff',
+            dt + 0.001,
+          )
+      }
+      if (b.kind === 'rocket')
+        this.trail(b, { x: b.x - b.vx * 0.09, y: b.y - b.vy * 0.09, z: b.z - b.vz * 0.09 }, '#ff8a23', 0.15)
+      if (shadows >= 256 || dist(b, p) > 100) continue
+      const y = ground(b.x, b.z, s.craters, b.y < 9)
+      o.position.set(b.x, y + 0.024, b.z)
+      o.rotation.y = -b.yaw
+      o.scale.set(b.w * 1.47 + 0.28, 1, b.d * 1.27 + 0.27)
+      o.updateMatrix()
+      this.shadows.setMatrixAt(shadows++, o.matrix)
+    }
+    this.shadows.count = shadows
+    this.shadows.instanceMatrix.needsUpdate = true
+    this.particles(dt)
+    this.renderer.render(this.scene, this.view)
+  }
+}

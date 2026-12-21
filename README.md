@@ -1,0 +1,94 @@
+# Haven 2
+
+[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. Ocean Drive is the starting point for a shared city with no missions or currency. There is no download or account sign-in.
+
+![A player standing on Ocean Drive near a yellow coupe, a ramp and the passing train](docs/ocean-drive.png)
+
+## Mouse and sound
+
+Click once in the world to capture the mouse. Move the mouse to turn the camera, with the crosshair fixed in the center. Click again to fire. Press **Esc** to release the mouse and use the menus. Browsers without pointer lock support still accept ordinary mouse motion and the arrow keys.
+
+Click, tap or press a game key to enable audio. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. Use the speaker icon to mute all game sounds. See [audio sources and license notes](public/audio/CREDITS.txt).
+
+## Play together
+
+Open the **Online** button to see who is playing, pick a name or copy an invite. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. A full room or an unavailable initial WebSocket connection starts a separate solo session.
+
+| Action | Computer | Phone |
+| --- | --- | --- |
+| Walk, steer or reverse | WASD | Left stick |
+| Sprint | Shift | Push stick to the edge |
+| Aim | Move mouse or use arrows | Swipe on the world |
+| Fire, grab or launch | Left click or F | Crosshair button, drag to aim |
+| Get in, get out, board, pick up a trampoline or set down an object | E | Hand button |
+| Jump or handbrake | Space | Up arrow |
+| Select weapon | 1–6, scroll or click a slot | Tap a slot |
+| City map | M or click radar | Tap radar |
+| Controls, rooms or respawn | Esc or menu button | Menu button |
+
+Try the yellow car beside the spawn point. Accelerate toward the striped ramp. You can shoot while driving. Aim low to puncture tires. Nearby cars can ignite one another. Big blasts excavate the ground and damage individual wall and roof panels. Wrecks clear and cars reappear at other locations after 15 real minutes. Removed panels and craters also reset after 15 minutes.
+
+Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. Align loose blocks to stack them. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 96 seconds. Board from the side and ride through the western tunnel.
+
+Slot 6 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
+
+Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Pedestrians stay peaceful even if attacked. Other players, the train and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+
+## Development
+
+Use Node.js 24 and npm. Run the following from the repository root.
+
+```sh
+npm ci
+npm run dev
+```
+
+The development server at [localhost:3000](http://localhost:3000/) runs Vite and a Node WebSocket adapter. Open two tabs with the same room URL to play together. Restart the server after editing shared or server modules. Development rooms live in memory.
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+The preview command starts Workers and SQLite-backed Durable Objects locally at [localhost:8787](http://localhost:8787/). Restart the preview after a rebuild so Wrangler loads the new asset manifest. In another terminal run the integration checks against it.
+
+```sh
+npm run test:room -- http://localhost:8787
+npm run test:browser -- http://localhost:8787/
+npm run test:controls -- http://localhost:8787/
+```
+
+The controls check verifies pointer capture, camera motion, firing and audio playback. The browser check starts two headless Chromium instances, one with touch emulation. Set `CHROMIUM_PATH` if the executable is outside `/usr/bin/chromium`. The test uses software WebGL so it can run without a GPU. Real-time play benefits from hardware acceleration.
+
+## Where to change things
+
+| Area | Files |
+| --- | --- |
+| Frame loop, sound, touch and desktop controls | `src/main.ts`, `src/client/input.ts`, `src/client/audio.ts` |
+| HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
+| Terrain, spawn, ramps, modular buildings, spatial index and rail curves | `src/shared/map.ts` |
+| Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
+| Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
+| Train schedule, carriages, riding, collisions and derailment | `src/shared/train.ts` |
+| Authoritative tick order, damage, explosions, spawn and reset timers | `src/shared/simulation.ts` |
+| Body fields, camera, input validation, tuning constants | `src/shared/state.ts` |
+| Pedestrian routes, respawn locations and walking | `src/shared/pedestrians.ts` |
+| Drone selection, flight and collision | `src/shared/drones.ts` |
+| Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |
+| WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
+| World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts` |
+| Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
+| Gameplay and replication regressions | `test/game.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+
+The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
+
+Static part IDs come from deterministic map generation. Preserve their order when updating a live map or migrate the saved state version in `Simulation`. When adding a replicated field update the encoder and decoder together and cover it in the replication tests.
+
+## Cloudflare
+
+The deployment uses Workers Static Assets, a Worker WebSocket route and one SQLite-backed Durable Object per named multiplayer room. Run `npm run deploy` with Wrangler authenticated to the intended account. It publishes the Worker named in `wrangler.jsonc`. Use a different name for a separate installation. Keep `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the deployment environment. They are never needed in the browser.
+
+The last player leaving stops the tick timer and saves the world. Active rooms checkpoint once a minute. Empty rooms resume using wall-clock reset deadlines. Solo worlds disappear on reload. Room links do not provide authentication or access control.
+
+The configuration uses services available on the Free plan. Active simulation time, incoming WebSocket messages and storage operations count toward account quotas. Continuous play across several rooms can exhaust the daily allowance. See [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before increasing room capacity or tick frequency.

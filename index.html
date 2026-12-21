@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#10181f" />
+    <link rel="icon" href="/icon.svg" />
+    <title>Haven 2</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="loading">
+      <div class="logo">HAVEN<span>2</span></div>
+      <small>Loading Ocean Drive…</small>
+    </div>
+    <div id="hud">
+      <div id="place">
+        <div class="logo">HAVEN<span>2</span></div>
+        <div id="district"><i data-icon="pin"></i><span>Ocean Drive</span></div>
+      </div>
+      <nav>
+        <button id="online" title="Multiplayer and invites">
+          <b></b><span></span><i data-icon="invite"></i>
+        </button>
+        <button id="audio" aria-label="Toggle sound" title="Toggle sound"><i data-icon="volume"></i></button>
+        <button id="full" aria-label="Fullscreen" title="Fullscreen"><i data-icon="fullscreen"></i></button>
+        <button id="menu" aria-label="Game menu" title="Game menu (Esc)"><i data-icon="menu"></i></button>
+      </nav>
+      <canvas id="compass" width="680" height="110"></canvas>
+      <div id="labels"></div>
+      <div id="reticle"><div></div></div>
+      <div id="notice" hidden></div>
+      <div id="context" hidden></div>
+      <aside>
+        <button id="map" title="City map (M)"><canvas width="364" height="364"></canvas></button>
+        <div id="health">
+          <i data-icon="heart"></i>
+          <div><b></b></div>
+          <span>100</span>
+        </div>
+      </aside>
+      <section>
+        <div id="weapon"><span></span><i data-icon="infinity"></i></div>
+        <div id="slots"></div>
+      </section>
+      <div id="tips"></div>
+      <div id="touch">
+        <div id="stick"><b></b></div>
+        <button data-key="Space" aria-label="Jump" id="jump"><i data-icon="jump"></i></button>
+        <button data-key="KeyE" aria-label="Interact" id="use"><i data-icon="hand"></i></button>
+        <button data-key="KeyF" aria-label="Fire" id="fire"><i data-icon="fire"></i></button>
+      </div>
+      <div id="speed"></div>
+      <div id="hurt"></div>
+    </div>
+    <dialog id="panel">
+      <header>
+        <h1></h1>
+        <button id="close" aria-label="Close"><i data-icon="close"></i></button>
+      </header>
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

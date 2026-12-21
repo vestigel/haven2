@@ -1,0 +1,196 @@
+import { deployDrone } from './drones.ts'
+import type { Simulation } from './simulation.ts'
+import { add, facing, forward, position, rayBox, type Box } from './math.ts'
+import { nearby, surface, type Part } from './map.ts'
+import { camera, hitbox, RESET, type Body, type Input } from './state.ts'
+import { impulse } from './physics.ts'
+
+export function focus(sim: Simulation, p: Body, i: Input, limit = 120) {
+  const { eye, front } = camera(sim, p, i.yaw, i.pitch)
+  let distance = limit,
+    object: Body | undefined,
+    part: Part | undefined
+  const exclude = sim.bodies.get(p.held)
+  for (const b of sim.bodies.values()) {
+    if (b === p || b.id === p.ride || b === exclude || b.holder || b.kind === 'rocket') continue
+    const t = rayBox(eye, front, hitbox(b), distance)
+    if (t < distance) {
+      distance = t
+      object = b
+    }
+  }
+  const tested = new Set<number>()
+  for (let step = 0; step <= distance + 3; step += 0.55) {
+    const v = add(eye, front, step)
+    if (step < distance && surface(v.x, v.z, sim.craters, p.y) > v.y) {
+      distance = step
+      part = object = undefined
+      break
+    }
+    if (step % 4 > 0.55) continue
+    for (const b of nearby(v.x, v.z, 4)) {
+      if (tested.has(b.id) || sim.removed.has(b.id)) continue
+      tested.add(b.id)
+      const t = rayBox(eye, front, b, distance)
+      if (t < distance) {
+        distance = t
+        part = b
+        object = undefined
+      }
+    }
+  }
+  return { point: add(eye, front, distance), object, part }
+}
+// Sweep the carried footprint, rather than teleporting it through a wall when
+// the player swings the camera. A small tolerance allows adjacent masonry to slide.
+export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
+  const target = add({ ...position(p), y: p.y + 1.1 }, forward(i.yaw, i.pitch), p.ride ? 7 : 4.6)
+  const box = hitbox(b)
+  const v = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
+  let t = 0.32
+  function sweep(wall: Box) {
+    const k = rayBox(
+      b,
+      v,
+      {
+        x: wall.x,
+        y: wall.y,
+        z: wall.z,
+        w: wall.w + box.w - 0.02,
+        h: wall.h + box.h - 0.02,
+        d: wall.d + box.d - 0.02,
+      },
+      t,
+    )
+    if (k > 0 && k < t) t = Math.max(0, k - 0.001)
+  }
+  for (const wall of nearby(b.x, b.z, Math.max(Math.abs(v.x), Math.abs(v.z)) * t + 4)) {
+    if (!sim.removed.has(wall.id)) sweep(wall)
+  }
+  for (const other of sim.bodies.values()) {
+    if (other !== b && other.kind === 'block' && !other.holder) sweep(other)
+  }
+  Object.assign(b, add(b, v, t))
+  b.y = Math.max(b.y, surface(b.x, b.z, sim.craters, b.y) + b.h / 2 + 0.18)
+  b.vx = b.vy = b.vz = 0
+}
+export function release(sim: Simulation, p: Body, launch: boolean) {
+  const b = sim.bodies.get(p.held)
+  p.held = 0
+  if (!b) return
+  b.holder = 0
+  b.vx = b.vy = b.vz = 0
+  if (launch) {
+    const i = sim.inputs.get(p.id)!
+    impulse(b, i.yaw, 37 * Math.cos(i.pitch), 36 * Math.sin(i.pitch) + 4)
+    b.owner = p.id
+    if (b.kind === 'npc') {
+      b.stun = 2
+    }
+    sim.fx('launch', b)
+  } else if (b.kind === 'block' || b.kind === 'pad') {
+    // Snap vertical placements to the closest stack under the cursor.
+    let y = surface(b.x, b.z, sim.craters, b.y)
+    for (const v of nearby(b.x, b.z, 3)) {
+      const top = v.y + v.h / 2
+      if (
+        !sim.removed.has(v.id) &&
+        top <= b.y + 0.4 &&
+        Math.abs(b.x - v.x) < (b.w + v.w) / 2 &&
+        Math.abs(b.z - v.z) < (b.d + v.d) / 2
+      )
+        y = Math.max(y, top)
+    }
+    for (const v of sim.bodies.values()) {
+      if (
+        v === b ||
+        v.kind !== 'block' ||
+        v.y > b.y + 1 ||
+        Math.abs(v.x - b.x) > (v.w + b.w) / 2 ||
+        Math.abs(v.z - b.z) > (v.d + b.d) / 2
+      )
+        continue
+      if (v.y + v.h / 2 >= y) {
+        y = v.y + v.h / 2
+        b.x = v.x
+        b.z = v.z
+      }
+    }
+    b.y = y + b.h / 2
+  }
+}
+export function hold(sim: Simulation, p: Body, b: Body) {
+  if (
+    b.kind === 'player' ||
+    b.kind === 'train' ||
+    b.kind === 'drone' ||
+    b.holder ||
+    [...sim.players()].some((q) => q.ride === b.id)
+  )
+    return
+  b.holder = p.id
+  p.held = b.id
+  b.grounded = false
+  if (b.kind === 'npc') {
+    b.owner = p.id
+    b.stun = 1
+  }
+  sim.fx('grab', b)
+}
+export function shoot(sim: Simulation, p: Body, i: Input) {
+  p.cooldown = [0.27, 0.105, 0.88, 0.66, 0.32, 0.6][p.weapon]
+  if (p.held) {
+    release(sim, p, true)
+    return
+  }
+  if (i.weapon === 5) {
+    deployDrone(sim, p)
+    return
+  }
+  const { point, object, part } = focus(sim, p, i, i.weapon === 4 ? 28 : 130)
+  if (i.weapon === 4) {
+    if (object) hold(sim, p, object)
+    else if (part) {
+      sim.breakPart(part, true)
+      const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
+      b.source = part.id
+      b.until = sim.now + RESET
+      hold(sim, p, b)
+    }
+    return
+  }
+  const from = add(
+    add({ ...position(p), y: p.y + 0.49 }, forward(i.yaw + Math.PI / 2), 0.37),
+    forward(i.yaw, i.pitch),
+    0.68,
+  )
+  const yaw = facing(from, point),
+    pitch = Math.atan2(point.y - from.y, Math.hypot(point.x - from.x, point.z - from.z))
+  if (i.weapon === 2 || i.weapon === 3) {
+    const rocket = i.weapon === 2,
+      b = sim.create(rocket ? 'rocket' : 'bomb', from.x, from.y, from.z, 0.22, 0.22, 0.22)
+    const v = forward(yaw, pitch + (rocket ? 0 : 0.27)),
+      speed = rocket ? 53 : 21
+    b.vx = v.x * speed
+    b.vy = v.y * speed
+    b.vz = v.z * speed
+    b.owner = p.id
+    b.yaw = yaw
+    b.pitch = pitch
+    b.until = sim.now + (rocket ? 3200 : 2100)
+    sim.fx(rocket ? 'launch' : 'throw', from)
+  } else {
+    sim.fx('shot', point, 1, from)
+    if (object) {
+      if (object.kind === 'car' && point.y < object.y - 0.06) {
+        const side = (point.x - object.x) * Math.cos(object.yaw) + (point.z - object.z) * Math.sin(object.yaw)
+        const rear = (point.z - object.z) * Math.cos(object.yaw) - (point.x - object.x) * Math.sin(object.yaw)
+        object.tires |= (side > 0 ? 2 : 1) * (rear > 0 ? 4 : 1)
+      }
+      sim.hurt(object, i.weapon === 0 ? 42 : 24, p.id)
+      if (object.kind === 'npc') impulse(object, yaw, 6, 3)
+    }
+    if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part)
+    if (object || part) sim.fx('hit', point)
+  }
+}

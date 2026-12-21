@@ -1,0 +1,346 @@
+import { integrate } from '../src/shared/physics.ts'
+import { overlap } from '../src/shared/math.ts'
+import { hold, release } from '../src/shared/weapons.ts'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Simulation } from '../src/shared/simulation.ts'
+import { ground, inTunnel, loop, railAt, parts, bounds, wedges, district } from '../src/shared/map.ts'
+import { idle, hitbox, parseInput, RESET, type SceneState } from '../src/shared/state.ts'
+import { Encoder, decode } from '../src/shared/wire.ts'
+import { dist } from '../src/shared/math.ts'
+
+function game() {
+  const s = new Simulation(1_000_000),
+    p = s.bodies.get(s.join('Pilot'))!
+  const input = s.inputs.get(p.id)!
+  function ticks(n: number) {
+    for (let i = 0; i < n; i++) s.step()
+  }
+  return { s, p, input, ticks }
+}
+test('a closed rail loop crosses the city and passes under solid ground', () => {
+  let underground = 0
+  for (let d = 0; d < loop; d += 0.5) {
+    const a = railAt(d),
+      b = railAt(d + 0.5)
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.501)
+    if (inTunnel(a.x, a.z) && ground(a.x, a.z) > 10) {
+      underground++
+      assert.equal(ground(a.x, a.z, [], true), 0)
+    }
+  }
+  assert.ok(underground > 180)
+})
+test('train detonates cars, flings wrecks, resists damage and grabs', () => {
+  const { s, p, ticks } = game(),
+    engine = s.train[0],
+    car = s.bodies.get(1)!
+  car.x = engine.x + 4
+  car.z = engine.z
+  ticks(2)
+  assert.equal(car.hp, 0)
+  assert.ok(car.vy > 0)
+  assert.equal(engine.hp, 100)
+  s.hurt(engine, 999, p.id)
+  hold(s, p, engine)
+  assert.equal(engine.hp, 100)
+  assert.equal(p.held, 0)
+})
+test('trampoline derails train, then it rejoins the loop', () => {
+  const { s, ticks } = game(),
+    e = s.train[0]
+  s.create('pad', e.x + 3, 0.21, e.z, 2.8, 0.42, 2.8)
+  ticks(1)
+  assert.ok(s.derailed)
+  ticks(120)
+  assert.ok(Math.abs(e.z + 46) > 3)
+  ticks(600)
+  assert.equal(s.derailed, 0)
+})
+test('players can board and dismount a moving train', () => {
+  const { s, p, input, ticks } = game(),
+    e = s.train[0]
+  p.x = e.x
+  p.z = e.z + 4
+  input.use = true
+  ticks(2)
+  assert.equal(p.ride, e.id)
+  assert.equal(p.x, e.x)
+  input.use = true
+  ticks(1)
+  assert.equal(p.ride, 0)
+})
+test('chain explosions spare the shooter, deform terrain and expire on wall time', () => {
+  const { s, p } = game()
+  const [a, b, c] = [0, 4, 8].map((d) => s.create('car', p.x + d, 0.74, p.z, 2, 1.48, 4.45))
+  s.hurt(a, 101, p.id)
+  assert.equal(p.hp, 100)
+  assert.equal(b.hp, 0)
+  assert.equal(c.hp, 0)
+  const z = c.z
+  assert.ok(ground(c.x, z, s.craters) < -1)
+  const reloaded = new Simulation(s.now + RESET + 1, s.save())
+  assert.equal(reloaded.craters.length, 0)
+  assert.equal(reloaded.bodies.get(c.id)!.hp, 100)
+  assert.notEqual(reloaded.bodies.get(c.id)!.z, z)
+})
+test('player health, infinite weapon selection and no fall or self damage', () => {
+  const { s, p, input, ticks } = game()
+  p.y = 70
+  input.weapon = 3
+  ticks(130)
+  assert.equal(p.hp, 100)
+  s.hurt(p, 300, p.id)
+  assert.equal(p.hp, 100)
+  s.hurt(p, 300, 999)
+  assert.equal(p.hp, 0)
+  ticks(85)
+  assert.equal(p.hp, 100)
+  assert.equal(p.weapon, 3)
+})
+test('a gravity-gun wall becomes a physical, stackable block and resets', () => {
+  const { s, p, input, ticks } = game()
+  Object.assign(input, { weapon: 4, yaw: -Math.PI / 2, pitch: -0.05, fire: true })
+  ticks(1)
+  input.fire = false
+  ticks(30)
+  const b = s.bodies.get(p.held)!
+  assert.equal(parts[b.source].kind, 'wall')
+  assert.ok(s.removed.has(b.source))
+  input.use = true
+  ticks(1)
+  assert.equal(b.y, b.h / 2)
+  const top = s.create('block', b.x, 5, b.z, b.w, b.h, b.d)
+  top.until = s.now + RESET
+  hold(s, p, top)
+  release(s, p, false)
+  ticks(5)
+  assert.equal(top.y, b.y + b.h)
+  s.now += RESET + 10
+  s.restore()
+  assert.ok(!s.bodies.has(b.id))
+  assert.ok(!s.removed.has(b.source))
+})
+test('cars lift off the ramp and can fire while airborne', () => {
+  const { s, p, input, ticks } = game(),
+    car = s.bodies.get(1)!
+  p.x = 5
+  p.z = 10
+  input.move = 1
+  input.use = true
+  ticks(57)
+  assert.equal(p.ride, car.id)
+  assert.equal(car.grounded, false)
+  assert.ok(car.y > 1.25)
+  input.fire = true
+  ticks(1)
+  assert.ok(s.effects.some((v) => v.type === 'shot'))
+})
+test('NPCs stay passive after gunfire, damage and grabbing, and can still ragdoll', () => {
+  const { s, p, input, ticks } = game()
+  p.immune = 0
+  const n = s.create('npc', p.x, 0.87, p.z - 1, 0.68, 1.74, 0.68)
+  n.yaw = Math.PI
+  s.hurt(n, 1, p.id)
+  input.fire = true
+  ticks(1)
+  input.fire = false
+  ticks(120)
+  assert.equal(p.hp, 100)
+  assert.ok(n.hp > 0)
+  hold(s, p, n)
+  release(s, p, true)
+  assert.ok(n.stun > 0 && n.vz < -20)
+  ticks(40)
+  assert.equal(p.hp, 100)
+})
+test('solid pedestrians cannot walk through a stationary player or be crossed on foot', () => {
+  const { s, p, input, ticks } = game()
+  const n = s.create('npc', p.x, 0.87, p.z - 2, 0.68, 1.74, 0.68)
+  n.yaw = Math.PI
+  ticks(100)
+  assert.ok(n.z <= p.z - 0.699)
+  assert.equal(p.z, 12)
+  input.move = 1
+  ticks(10)
+  assert.ok(n.z <= p.z - 0.699)
+})
+test('NPC routes cover every district, including after mass respawn and migrating a version one room', () => {
+  const { s, ticks } = game()
+  const crowd = (sim: Simulation) => [...sim.bodies.values()].filter((b) => b.kind === 'npc')
+  function check(sim: Simulation) {
+    const districts = new Set<string>(crowd(sim).map(district))
+    for (const id of [
+      'Palm Heights',
+      'West End',
+      'Ocean Drive',
+      'Haven Beach',
+      'Cliffside',
+      'South Bluffs',
+      'North Hills',
+    ])
+      assert.ok(districts.has(id), id)
+  }
+  check(s)
+  for (const b of crowd(s)) s.hurt(b, 200, 0)
+  s.now += 46000
+  ticks(1)
+  check(s)
+  const old = s.save()
+  old.bodies = old.bodies.filter((b) => b.kind !== 'npc' || b.id < 45)
+  for (const b of old.bodies) if (b.kind === 'npc') b.source = -1
+  check(new Simulation(s.now, old))
+})
+test('no automatic or solo drones, even after idle timers elapse', () => {
+  const { s, p, ticks } = game()
+  s.now += 600000
+  s.input(p.id, { ...idle(), fire: true, weapon: 5 })
+  ticks(3)
+  assert.ok(![...s.bodies.values()].some((b) => b.kind === 'drone'))
+})
+test('only a player deploys a drone, it targets another player and spares its owner', () => {
+  const { s, p, ticks } = game()
+  const q = s.bodies.get(s.join('Target'))!
+  Object.assign(q, { x: p.x, z: p.z - 12, immune: 0 })
+  p.immune = 0
+  s.input(p.id, { ...idle(), weapon: 5, fire: true })
+  ticks(1)
+  const drone = [...s.bodies.values()].find((v) => v.kind === 'drone')!
+  assert.equal(drone.owner, p.id)
+  assert.equal(drone.target, q.id)
+  const d = dist(q, drone)
+  ticks(10)
+  assert.ok(dist(q, drone) < d)
+  ticks(50)
+  assert.ok(!s.bodies.has(drone.id))
+  assert.ok(q.hp < 100)
+  assert.equal(p.hp, 100)
+  assert.ok(![...s.bodies.values()].some((b) => b.kind === 'drone'))
+})
+test('drone aims toward the selected opponent, never persists and despawns on disconnect', () => {
+  const { s, p, ticks } = game()
+  const q = s.bodies.get(s.join('North'))!,
+    r = s.bodies.get(s.join('South'))!
+  Object.assign(q, { x: p.x, z: -10 })
+  Object.assign(r, { x: p.x, z: 24 })
+  s.input(p.id, { ...idle(), weapon: 5, yaw: Math.PI, fire: true })
+  ticks(1)
+  const d = [...s.bodies.values()].find((b) => b.kind === 'drone')!
+  assert.equal(d.target, r.id)
+  assert.ok(!s.save().bodies.some((b) => b.kind === 'drone'))
+  s.leave(r.id)
+  ticks(1)
+  assert.equal(s.bodies.has(d.id), false)
+})
+test('solid ramp backs and sides stop fast cars, people, thrown objects and bombs', () => {
+  const { s } = game()
+  const r = wedges[0]
+  for (const kind of ['player', 'npc', 'car', 'block', 'bomb'] as const) {
+    const b = s.create(kind, r.x, 0.5, r.back - 2, 1, 1, 1)
+    if (kind === 'car') Object.assign(b, { w: 2, d: 4.45, h: 1.48, y: 0.74 })
+    b.z = r.back - b.d / 2 - 0.2
+    b.yaw = Math.PI
+    b.vz = 65
+    b.grounded = true
+    integrate(b, s, 1 / 30, () => false)
+    assert.ok(b.z + b.d / 2 <= r.back + 0.001, kind + ' passed the back')
+    assert.ok(b.vz <= 0)
+    Object.assign(b, { x: r.x - r.w / 2 - b.w / 2 - 0.1, z: r.z - 1, vx: 47, vz: 0, vy: 0 })
+    integrate(b, s, 1 / 30, () => false)
+    assert.ok(b.x + b.w / 2 <= r.x - r.w / 2 + 0.001, kind + ' passed the side')
+    s.bodies.delete(b.id)
+  }
+})
+test('the cliff edge keeps the full footprint on land, including airborne vehicles', () => {
+  const { s, p, ticks } = game(),
+    car = s.bodies.get(1)!
+  Object.assign(car, { x: bounds.east - 2, y: 19, z: bounds.north + 1, vx: 52, vz: -52, yaw: 0.9 })
+  Object.assign(p, { x: bounds.west + 1, y: 10, z: bounds.south - 1, vx: -50, vz: 50 })
+  ticks(1)
+  const shape = hitbox(car)
+  assert.ok(shape.x + shape.w / 2 <= bounds.east && shape.z - shape.d / 2 >= bounds.north)
+  assert.ok(p.x - p.w / 2 >= bounds.west && p.z + p.d / 2 <= bounds.south)
+  assert.ok(!overlap(shape, p))
+})
+test('room frames replicate changes, extras and departures', () => {
+  const { s, p, ticks } = game(),
+    encoder = new Encoder()
+  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  decode(scene, encoder.snapshot(s, true))
+  const q = s.join('Buddy')
+  s.breakPart(parts[8])
+  ticks(2)
+  s.bodies.get(q)!.hp = 55
+  decode(scene, encoder.snapshot(s, false))
+  assert.equal(scene.bodies.get(q)!.hp, 55)
+  assert.ok(scene.removed.has(8))
+  s.leave(p.id)
+  decode(scene, encoder.snapshot(s, false))
+  assert.ok(!scene.bodies.has(p.id))
+})
+test('untrusted input only controls actions, axes and camera', () => {
+  assert.deepEqual(parseInput({ ...idle(), hp: 999, move: 500, strafe: Infinity, weapon: 8, x: 2 }), {
+    ...idle(),
+    move: 1,
+    weapon: 5,
+  })
+})
+test('brief taps fire once even if both events arrive between ticks', () => {
+  const { s, p, ticks } = game()
+  s.input(p.id, { ...idle(), fire: true })
+  s.input(p.id, idle())
+  ticks(6)
+  assert.equal(s.effects.filter((e) => e.type === 'shot').length, 1)
+})
+test('a car on a natural hill crest separates from the ground at speed', () => {
+  const { s, p, ticks } = game()
+  const car = s.bodies.get(1)!
+  Object.assign(car, { x: 0, z: -156, y: ground(0, -156) + 0.74, yaw: 0, vz: -37, grounded: true })
+  p.ride = car.id
+  ticks(15)
+  assert.equal(car.grounded, false)
+  assert.ok(car.y > ground(car.x, car.z) + 1.2)
+})
+test('a timed pipe bomb makes a crater and cannot damage its thrower', () => {
+  const { s, input, p, ticks } = game()
+  input.weapon = 3
+  input.pitch = -1.15
+  input.yaw = 0.25
+  input.fire = true
+  ticks(1)
+  input.fire = false
+  const bomb = [...s.bodies.values()].find((b) => b.kind === 'bomb')!
+  assert.ok(bomb)
+  ticks(60)
+  p.immune = 0
+  p.x = bomb.x
+  p.z = bomb.z
+  ticks(5)
+  assert.ok(!s.bodies.has(bomb.id))
+  assert.ok(s.craters.length)
+  assert.equal(p.hp, 100)
+})
+test('a shot at a wheel causes a flat, then enough damage ignites the car', () => {
+  const { s, p, input, ticks } = game()
+  const car = s.bodies.get(1)!
+  Object.assign(p, { x: -1.05, z: 6 })
+  Object.assign(car, { x: 0, z: 0, yaw: 0 })
+  input.pitch = -0.52
+  input.fire = true
+  ticks(1)
+  assert.ok(car.tires)
+  ticks(22)
+  assert.equal(car.hp, 0)
+})
+test('a trampoline can send a live pipe bomb high enough to spare the road', () => {
+  const { s, input, ticks } = game()
+  input.weapon = 3
+  input.pitch = -1.15
+  input.fire = true
+  ticks(1)
+  input.fire = false
+  ticks(65)
+  assert.ok(s.effects.some((e) => e.type === 'bounce'))
+  assert.ok(s.effects.some((e) => e.type === 'blast' && e.y > 9))
+  assert.equal(s.craters.length, 0)
+})
