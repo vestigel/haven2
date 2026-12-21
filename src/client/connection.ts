@@ -79,7 +79,7 @@ export class Connection {
       if (this.socket?.readyState !== WebSocket.OPEN || !this.id) return
       const last = this.lastInput
       const now = performance.now()
-      if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.drop && !i.respawn) {
+      if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.drop && !i.respawn && !i.detonate) {
         let changed = false
         for (const key in i) {
           const field = key as keyof Input
@@ -94,7 +94,7 @@ export class Connection {
       this.lastSend = now
       this.lastInput = { ...i }
     }
-    i.use = i.jump = i.drop = i.respawn = false
+    i.use = i.jump = i.drop = i.respawn = i.detonate = false
   }
   frame(dt: number, i: Input) {
     if (this.local) {

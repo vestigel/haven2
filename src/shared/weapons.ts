@@ -2,7 +2,7 @@ import { deployDrone } from './drones.ts'
 import type { Simulation } from './simulation.ts'
 import { add, facing, forward, position, rayBox, type Box } from './math.ts'
 import { nearby, surface, type Part } from './map.ts'
-import { camera, hitbox, RESET, type Body, type Input } from './state.ts'
+import { camera, hitbox, MAX_BOMBS, RESET, type Body, type Input, type SceneState } from './state.ts'
 import { impulse } from './physics.ts'
 
 export function focus(sim: Simulation, p: Body, i: Input, limit = 120) {
@@ -83,7 +83,7 @@ export function release(sim: Simulation, p: Body, launch: boolean) {
   if (launch) {
     const i = sim.inputs.get(p.id)!
     impulse(b, i.yaw, 37 * Math.cos(i.pitch), 36 * Math.sin(i.pitch) + 4)
-    b.owner = p.id
+    if (b.kind !== 'bomb') b.owner = p.id
     if (b.kind === 'npc') {
       b.stun = 2
     }
@@ -137,6 +137,12 @@ export function hold(sim: Simulation, p: Body, b: Body) {
   }
   sim.fx('grab', b)
 }
+export function armedBombs(scene: SceneState, owner: number) {
+  const bombs: Body[] = []
+  for (const b of scene.bodies.values()) if (b.kind === 'bomb' && b.owner === owner) bombs.push(b)
+  return bombs
+}
+
 export function shoot(sim: Simulation, p: Body, i: Input) {
   p.cooldown = [0.27, 0.105, 0.88, 0.66, 0.32, 0.6][p.weapon]
   if (p.held) {
@@ -147,6 +153,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     deployDrone(sim, p)
     return
   }
+  if (i.weapon === 3 && armedBombs(sim, p.id).length >= MAX_BOMBS) return
   const { point, object, part } = focus(sim, p, i, i.weapon === 4 ? 28 : 130)
   if (i.weapon === 4) {
     if (object) hold(sim, p, object)
@@ -177,7 +184,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     b.owner = p.id
     b.yaw = yaw
     b.pitch = pitch
-    b.until = sim.now + (rocket ? 3200 : 2100)
+    if (rocket) b.until = sim.now + 3200
     sim.fx(rocket ? 'launch' : 'throw', from)
   } else {
     sim.fx('shot', point, 1, from)

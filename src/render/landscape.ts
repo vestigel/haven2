@@ -2,7 +2,12 @@ import * as T from 'three'
 import {
   avenues,
   buildings,
-  coast,
+  circuit,
+  city,
+  mapWidth,
+  mapDepth,
+  railPose,
+  railOffset,
   ground,
   loop,
   railAt,
@@ -11,25 +16,27 @@ import {
   streets,
   type Crater,
 } from '../shared/map.ts'
-import { random } from '../shared/math.ts'
+import { random, type Point } from '../shared/math.ts'
 import { Model, canvas, instances } from './shapes.ts'
 
 export function streetTexture(size: number, map = false) {
   const ctx = canvas(size, size),
     rng = random(5841)
-  ctx.scale(size / 512, size / 512)
-  ctx.translate(320, 256)
+  ctx.scale(size / mapWidth, size / mapDepth)
+  ctx.translate(-bounds.west, -bounds.north)
   function rect(c: string, x: number, z: number, w: number, d: number) {
     ctx.fillStyle = c
     ctx.fillRect(x, z, w, d)
   }
-  rect(map ? '#36565a' : '#92bf65', -320, -256, 512, 512)
-  for (let z = -256; z < 256; z += 0.25) {
+  rect(map ? '#36565a' : '#92bf65', bounds.west, bounds.north, mapWidth, mapDepth)
+  for (let z = bounds.north; z < bounds.south; z += 0.25)
     rect(map ? '#807361' : '#f3d694', 32 + Math.sin(z * 0.08) * 1.4, z, 66, 0.29)
-    rect(map ? '#29869b' : '#eccf9d', coast + 1, z, 163, 0.29)
-  }
-  for (const x of streets) rect('#cccac0', x - 12, -100, 24, 202)
-  for (const z of avenues) rect('#cccac0', -170, z - 12, 200, 24)
+
+  const asphalt = map ? '#28323e' : '#515660'
+  const width = city.east - city.west,
+    depth = city.south - city.north
+  for (const x of streets) rect('#cccac0', x - 12, city.north - 12, 24, depth + 24)
+  for (const z of avenues) rect('#cccac0', city.west - 12, z - 12, width + 24, 24)
   for (const b of buildings) {
     rect('#c3bdad', b.x - b.w / 2 - 1, b.z - b.d / 2 - 1, b.w + 2, b.d + 2)
     if (map) rect('#4c5963', b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
@@ -37,20 +44,20 @@ export function streetTexture(size: number, map = false) {
   if (!map) {
     for (const x of streets)
       for (const side of [-1, 1]) {
-        for (let z = -100; z < 102; z += 2) {
+        for (let z = city.north; z < city.south; z += 2) {
           rect('#aaa699', x + side * 10 - 2, z, 4, 0.043)
           rect('#aaa699', x + side * 10, z, 0.045, 2)
         }
       }
     for (const z of avenues)
-      for (let x = -170; x < 30; x += 2)
+      for (let x = city.west; x < city.east; x += 2)
         for (const side of [-1, 1]) rect('#aaa699', x, z + side * 10 - 2, 0.052, 4)
   }
   function road(x: number, z: number, len: number, rot: number) {
     ctx.save()
     ctx.translate(x, z)
     ctx.rotate(rot)
-    rect(map ? '#28323e' : '#515660', -8, 0, 16, len)
+    rect(asphalt, -8, 0, 16, len)
     for (const side of [-1, 1]) {
       rect('#ebad36', side * 0.2 - 0.063, 0, 0.126, len)
       rect('#f6ecdb', side * 5.04, 0, 0.11, len)
@@ -68,17 +75,55 @@ export function streetTexture(size: number, map = false) {
     }
     ctx.restore()
   }
-  for (const x of streets) road(x, -150, 300, 0)
-  for (const z of avenues) road(-195, z, 221, -Math.PI / 2)
+  // The outer road loops back to Ocean Drive. Three junctions lead into town.
+  ctx.save()
+  ctx.beginPath()
+  const { west, north, east, south, radius } = circuit
+  ctx.roundRect(west, north, east - west, south - north, radius)
+  ctx.moveTo(city.west, north)
+  ctx.lineTo(city.west, south)
+  ctx.moveTo(west, city.north)
+  ctx.lineTo(city.west, city.north)
+  function stroke(color: string, width: number) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.stroke()
+  }
+  if (!map) {
+    stroke('#a9a582', 18)
+    stroke('#f6ecdb', 15.4)
+  }
+  stroke(asphalt, 14.6)
+  ctx.setLineDash([4, 5])
+  stroke('#ffc554', 0.34)
+  ctx.restore()
+  for (const [x, z] of [
+    [city.west, north],
+    [city.west, south],
+    [west, city.north],
+  ])
+    rect(asphalt, x - 7.3, z - 7.3, 14.6, 14.6)
+
+  for (const x of streets) road(x, city.north, depth, 0)
+  for (const z of avenues) road(city.west, z, width, -Math.PI / 2)
   for (const x of streets)
     for (const z of avenues) {
       ctx.save()
       ctx.translate(x, z)
-      rect('#505660', -8.1, -8.1, 16.2, 16.2)
-      for (let side = 0; side < 4; side++) {
-        rect('#505660', -7.78, 7.7, 15.56, 3.3)
-        for (let i = 0; i < 14; i++) rect('#e7e6de', -7.35 + i * 1.08, 8.03, 0.55, 2.38)
-        rect('#e7e6de', 0.2, 10.87, 7.62, 0.24)
+      rect(asphalt, -8.1, -8.1, 16.2, 16.2)
+      const through = x === city.west || x === city.east
+      const approaches = [
+        through || z < city.south,
+        x > city.west || z === city.north,
+        through || z > city.north,
+        x < city.east,
+      ]
+      for (const present of approaches) {
+        if (present) {
+          rect(asphalt, -7.78, 7.7, 15.56, 3.3)
+          for (let i = 0; i < 14; i++) rect('#e7e6de', -7.35 + i * 1.08, 8.03, 0.55, 2.38)
+          rect('#e7e6de', 0.2, 10.87, 7.62, 0.24)
+        }
         ctx.rotate(Math.PI / 2)
       }
       ctx.restore()
@@ -107,29 +152,48 @@ export function streetTexture(size: number, map = false) {
     ctx.putImageData(pixels, 0, 0)
   }
   if (map) {
-    const { west, north, south, east } = bounds
-    ctx.beginPath()
-    ctx.rect(-320, -256, 512, 512)
-    ctx.rect(west, north, east - west, south - north)
-    ctx.fillStyle = '#29869b'
-    ctx.fill('evenodd')
     ctx.strokeStyle = '#ecd5a5'
     ctx.lineWidth = 2
-    ctx.strokeRect(west, north, east - west, south - north)
+    ctx.strokeRect(bounds.west, bounds.north, mapWidth, mapDepth)
   }
   return ctx.canvas
+}
+
+// A distant tile uses the same height, normal and texture buffers. Keep every
+// vertex along its outside edge so it joins a detailed neighbour without cracks.
+const tileSize = 64
+const cells = tileSize / 2
+export function distantTile(first: number, stride: number) {
+  const indices: number[] = []
+  for (let z = 0; z < cells; z += 4) {
+    for (let x = 0; x < cells; x += 4) {
+      const corner = first + z * stride + x
+      const centre = corner + 2 * stride + 2
+      const edge = (start: number, dir: number, boundary: boolean) => {
+        const step = boundary ? 1 : 4
+        for (let t = 0; t < 4; t += step) indices.push(centre, start + t * dir, start + (t + step) * dir)
+      }
+      edge(corner, stride, x === 0)
+      edge(corner + 4 * stride, 1, z === cells - 4)
+      edge(corner + 4 * stride + 4, -stride, x === cells - 4)
+      edge(corner + 4, -1, z === 0)
+    }
+  }
+  return new T.Uint32BufferAttribute(indices, 1)
 }
 export function landscape(scene: T.Scene, low: boolean) {
   const map = new T.CanvasTexture(streetTexture(low ? 2048 : 4096))
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = low ? 1 : 4
-  const terrain = new T.PlaneGeometry(512, 512, 256, 256)
+  const terrain = new T.PlaneGeometry(mapWidth, mapDepth, mapWidth / 2, mapDepth / 2)
   terrain.rotateX(-Math.PI / 2)
-  terrain.translate(-64, 0, 0)
+  terrain.translate(bounds.west + mapWidth / 2, 0, bounds.north + mapDepth / 2)
   const geometry = terrain
   const pos = geometry.getAttribute('position')
   // Tiles share their vertex buffers but have independent bounds and indices.
-  const tiles = Array.from({ length: 64 }, () => [] as number[])
+  const columns = mapWidth / tileSize,
+    rows = mapDepth / tileSize
+  const tiles = Array.from({ length: columns * rows }, () => [] as number[])
   const index = geometry.getIndex()!
   for (let i = 0; i < index.count; i += 3) {
     const a = index.getX(i),
@@ -137,21 +201,23 @@ export function landscape(scene: T.Scene, low: boolean) {
       c = index.getX(i + 2)
     const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3
     const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3
-    if (x < bounds.west || x > bounds.east || z < bounds.north || z > bounds.south) continue
     if (Math.abs(x + 212) < 4 && Math.abs(Math.abs(z - 35) - 55) < 5) continue
-    tiles[Math.floor((z + 256) / 64) * 8 + Math.floor((x + 320) / 64)].push(a, b, c)
+    tiles[
+      Math.floor((z - bounds.north) / tileSize) * columns + Math.floor((x - bounds.west) / tileSize)
+    ].push(a, b, c)
   }
 
   const colors = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
   geometry.setAttribute('color', colors)
+  const heights = Float32Array.from({ length: pos.count }, (_, i) => ground(pos.getX(i), pos.getZ(i)))
   let old: Crater[] = []
   const rebuild = (craters: Crater[]) => {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i),
         z = pos.getZ(i)
-      const h = ground(x, z, craters)
+      const h = craters.length ? ground(x, z, craters) : heights[i]
       pos.setY(i, h)
-      const t = Math.max(0.12, 1 - (ground(x, z) - h) * 0.68)
+      const t = Math.max(0.12, 1 - (heights[i] - h) * 0.68)
       colors.setXYZ(i, t, t ** 1.55, t * t)
     }
     pos.needsUpdate = colors.needsUpdate = true
@@ -165,9 +231,9 @@ export function landscape(scene: T.Scene, low: boolean) {
       '#include <map_fragment>',
       `
    #include <map_fragment>
-   vec2 city=vec2(vMapUv.x*512.-320.,256.-vMapUv.y*512.);
+   vec2 city=vec2(vMapUv.x*${mapWidth}. + ${bounds.west}.,${bounds.south}.-vMapUv.y*${mapDepth}.);
    vec2 dx=abs(mod(city-vec2(0.,32.)+vec2(26.5,28.),vec2(53.,56.))-vec2(26.5,28.));
-   if(city.x>-167. && city.x<8. && dx.y>12. && abs(city.y)<100. && abs(city.y+46.)>3.) {
+   if(city.x>-167. && city.x<8. && dx.y>12. && city.y>-72. && city.y<75. && abs(city.y+46.)>3.) {
     float u=dx.x;
     if(u<7.65){
      float noise=fract(52.982*fract(dot(floor(city*41.),vec2(.06711,.005837))));
@@ -181,15 +247,31 @@ export function landscape(scene: T.Scene, low: boolean) {
    }`,
     )
   }
+  const levels: {
+    tile: T.BufferGeometry
+    center: T.Vector3
+    near: T.BufferAttribute
+    far: T.BufferAttribute
+  }[] = []
   for (const [i, indices] of tiles.entries()) {
     if (!indices.length) continue
     const tile = new T.BufferGeometry()
     tile.attributes = geometry.attributes
     tile.setIndex(indices)
-    tile.boundingSphere = new T.Sphere(
-      new T.Vector3((i % 8) * 64 - 288, 10, Math.floor(i / 8) * 64 - 224),
-      55,
+    const col = i % columns,
+      row = Math.floor(i / columns)
+    const center = new T.Vector3(
+      bounds.west + (col + 0.5) * tileSize,
+      12,
+      bounds.north + (row + 0.5) * tileSize,
     )
+    tile.boundingSphere = new T.Sphere(center, 55)
+    // Always keep the tiles with tunnel entrances at full detail.
+    if (indices.length === cells * cells * 6) {
+      const stride = mapWidth / 2 + 1
+      const first = cells * (row * stride + col)
+      levels.push({ tile, center, near: tile.index!, far: distantTile(first, stride) })
+    }
     const mesh = new T.Mesh(tile, mat)
     mesh.receiveShadow = true
     scene.add(mesh)
@@ -258,10 +340,14 @@ export function landscape(scene: T.Scene, low: boolean) {
   m.mesh(scene, false)
   rail(scene)
   scenery(scene)
-  return (craters: Crater[]) => {
+  return (craters: Crater[], player: Point) => {
+    for (const { tile, center, near, far } of levels) {
+      const distanceSq = (center.x - player.x) ** 2 + (center.z - player.z) ** 2
+      tile.index = distanceSq > (low ? 145 : 210) ** 2 ? far : near
+    }
     if (old.length !== craters.length || craters.some((c, i) => old[i].until !== c.until)) {
       rebuild(craters)
-      old = craters
+      old = craters.slice()
     }
   }
 }
@@ -322,18 +408,49 @@ function cliffs(scene: T.Scene) {
   }
 }
 function rail(scene: T.Scene) {
-  const track = new Model()
-  track.box('#634536', 0, 0.055, 0, 3.68, 0.14, 0.26)
-  for (const side of [-1, 1]) {
-    track.box('#464652', side * 1.21, 0.15, 0, 0.17, 0.18, 1.07)
-    track.box('#b2b8be', side * 1.21, 0.25, 0, 0.16, 0.05, 1.07)
+  // Both ends of every rail share the exact section with their neighbours,
+  // including across mesh boundaries and at the closing seam.
+  const count = Math.ceil(loop),
+    step = loop / count
+  const sections = Array.from({ length: count }, (_, i) => {
+    const p = railPose(i * step, step)
+    const point = (u: number, h: number): [number, number, number] => [
+      p.x + u * Math.cos(p.yaw),
+      p.y + u * Math.tan(p.roll) + h,
+      p.z + u * Math.sin(p.yaw),
+    ]
+    const rails = [-railOffset, railOffset].map((u) => [
+      point(u - 0.085, 0.06),
+      point(u - 0.085, 0.275),
+      point(u + 0.085, 0.275),
+      point(u + 0.085, 0.06),
+    ])
+    return { p, rails }
+  })
+  for (let start = 0; start < count; start += 60) {
+    const track = new Model()
+    for (let i = start; i < Math.min(count, start + 60); i++) {
+      const { p, rails } = sections[i]
+      track.box(
+        '#634536',
+        p.x,
+        p.y + 0.055,
+        p.z,
+        3.68 / Math.cos(p.roll),
+        0.14,
+        0.26,
+        p.pitch,
+        -p.yaw,
+        p.roll,
+      )
+      for (const [side, a] of rails.entries()) {
+        const b = sections[(i + 1) % count].rails[side]
+        for (let k = 0; k < 3; k++)
+          track.face(k === 1 ? '#b2b8be' : '#464652', a[k], a[k + 1], b[k + 1], b[k])
+      }
+    }
+    track.mesh(scene, false)
   }
-  const poses = []
-  for (let i = 0; i < loop; i++) {
-    const p = railAt(i)
-    poses.push({ ...p, y: ground(p.x, p.z, [], true), rot: -p.yaw })
-  }
-  for (let i = 0; i < poses.length; i += 60) instances(scene, track, poses.slice(i, i + 60), false)
 }
 function scenery(scene: T.Scene) {
   const rng = random(195)
@@ -341,27 +458,27 @@ function scenery(scene: T.Scene) {
   // Distant islands and trading port outside the playable shoreline.
   for (let i = 0; i < 105; i++) {
     const a = i * 0.36,
-      r = 390 + rng() * 110,
+      r = 550 + rng() * 110,
       h = 28 + rng() * 114
-    const x = Math.sin(a) * r - 65,
+    const x = Math.sin(a) * r + (bounds.west + bounds.east) / 2,
       z = Math.cos(a) * r
     islands.cyl(i % 2 ? '#559189' : '#669998', x, h * 0.4 - 13, z, 85, h, 0, 0, 7, 0.21)
   }
   islands.mesh(scene, false)
-  const city = new Model()
+  const skyline = new Model()
   for (let i = 0; i < 58; i++) {
     const x = rng() * 280 - 247,
-      z = -258 - rng() * 70,
+      z = bounds.north - 48 - rng() * 70,
       w = 11 + rng() * 19,
       h = rng() * 75 + 25
     const glass = ['#3b8b9f', '#49778c', '#59acc4', '#5e8799'][i % 4]
-    city.box(glass, x, h / 2, z, w, h, w)
-    for (let y = 2; y < h; y += 3.8) city.box('#9fced6', x, y, z, w + 0.4, 0.6, w + 0.4)
-    city.box('#dfe8ed', x, h, z, w + 1, 1.6, w + 1)
-    city.box('#7893a4', x, h + 2, z, w * 0.55, 4, w * 0.55)
-    for (const k of [-1, 1]) city.box('#d0ddd9', x + (k * w) / 2, h / 2, z, 0.9, h, w + 0.77)
+    skyline.box(glass, x, h / 2, z, w, h, w)
+    for (let y = 2; y < h; y += 3.8) skyline.box('#9fced6', x, y, z, w + 0.4, 0.6, w + 0.4)
+    skyline.box('#dfe8ed', x, h, z, w + 1, 1.6, w + 1)
+    skyline.box('#7893a4', x, h + 2, z, w * 0.55, 4, w * 0.55)
+    for (const k of [-1, 1]) skyline.box('#d0ddd9', x + (k * w) / 2, h / 2, z, 0.9, h, w + 0.77)
   }
-  city.mesh(scene, false)
+  skyline.mesh(scene, false)
   const beach = new Model()
   for (let z = -117; z < 125; z += 12) {
     const x = 39 + rng() * 3,
@@ -398,14 +515,23 @@ function scenery(scene: T.Scene) {
   pine.cyl('#815841', 0, 2, 0, 0.39, 4)
   pine.cyl('#358766', 0, 4, 0, 2.9, 5.3, 0, 0, 7, 0.14)
   pine.cyl('#52a354', 0, 6, 0, 2.23, 5.4, 0, 0, 7, 0)
-  const forest = []
-  for (let j = 0; j < 300; j++) {
-    const x = rng() * 210 - 188,
-      z = -104 - rng() * 104
-    if (streets.some((a) => Math.abs(x - a) < 10)) continue
-    forest.push({ x, y: ground(x, z) - 0.39, z, scale: 0.52 + rng() * 1.3 })
+  // Scattered groves keep the fields open and let distant trees be culled together.
+  for (let i = 0; i < 68; i++) {
+    const cx = bounds.west + 26 + rng() * (mapWidth - 76)
+    const cz = bounds.north + 26 + rng() * (mapDepth - 52)
+    const grove = []
+    for (let j = 0; j < 11; j++) {
+      const x = cx + (rng() - 0.5) * 46,
+        z = cz + (rng() - 0.5) * 46
+      if (x > -228 && z > -108 && z < 141) continue
+      if (Math.abs(x - city.west) < 14 || (x < city.west && Math.abs(z - city.north) < 14)) continue
+      const dx = Math.max(circuit.west - x, x - circuit.east) + circuit.radius
+      const dz = Math.max(circuit.north - z, z - circuit.south) + circuit.radius
+      if (Math.abs(Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) - circuit.radius) < 14) continue
+      grove.push({ x, y: ground(x, z) - 0.39, z, scale: 0.52 + rng() * 1.3 })
+    }
+    if (grove.length) instances(scene, pine, grove, false)
   }
-  instances(scene, pine, forest, false)
   const clouds = new Model()
   for (let i = 0; i < 30; i++) {
     const x = Math.sin(i * 2.36) * 340,

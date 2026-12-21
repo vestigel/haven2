@@ -1,6 +1,6 @@
 import type { Simulation } from './simulation.ts'
 import { add, angle, facing, forward, overlap, position } from './math.ts'
-import { ground, loop, nearby, railAt } from './map.ts'
+import { ground, loop, nearby, railPose } from './map.ts'
 import { hitbox, TRAIN_SPEED } from './state.ts'
 import { impulse } from './physics.ts'
 
@@ -11,12 +11,9 @@ export function moveTrain(sim: Simulation, dt: number) {
   for (const b of sim.train) {
     const prev = position(b)
     if (!sim.derailed) {
-      const r = railAt(sim.distance - b.style * 12.1)
+      const r = railPose(sim.distance - b.style * 12.1, 9)
       Object.assign(b, r)
-      b.y = ground(b.x, b.z, [], true) + 2
-      b.roll = 0
-      const ahead = railAt(sim.distance - b.style * 12.1 + 4)
-      b.pitch = Math.atan2(ground(ahead.x, ahead.z, [], true) + 2 - b.y, 4)
+      b.y += 2
     } else {
       const t = (sim.derailed - sim.now) / 1000
       if (b === engine) {
@@ -34,6 +31,7 @@ export function moveTrain(sim: Simulation, dt: number) {
     }
     if (dt) {
       b.vx = (b.x - prev.x) / dt
+      b.vy = (b.y - prev.y) / dt
       b.vz = (b.z - prev.z) / dt
     }
     const box = hitbox(b)

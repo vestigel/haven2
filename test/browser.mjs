@@ -16,6 +16,7 @@ const load = async (touch = false) => {
   const page = await (touch ? mobile : browser).newPage({
     viewport: touch ? { width: 390, height: 844 } : { width: 960, height: 600 },
     hasTouch: touch,
+    isMobile: touch,
   })
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (m) => {
@@ -38,6 +39,60 @@ try {
   await second.getByRole('button', { name: 'Gravity gun' }).tap()
   await second.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Gravity gun')
   log('touch weapon switched')
+  await second.getByRole('button', { name: 'Pipe bomb' }).tap()
+  await second.locator('#fire').tap()
+  await second.waitForSelector('#remote')
+  const checkViewport = async (width, height) => {
+    await second.setViewportSize({ width, height })
+    await second.waitForFunction(
+      ([w, h]) => {
+        const { width, height } = document.querySelector('#game').getBoundingClientRect()
+        return (
+          visualViewport.scale === 1 &&
+          width === w &&
+          height === h &&
+          visualViewport.width === w &&
+          visualViewport.height === h
+        )
+      },
+      [width, height],
+    )
+    const controls = await second.evaluate(() =>
+      [...document.querySelectorAll('#slots button,#stick,#use,#jump,#remote,#fire,#map,nav button')]
+        .filter((el) => el.offsetWidth)
+        .map((el) => el.getBoundingClientRect().toJSON()),
+    )
+    for (const [i, a] of controls.entries()) {
+      assert.ok(a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height)
+      for (const b of controls.slice(i + 1))
+        assert.ok(
+          a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top,
+          'overlapping controls',
+        )
+    }
+  }
+  await checkViewport(390, 844)
+  const session = await second.context().newCDPSession(second)
+  const fire = second.locator('#fire')
+  const original = await fire.boundingBox()
+  await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 })
+  await second.waitForFunction(
+    () =>
+      visualViewport.scale === 2 &&
+      document.querySelector('#game').getBoundingClientRect().width === visualViewport.width,
+  )
+  const zoomed = await fire.boundingBox()
+  for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(zoomed[key] * 2 - original[key]) < 1)
+  await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+  await second.touchscreen.tap(190, 420)
+  await second.touchscreen.tap(190, 420)
+  await checkViewport(390, 844)
+  await checkViewport(812, 280)
+  await checkViewport(844, 390)
+  await second.locator('#remote').tap()
+  await second.waitForSelector('#remote', { state: 'hidden' })
+  await checkViewport(390, 844)
+  log('touch remote, portrait and landscape viewports verified')
   await second.getByRole('button', { name: 'Game menu' }).tap()
   await second.getByText('Controls', { exact: true }).tap()
   log(await second.locator('#content').textContent())

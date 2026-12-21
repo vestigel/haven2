@@ -108,19 +108,22 @@ export class World {
     this.sparks.frustumCulled = false
     this.scene.add(this.shadows, this.sparks)
     this.resize()
-    window.addEventListener('resize', () => this.resize())
+    new ResizeObserver(() => this.resize()).observe(el)
   }
   resize() {
-    this.view.aspect = innerWidth / innerHeight
-    this.view.fov = this.view.aspect < 1 ? 73 : 58
+    const { clientWidth: width, clientHeight: height } = this.renderer.domElement
+    if (!width || !height) return
+    this.view.aspect = width / height
+    // Preserve more peripheral vision on narrow portrait screens.
+    this.view.fov = this.view.aspect < 1 ? Math.min(92, 58 / Math.sqrt(this.view.aspect)) : 58
     this.view.updateProjectionMatrix()
     const pixels = this.software ? 800_000 : this.low ? 1_200_000 : 2_100_000
     const ratio = Math.min(
       devicePixelRatio,
       this.software ? 1 : this.low ? 1.15 : 1.65,
-      Math.sqrt(pixels / (innerWidth * innerHeight)),
+      Math.sqrt(pixels / (width * height)),
     )
-    this.renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio * this.resolution.scale)
+    this.renderer.setDrawingBufferSize(width, height, ratio * this.resolution.scale)
   }
   private setActorShadows(mesh: T.Group) {
     // Cached shadows contain only scenery. Actors keep their moving contact shadows.
@@ -250,7 +253,7 @@ export class World {
       shadowMap.needsUpdate = true
     }
     if (this.buildings(s.removed, p)) shadowMap.needsUpdate = true
-    this.terrain(s.craters)
+    this.terrain(s.craters, p)
     let shadows = 0
     const o = new T.Object3D()
     for (const [id, actor] of this.actors) if (!s.bodies.has(id)) this.remove(id, actor)

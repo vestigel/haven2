@@ -1,9 +1,10 @@
 import { droneTarget } from '../shared/drones.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
-import { district, ramps } from '../shared/map.ts'
+import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
 import { usable } from '../shared/simulation.ts'
-import { weapons, type Body, type SceneState } from '../shared/state.ts'
+import { weapons, MAX_BOMBS, type Body, type SceneState } from '../shared/state.ts'
+import { armedBombs } from '../shared/weapons.ts'
 import { streetTexture } from '../render/landscape.ts'
 import { touch, type Controls } from '../client/input.ts'
 import { nickname, room, type Connection } from '../client/connection.ts'
@@ -128,6 +129,7 @@ export class Hud {
             ['Move / drive', 'Left stick'],
             ['Look / aim', 'Swipe the world'],
             ['Shoot / grab / launch', 'Crosshair'],
+            ['Trigger pipe bombs', 'Detonate'],
             ['Enter / exit / place', 'Hand'],
             ['Jump / brake', 'Up arrow'],
           ]
@@ -136,6 +138,7 @@ export class Hud {
             ['Free look', 'Click, then move mouse'],
             ['Release mouse', 'Esc'],
             ['Shoot / grab / launch', 'Left click or F'],
+            ['Trigger pipe bombs', 'R'],
             ['Enter / exit / place', 'E'],
             ['Jump / brake', 'Space'],
             ['Sprint', 'Shift'],
@@ -144,7 +147,7 @@ export class Hud {
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        '<p>Throw up to eight pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -193,15 +196,18 @@ export class Hud {
   }
   radar(ctx: CanvasRenderingContext2D, s: SceneState, p: Body, yaw: number, full = false) {
     const n = ctx.canvas.width / 2,
-      zoom = full ? 1.6 : 3.05
+      zoom = full ? (2 * n - 72) / Math.max(mapWidth, mapDepth) : 3.05
     ctx.save()
     ctx.translate(n, n)
     ctx.rotate(-yaw)
     ctx.scale(zoom, zoom)
-    ctx.translate(full ? 96 : -p.x, full ? 0 : -p.z)
+    ctx.translate(
+      full ? -(bounds.west + bounds.east) / 2 : -p.x,
+      full ? -(bounds.north + bounds.south) / 2 : -p.z,
+    )
     ctx.fillStyle = '#275160'
-    ctx.fillRect(-512, -512, 1024, 1024)
-    ctx.drawImage(this.city, -320, -256, 512, 512)
+    ctx.fillRect(bounds.west - mapDepth, bounds.north - mapDepth, mapWidth + 2 * mapDepth, 3 * mapDepth)
+    ctx.drawImage(this.city, bounds.west, bounds.north, mapWidth, mapDepth)
     ctx.lineWidth = 1.4
     ctx.strokeStyle = '#131f31'
     for (const b of s.bodies.values()) {
@@ -231,7 +237,8 @@ export class Hud {
     }
     ctx.translate(p.x, p.z)
     ctx.rotate(this.controls.state.yaw)
-    ctx.scale(3 / zoom, 3 / zoom)
+    const arrow = (full ? 1.9 : 3) / zoom
+    ctx.scale(arrow, arrow)
     ctx.beginPath()
     ctx.moveTo(0, -10)
     ctx.lineTo(6, 6)
@@ -313,6 +320,10 @@ export class Hud {
       Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j === i.weapon))
       $('#weapon span').textContent = weapons[i.weapon]
     }
+    const count = armedBombs(s, p.id).length
+    $('#remote').hidden = !count || !p.hp
+    if (count) label('#remote b', String(count))
+    if (i.weapon === 3) label('#weapon span', count >= MAX_BOMBS ? 'Remote full' : 'Pipe bomb')
     const lock = i.weapon === 5 ? droneTarget(s, p, i.yaw, i.pitch) : undefined
     if (i.weapon === 5) {
       const active = [...s.bodies.values()].some((b) => b.kind === 'drone' && b.owner === p.id)

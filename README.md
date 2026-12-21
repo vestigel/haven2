@@ -23,10 +23,15 @@ Open the **Online** button to see who is playing, pick a name or copy an invite.
 | Get in, get out, board, pick up a trampoline or set down an object | E | Hand button |
 | Jump or handbrake | Space | Up arrow |
 | Select weapon | 1–6, scroll or click a slot | Tap a slot |
+| Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
 Try the yellow car beside the spawn point. Accelerate toward the striped ramp. You can shoot while driving. Aim low to puncture tires. Nearby cars can ignite one another. Big blasts excavate the ground and damage individual wall and roof panels. Wrecks clear and cars reappear at other locations after 15 real minutes. Removed panels and craters also reset after 15 minutes.
+
+Ocean Drive continues into a loop through the rolling fields. The playable island spans 512 by 704 meters. Open the map to see the roads back into town.
+
+Slot 4 throws a pipe bomb. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them, the train crushes them or you leave the room.
 
 Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. Align loose blocks to stack them. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 96 seconds. Board from the side and ride through the western tunnel.
 

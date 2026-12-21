@@ -1,7 +1,7 @@
 import { walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { moveTrain } from './train.ts'
-import { hold, release, shoot, moveHeld } from './weapons.ts'
+import { armedBombs, hold, release, shoot, moveHeld } from './weapons.ts'
 import { add, dist, facing, forward, mix, overlap, position, random, type Point } from './math.ts'
 import { ground, surface, nearby, parts, spawn, streets, avenues, type Crater, type Part } from './map.ts'
 import {
@@ -71,8 +71,11 @@ export class Simulation implements SceneState {
       this.craters = save.craters
       let count = 0
       for (const b of save.bodies) {
+        if (b.kind === 'drone' || b.kind === 'bomb') continue
+        // Recheck contact on load. Older rooms can have parked cars or
+        // pedestrians below the new elevation of a field.
+        b.grounded = false
         // Older rooms had free-roaming NPCs with no route. Upgrade them in place.
-        if (b.kind === 'drone') continue
         b.target ??= 0
         if (b.kind === 'npc') {
           if (b.source < 0 || !routes[b.source]) Object.assign(b, pedestrian(b.id, count))
@@ -100,7 +103,7 @@ export class Simulation implements SceneState {
       [-149, -13],
       [-118, 113],
     ]) {
-      this.create('pad', x, 0.21, z, 2.8, 0.42, 2.8)
+      this.create('pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8)
     }
     for (let i = 0; i < 9; i++) {
       const x = -150 + this.rng() * 164,
@@ -126,7 +129,7 @@ export class Simulation implements SceneState {
       removed: [...this.removed],
       craters: this.craters,
       bodies: [...this.bodies.values()]
-        .filter((b) => b.kind !== 'player' && b.kind !== 'drone')
+        .filter((b) => b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'bomb')
         .map((b) => ({ ...b, holder: 0, ride: 0, owner: 0 })),
     }
   }
@@ -157,6 +160,7 @@ export class Simulation implements SceneState {
     if (p) release(this, p, false)
     this.bodies.delete(id)
     this.inputs.delete(id)
+    this.clearBombs(id, false)
     for (const b of this.bodies.values())
       if (b.kind === 'drone' && (b.owner === id || b.target === id)) this.bodies.delete(b.id)
     this.queuedFire.delete(id)
@@ -165,8 +169,18 @@ export class Simulation implements SceneState {
     const old = this.inputs.get(id)
     if (!old) return
     if (i.fire && !old.fire) this.queuedFire.add(id)
-    for (const k of ['jump', 'use', 'drop', 'respawn'] as const) i[k] ||= old[k]
+    for (const k of ['jump', 'use', 'drop', 'respawn', 'detonate'] as const) i[k] ||= old[k]
     this.inputs.set(id, i)
+  }
+  clearBombs(owner: number, detonate: boolean) {
+    const bombs = armedBombs(this, owner)
+    // Remove the whole group before applying any blast impulses.
+    for (const b of bombs) {
+      const holder = this.bodies.get(b.holder)
+      if (holder) holder.held = 0
+      this.bodies.delete(b.id)
+    }
+    if (detonate) for (const b of bombs) this.explode(b, 8, owner)
   }
   fx(type: Effect['type'], p: Point, scale = 1, from?: Point) {
     this.effects.push({ type, ...position(p), scale, from: from && position(from) })
@@ -177,6 +191,8 @@ export class Simulation implements SceneState {
     if (!keep) this.fx('debris', p, p.kind === 'wall' ? 2 : 1)
   }
   hurt(b: Body, amount: number, owner: number, force = false) {
+    // Only the remote fires a bomb. The train can still crush one on the tracks.
+    if (b.kind === 'bomb' && !force) return
     if (
       b.kind === 'train' ||
       b.hp <= 0 ||
@@ -218,8 +234,7 @@ export class Simulation implements SceneState {
       return
     }
     this.bodies.delete(b.id)
-    if (b.kind === 'drone' || b.kind === 'rocket' || b.kind === 'bomb')
-      this.explode(b, b.kind === 'drone' ? 6 : 8, owner)
+    if (b.kind === 'drone' || b.kind === 'rocket') this.explode(b, b.kind === 'drone' ? 6 : 8, owner)
     else this.fx('debris', b)
   }
   explode(at: Point, radius: number, owner: number) {
@@ -310,6 +325,10 @@ export class Simulation implements SceneState {
     if (b) p.ride = b.id
   }
   player(p: Body, i: Input, dt: number) {
+    if (i.detonate) {
+      i.detonate = false
+      if (p.hp > 0) this.clearBombs(p.id, true)
+    }
     if (p.hp <= 0) return
     p.immune -= dt
     p.cooldown -= dt
@@ -389,10 +408,6 @@ export class Simulation implements SceneState {
             break
           }
         }
-        continue
-      }
-      if (b.kind === 'bomb' && b.until < now) {
-        this.hurt(b, 999, b.owner)
         continue
       }
       if (b.kind === 'car') {

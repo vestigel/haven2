@@ -7,6 +7,7 @@ export const RESET = 900_000
 export const STEP = 1 / 30
 export const TRAIN_SPEED = 8
 export const MAX_PLAYERS = 8
+export const MAX_BOMBS = 8
 export type Input = {
   move: number
   strafe: number
@@ -14,6 +15,7 @@ export type Input = {
   pitch: number
   weapon: number
   fire: boolean
+  detonate: boolean
   jump: boolean
   use: boolean
   drop: boolean
@@ -28,6 +30,7 @@ export const idle = (): Input => ({
   pitch: -0.157,
   weapon: 1,
   fire: false,
+  detonate: false,
   jump: false,
   use: false,
   drop: false,
@@ -46,6 +49,7 @@ export function parseInput(data: unknown): Input | null {
     pitch: clamp(n(i.pitch, 1.45), -1.45, 1.35),
     weapon: clamp(Math.floor(n(i.weapon, weapons.length - 1)), 0, weapons.length - 1),
     fire: !!i.fire,
+    detonate: i.detonate === true,
     jump: !!i.jump,
     use: !!i.use,
     drop: !!i.drop,

@@ -7,6 +7,36 @@ import { Hud } from './ui/hud.ts'
 import { dist } from './shared/math.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
+// Safari's visible viewport can be smaller than the layout viewport after
+// rotation, toolbar changes or page zoom. Keep the canvas and HUD together.
+const viewport = window.visualViewport
+if (viewport) {
+  const fit = () => {
+    const style = document.body.style
+    // A restored mobile tab can already be zoomed. Fit the whole control
+    // layout inside the visible area, including the fixed-size buttons.
+    const scale = touch ? Math.max(1, viewport.scale) : 1
+    style.width = viewport.width * scale + 'px'
+    style.height = viewport.height * scale + 'px'
+    style.transform = scale === 1 ? '' : 'scale(' + 1 / scale + ')'
+    style.left = viewport.offsetLeft + 'px'
+    style.top = viewport.offsetTop + 'px'
+  }
+  fit()
+  viewport.addEventListener('resize', fit)
+  viewport.addEventListener('scroll', fit)
+  window.addEventListener('pageshow', fit)
+}
+// iOS also emits proprietary gesture events during two-thumb play.
+for (const event of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (e.target instanceof Element && e.target.closest('#game, #hud')) e.preventDefault()
+    },
+    { passive: false },
+  )
+}
 const sound = new Audio()
 document.addEventListener('pointerdown', () => sound.unlock(), { once: true })
 const controls = new Controls(
@@ -34,9 +64,9 @@ function run(now: number) {
   const i = controls.frame(dt, before ? server.scene.bodies.get(before.ride) : undefined)
   if (controls.firstFire) {
     server.send({ ...i, fire: true })
-    i.use = i.jump = i.drop = i.respawn = false
+    i.use = i.jump = i.drop = i.respawn = i.detonate = false
     controls.firstFire = false
-  } else if (i.use || i.jump || i.drop || i.respawn) server.send(i)
+  } else if (i.use || i.jump || i.drop || i.respawn || i.detonate) server.send(i)
   const p = server.frame(dt, i)
   if (p) {
     for (const e of server.effects.splice(0)) {

@@ -129,10 +129,15 @@ function integrateSlice(
   rampFaces(b, previous, onImpact)
   b.vy -= 19 * dt
   b.y += b.vy * dt
+  let landingVy = 0
   let floor = surface(b.x, b.z, s.craters, b.y)
   if (car) {
     const wheels = wheelHeight(b, s)
     floor = wheels.height
+    if (!was) {
+      const dir = forward(b.yaw)
+      landingVy = Math.min(0, (b.vx * dir.x + b.vz * dir.z) * Math.tan(wheels.slope))
+    }
     if (Math.abs(floor - base) < 0.55) b.pitch = mix(b.pitch, clamp(wheels.slope, -0.8, 0.8), dt * 12)
     else b.pitch = mix(b.pitch, clamp(Math.atan2(b.vy, velocity(b)), -0.75, 0.75), dt * 2)
   }
@@ -208,10 +213,11 @@ function integrateSlice(
   if (b.y - b.h * 0.5 <= floor + 0.012) {
     b.y = floor + b.h * 0.5
     if (projectile && b.vy < -2) b.vy *= -0.46
-    // Transfer velocity at takeoff. Don't snap tires to falling terrain past a crest.
+    // Keep downhill velocity, too. Zeroing it every tick makes the wheels
+    // lose contact and steering on even a gentle descent.
     else {
       b.grounded = true
-      b.vy = car && was ? clamp((floor - base) / dt, 0, 22) : 0
+      b.vy = car && was ? clamp((floor - base) / dt, -22, 22) : landingVy
     }
     if (!car || b.hp <= 0) {
       const damp = projectile ? 0.95 : b.stun ? 0.89 : 0.78

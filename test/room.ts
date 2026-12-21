@@ -43,6 +43,15 @@ try {
   await until(() => b.scene.bodies.get(b.id)!.z - peer.z > 11, 'players separated')
   b.ws.send(JSON.stringify(idle()))
   await delay(360)
+  a.ws.send(JSON.stringify({ ...idle(), weapon: 3, fire: true, yaw: 1.57 }))
+  a.ws.send(JSON.stringify({ ...idle(), weapon: 3, yaw: 1.57 }))
+  const armed = () => [...b.scene.bodies.values()].find((d) => d.kind === 'bomb' && d.owner === a.id)
+  await until(armed, 'remote bomb replicated')
+  b.ws.send(JSON.stringify({ ...idle(), detonate: true }))
+  await delay(2300)
+  assert.ok(armed(), 'another player and the old fuse cannot trigger the bomb')
+  a.ws.send(JSON.stringify({ ...idle(), detonate: true }))
+  await until(() => !armed(), 'owner detonation replicated')
   a.ws.send(JSON.stringify({ ...idle(), weapon: 5, fire: true, yaw: Math.PI }))
   await until(
     () =>
@@ -58,7 +67,7 @@ try {
   assert.ok(reconnect.scene.removed.size > 0)
   reconnect.ws.close()
   console.log(
-    'Verified two players, movement, gravity gun, shared wall damage, targeted drone, clean disconnect and persistence.',
+    'Verified two players, movement, gravity gun, shared wall damage, remote detonation, targeted drone, clean disconnect and persistence.',
   )
 } finally {
   a.ws.close()

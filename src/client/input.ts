@@ -17,6 +17,7 @@ export class Controls {
       if (code === 'Space') i.jump = true
       if (code === 'KeyE') i.use = true
       if (code === 'KeyQ') i.drop = true
+      if (code === 'KeyR') i.detonate = true
       if (code === 'KeyF') {
         i.fire = true
         this.firstFire = true
@@ -28,6 +29,13 @@ export class Controls {
       i.yaw += dx * 0.0042
       i.pitch = clamp(i.pitch - dy * 0.0036, -1.31, 1.2)
       this.look = performance.now()
+    }
+    const touchScale = () => Math.max(1, window.visualViewport?.scale ?? 1)
+    const swipe = (e: PointerEvent, p: { x: number; y: number }) => {
+      const scale = touchScale()
+      aim((e.clientX - p.x) * scale, (e.clientY - p.y) * scale)
+      p.x = e.clientX
+      p.y = e.clientY
     }
     const cycle = (n: number) => (i.weapon = (i.weapon + n + weapons.length) % weapons.length)
     document.addEventListener('keydown', (e) => {
@@ -118,9 +126,7 @@ export class Controls {
     canvas.addEventListener('pointermove', (e) => {
       const p = pointers.get(e.pointerId)
       if (!p || this.paused || e.pointerType === 'mouse') return
-      aim(e.clientX - p.x, e.clientY - p.y)
-      p.x = e.clientX
-      p.y = e.clientY
+      swipe(e, p)
     })
     const end = (e: PointerEvent) => {
       pointers.delete(e.pointerId)
@@ -140,9 +146,7 @@ export class Controls {
       button.onpointermove = (e) => {
         const p = pointers.get(e.pointerId)
         if (!p) return
-        aim(e.clientX - p.x, e.clientY - p.y)
-        p.x = e.clientX
-        p.y = e.clientY
+        swipe(e, p)
       }
       button.onlostpointercapture = (e) => {
         this.keys.delete(code)
@@ -165,7 +169,7 @@ export class Controls {
       const rect = stick.getBoundingClientRect(),
         x = e.clientX - rect.x - rect.width / 2,
         y = e.clientY - rect.y - rect.height / 2,
-        len = Math.max(33, Math.hypot(x, y))
+        len = Math.max(33 / touchScale(), Math.hypot(x, y))
       set(x / len, y / len)
     }
     stick.onpointermove = move

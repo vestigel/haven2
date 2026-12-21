@@ -3,6 +3,10 @@
 @import '@fontsource/barlow-condensed/latin-700.css';
 @import '@fontsource/anton/latin-400.css';
 :root {
+  -webkit-text-size-adjust: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   --lime: #cdff48;
   --ink: #101722;
   --glass: rgba(12, 20, 32, 0.81);
@@ -21,6 +25,13 @@
 }
 body {
   margin: 0;
+  position: fixed;
+  transform-origin: top left;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   overflow: hidden;
 }
 [hidden] {
@@ -62,7 +73,7 @@ svg {
 #hud,
 #loading,
 #hurt {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -87,6 +98,30 @@ svg {
 #hud button,
 #stick {
   pointer-events: auto;
+}
+#remote {
+  position: absolute;
+  right: var(--edge);
+  top: calc(var(--edge) + 56px);
+  background: var(--ink);
+  border: 2px solid var(--lime);
+  border-radius: 14px;
+  gap: 7px;
+  height: 46px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+#remote b {
+  color: var(--lime);
+}
+.touch #remote {
+  top: auto;
+  bottom: calc(128px + env(safe-area-inset-bottom));
+  right: calc(100px + env(safe-area-inset-right));
+  padding: 0 8px;
+}
+.touch #remote kbd {
+  display: none;
 }
 #place,
 nav,
@@ -427,6 +462,7 @@ h1 {
 }
 #content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 #content button,
@@ -445,6 +481,8 @@ h1 {
 }
 #content input {
   user-select: text;
+  font-size: 16px;
+  min-width: 0;
 }
 #content article {
   display: flex;
@@ -477,6 +515,14 @@ h1 {
   #compass {
     display: none;
   }
+}
+.touch {
+  --top: calc(var(--edge) + env(safe-area-inset-top));
+}
+.touch #hud {
+  container-type: size;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
 }
 .touch #touch {
   display: block;
@@ -524,15 +570,16 @@ h1 {
   height: 38px;
 }
 #jump {
-  bottom: 34px;
+  bottom: calc(34px + env(safe-area-inset-bottom));
   right: calc(118px + env(safe-area-inset-right));
 }
 #use {
-  bottom: 122px;
+  bottom: calc(122px + env(safe-area-inset-bottom));
   right: calc(34px + env(safe-area-inset-right));
 }
 .touch aside {
-  top: 87px;
+  top: calc(var(--top) + 64px);
+  left: calc(var(--edge) + env(safe-area-inset-left));
   bottom: auto;
   gap: 6px;
 }
@@ -580,6 +627,10 @@ h1 {
 .touch #notice {
   top: 23%;
 }
+.touch #place,
+.touch nav {
+  top: var(--top);
+}
 .touch #place {
   left: calc(var(--edge) + env(safe-area-inset-left));
 }
@@ -618,53 +669,94 @@ h1 {
     height: 12px;
   }
 }
-@media (max-width: 640px) {
-  #full {
+@container (max-width: 640px) and (orientation: portrait) {
+  .touch #full {
     display: none;
   }
   .touch section {
-    top: 64px;
+    top: calc(var(--top) + 48px);
     bottom: auto;
     right: var(--edge);
     transform: none;
     justify-items: end;
   }
   .touch #slots button {
-    width: clamp(30px, 9.4vw, 41px);
+    width: clamp(30px, 9.4cqw, 41px);
     height: 41px;
   }
   .touch aside {
-    top: 80px;
+    top: calc(var(--top) + 64px);
   }
   .touch #speed {
-    top: 154px;
+    top: calc(var(--top) + 134px);
     bottom: auto;
   }
   .touch #notice {
     top: 29%;
   }
 }
-@media (max-height: 475px) and (orientation: landscape) {
+@container (max-height: 500px) and (orientation: landscape) {
   .touch aside {
-    top: 73px;
-    left: calc(var(--edge) + env(safe-area-inset-left));
+    top: calc(var(--top) + 56px);
   }
   .touch #map {
-    width: 82px;
+    width: clamp(60px, 21cqh, 82px);
   }
   .touch #context {
     bottom: 25%;
   }
   .touch #stick {
-    width: 97px;
-    height: 97px;
+    width: 94px;
+    height: 94px;
+    left: calc(16px + env(safe-area-inset-left));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .touch section {
+    left: calc(119px + env(safe-area-inset-left));
+    right: calc(184px + env(safe-area-inset-right));
+    transform: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .touch #slots {
+    width: 100%;
+    max-width: 270px;
   }
   .touch #slots button {
-    width: 41px;
+    flex: 1;
+    min-width: 0;
     height: 36px;
+  }
+  .touch #weapon {
+    font-size: 14px;
   }
   .touch #notice {
     top: 19%;
+  }
+}
+@container (max-height: 305px) and (orientation: landscape) {
+  .touch #stick {
+    width: 76px;
+    height: 76px;
+  }
+  .touch #map {
+    width: 54px;
+  }
+  .touch aside {
+    top: calc(var(--top) + 50px);
+  }
+  .touch #health {
+    font-size: 12px;
+  }
+  #touch #fire {
+    width: 70px;
+    height: 70px;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  .touch #remote {
+    bottom: calc(109px + env(safe-area-inset-bottom));
+  }
+  #use {
+    bottom: calc(103px + env(safe-area-inset-bottom));
   }
 }
 @media (max-width: 800px), (pointer: coarse) {
@@ -676,32 +768,40 @@ h1 {
     -webkit-text-stroke-width: 0.7px;
   }
 }
-@media (max-height: 475px) and (orientation: landscape) {
-  .touch section {
-    right: 43%;
-  }
-  .touch #weapon {
-    justify-self: end;
-  }
-}
-
 #slots button:last-child svg {
   transform: none;
 }
 #labels .target {
   outline: 2px solid var(--lime);
 }
-@media (max-width: 375px) {
+@container (max-width: 380px) and (orientation: portrait) {
   .touch aside {
-    top: 132px;
+    top: calc(var(--top) + 116px);
   }
   .touch #slots button {
-    width: 42px;
+    width: min(12cqw, 42px);
     height: 38px;
   }
 }
 @media (max-width: 1100px) and (pointer: fine) {
   #tips {
+    display: none;
+  }
+}
+
+@container (max-width: 355px) {
+  .touch #stick {
+    width: 90px;
+    height: 90px;
+    left: 14px;
+  }
+  .touch #map {
+    width: 81px;
+  }
+  .touch .logo {
+    font-size: 26px;
+  }
+  .touch #online i {
     display: none;
   }
 }

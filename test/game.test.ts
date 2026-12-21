@@ -1,11 +1,23 @@
 import { integrate } from '../src/shared/physics.ts'
 import { overlap } from '../src/shared/math.ts'
-import { hold, release } from '../src/shared/weapons.ts'
+import { armedBombs, hold, release, shoot } from '../src/shared/weapons.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
-import { ground, inTunnel, loop, railAt, parts, bounds, wedges, district } from '../src/shared/map.ts'
-import { idle, hitbox, parseInput, RESET, type SceneState } from '../src/shared/state.ts'
+import {
+  ground,
+  inTunnel,
+  loop,
+  railAt,
+  railPose,
+  railOffset,
+  circuit,
+  parts,
+  bounds,
+  wedges,
+  district,
+} from '../src/shared/map.ts'
+import { idle, hitbox, parseInput, MAX_BOMBS, RESET, type SceneState } from '../src/shared/state.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
 import { dist } from '../src/shared/math.ts'
 
@@ -30,6 +42,43 @@ test('a closed rail loop crosses the city and passes under solid ground', () => 
     }
   }
   assert.ok(underground > 180)
+})
+test('rail grade and bank match both rails over the hills and stay level through the tunnel', () => {
+  let inclined = 0,
+    banked = 0
+  for (let d = 0; d < loop; d++) {
+    const pose = railPose(d)
+    for (const side of [-1, 1]) {
+      const offset = side * railOffset
+      const x = pose.x + offset * Math.cos(pose.yaw)
+      const z = pose.z + offset * Math.sin(pose.yaw)
+      assert.ok(Math.abs(ground(x, z, [], true) - pose.y - offset * Math.tan(pose.roll)) < 1e-6)
+    }
+    if (inTunnel(pose.x, pose.z)) assert.equal(pose.y, 0)
+    if (Math.abs(pose.pitch) > 0.02) inclined++
+    if (Math.abs(pose.roll) > 0.04) banked++
+  }
+  assert.ok(inclined > 30 && banked > 60)
+  const { s, ticks } = game()
+  s.distance = 405
+  ticks(1)
+  const bed = railPose(s.distance, 9)
+  assert.ok(Math.abs(bed.pitch) > 0.02)
+  assert.equal(s.train[0].pitch, bed.pitch)
+  assert.equal(s.train[0].roll, bed.roll)
+  assert.equal(s.train[0].y, bed.y + 2)
+})
+test('the road circuit stays inland and the outer fields roll gradually', () => {
+  assert.ok(bounds.west < circuit.west - 50 && bounds.east > circuit.east + 50)
+  assert.ok(bounds.north < circuit.north - 50 && bounds.south > circuit.south + 50)
+  const hills = []
+  for (let z = bounds.north + 1; z < bounds.south; z++) {
+    const h = ground(circuit.west, z)
+    hills.push(h)
+    assert.ok(Math.abs(h - ground(circuit.west, z - 1)) < 0.5)
+    assert.ok(Math.abs(2 * h - ground(circuit.west, z - 1) - ground(circuit.west, z + 1)) < 0.02)
+  }
+  assert.ok(Math.max(...hills) - Math.min(...hills) > 15)
 })
 test('train detonates cars, flings wrecks, resists damage and grabs', () => {
   const { s, p, ticks } = game(),
@@ -292,16 +341,44 @@ test('brief taps fire once even if both events arrive between ticks', () => {
   ticks(6)
   assert.equal(s.effects.filter((e) => e.type === 'shot').length, 1)
 })
-test('a car on a natural hill crest separates from the ground at speed', () => {
-  const { s, p, ticks } = game()
+test('loading an old room settles parked cars onto the new hills', () => {
+  const { s } = game()
+  const x = -159,
+    z = -227
+  Object.assign(s.bodies.get(1)!, { x, z, y: 0.74, grounded: true })
+  const reloaded = new Simulation(s.now, s.save())
+  reloaded.step()
+  const car = reloaded.bodies.get(1)!
+  assert.ok(ground(x, z) > 10)
+  assert.ok(Math.abs(car.y - ground(x, z) - 0.74) < 0.1)
+})
+test('cars keep tire contact on a gradual descent along the western road', () => {
+  const { s, p, input, ticks } = game()
   const car = s.bodies.get(1)!
-  Object.assign(car, { x: 0, z: -156, y: ground(0, -156) + 0.74, yaw: 0, vz: -37, grounded: true })
+  const x = circuit.west,
+    z = 128
+  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -22, grounded: true })
+  p.ride = car.id
+  input.move = 0.65
+  for (let tick = 0; tick < 60; tick++) {
+    ticks(1)
+    assert.ok(car.grounded)
+  }
+  assert.ok(ground(x, z) - ground(x, car.z) > 7)
+})
+test('a car on a natural hill crest separates from the ground at speed', () => {
+  const { s, p, ticks, input } = game()
+  const car = s.bodies.get(1)!
+  const x = -30,
+    z = -174
+  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -42, grounded: true })
+  input.move = 1
   p.ride = car.id
   ticks(15)
   assert.equal(car.grounded, false)
   assert.ok(car.y > ground(car.x, car.z) + 1.2)
 })
-test('a timed pipe bomb makes a crater and cannot damage its thrower', () => {
+test('a pipe bomb waits for the remote, makes a crater and spares its thrower', () => {
   const { s, input, p, ticks } = game()
   input.weapon = 3
   input.pitch = -1.15
@@ -311,14 +388,50 @@ test('a timed pipe bomb makes a crater and cannot damage its thrower', () => {
   input.fire = false
   const bomb = [...s.bodies.values()].find((b) => b.kind === 'bomb')!
   assert.ok(bomb)
-  ticks(60)
+  ticks(120)
+  assert.ok(s.bodies.has(bomb.id))
+  assert.equal(s.craters.length, 0)
+  s.hurt(bomb, 999, p.id)
+  assert.ok(s.bodies.has(bomb.id))
   p.immune = 0
   p.x = bomb.x
   p.z = bomb.z
-  ticks(5)
+  input.weapon = 0
+  input.detonate = true
+  ticks(1)
+  assert.equal(input.detonate, false)
   assert.ok(!s.bodies.has(bomb.id))
   assert.ok(s.craters.length)
   assert.equal(p.hp, 100)
+})
+test('a remote triggers only its owner’s group, even between ticks or after a gravity grab', () => {
+  const { s, p, input, ticks } = game()
+  const other = s.bodies.get(s.join('Other'))!
+  // Keep the blast clear of parked cars, which can also explode.
+  p.x = other.x = 30
+  input.weapon = p.weapon = 3
+  for (let i = 0; i < MAX_BOMBS + 1; i++) shoot(s, p, input)
+  const bombs = armedBombs(s, p.id)
+  assert.equal(bombs.length, MAX_BOMBS)
+  hold(s, other, bombs[0])
+  release(s, other, true)
+  other.weapon = 3
+  shoot(s, other, { ...idle(), weapon: 3 })
+  const [theirs] = armedBombs(s, other.id)
+  assert.ok(theirs)
+  hold(s, other, bombs[1])
+  assert.equal(other.held, bombs[1].id)
+  assert.ok(!s.save().bodies.some((b) => b.kind === 'bomb'))
+  s.input(p.id, { ...idle(), detonate: true })
+  s.input(p.id, idle())
+  ticks(1)
+  assert.equal(armedBombs(s, p.id).length, 0)
+  assert.equal(other.held, 0)
+  assert.ok(s.bodies.has(theirs.id))
+  assert.equal(s.effects.filter((e) => e.type === 'blast').length, MAX_BOMBS)
+  s.leave(other.id)
+  assert.ok(!s.bodies.has(theirs.id))
+  assert.equal(s.effects.filter((e) => e.type === 'blast').length, MAX_BOMBS)
 })
 test('a shot at a wheel causes a flat, then enough damage ignites the car', () => {
   const { s, p, input, ticks } = game()
@@ -339,7 +452,9 @@ test('a trampoline can send a live pipe bomb high enough to spare the road', () 
   input.fire = true
   ticks(1)
   input.fire = false
-  ticks(65)
+  ticks(62)
+  input.detonate = true
+  ticks(1)
   assert.ok(s.effects.some((e) => e.type === 'bounce'))
   assert.ok(s.effects.some((e) => e.type === 'blast' && e.y > 9))
   assert.equal(s.craters.length, 0)

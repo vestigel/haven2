@@ -3,8 +3,13 @@ import { clamp, random, type Box, type Point } from './math.ts'
 export const streets = [-159, -106, -53, 0],
   avenues = [-84, -25, 32, 87]
 export const spawn = { x: 1.6, y: 0.94, z: 12 }
-export const bounds = { west: -280, east: 52, north: -218, south: 214 }
+export const bounds = { west: -460, east: 52, north: -352, south: 352 }
+export const mapWidth = bounds.east - bounds.west,
+  mapDepth = bounds.south - bounds.north
 export const coast = bounds.east
+// Ocean Drive forms the eastern leg of a circuit through the outer fields.
+export const circuit = { west: -376, north: -272, east: 0, south: 272, radius: 44 }
+export const city = { west: streets[0], east: streets.at(-1)!, north: avenues[0], south: avenues.at(-1)! }
 export const ramps = [
   { x: 3, z: -10, w: 4.8, d: 9, h: 2.1 },
   { x: -56, z: 8, w: 6, d: 13, h: 5 },
@@ -22,19 +27,25 @@ const smooth = (x: number) => {
 }
 export const inTunnel = (x: number, z: number) => Math.abs(x + 212) < 5 && Math.abs(z - 35) < 57
 export function ground(x: number, z: number, craters: Crater[] = [], inside = false) {
-  const north = smooth((-z - 99) / 54),
-    south = smooth((z - 100) / 35)
-  let h =
-    north * (7.5 + 5.5 * Math.cos(x * 0.063) + 5 * Math.sin(z * 0.109)) +
-    south * (6 + 6 * Math.cos(x * 0.111) + 5 * Math.sin(z * 0.16))
+  // Long, overlapping ridges blend into the flat town and the beach.
+  const fields = 1 - (1 - smooth((Math.abs(z) - 100) / 84)) * (1 - smooth((-x - 224) / 94))
+  let h = 0
+  if (fields > 0) {
+    h =
+      fields *
+      (14 +
+        8 * Math.cos(x * 0.022 + z * 0.009) +
+        8 * Math.cos((Math.hypot(z, 24) - 174) * 0.036 + x * 0.012) +
+        4 * Math.sin(x * 0.013 - z * 0.018))
+  }
   // The rail line cuts through a ridge. Its floor is independent of the plateau above.
   if (!inside || !inTunnel(x, z))
     h +=
-      smooth((-x - 174) / 26) *
+      smooth((-x - 174) / 32) *
+      (1 - smooth((-x - 218) / 88)) *
       smooth((57 - Math.abs(z - 35)) / 5) *
-      (19 + 4 * Math.sin(z * 0.09) + 3 * Math.cos(x * 0.1))
-  if (x < -231) h += smooth((-231 - x) / 15) * (10 + 8 * Math.sin(z * 0.09))
-  h *= 1 - smooth((x - 6) / 29)
+      (19 + 3 * Math.sin(z * 0.032))
+  h *= 1 - smooth((x + 46) / 81)
   h -= smooth((x - 30) / 20) * 0.78
   // Leave a stable lip beneath the guardrail, even after a blast at the edge.
   const edge = Math.min(x - bounds.west, bounds.east - x, z - bounds.north, bounds.south - z)
@@ -230,4 +241,24 @@ export function railAt(distance: number) {
   if ((t -= width) < curve) return arc(-188, 103, t / radius + Math.PI)
   if ((t -= curve) < length) return { x: -212, z: 103 - t, yaw: 0 }
   return arc(-188, -22, (t - length) / radius + Math.PI * 1.5)
+}
+
+// Measure the rail bed along and across the line. Passing through the tunnel
+// samples its floor, never the hillside above the track.
+export const railOffset = 1.21
+export function railPose(distance: number, span = 1) {
+  const r = railAt(distance)
+  const before = railAt(distance - span / 2),
+    after = railAt(distance + span / 2)
+  const dx = Math.cos(r.yaw) * railOffset,
+    dz = Math.sin(r.yaw) * railOffset
+  const left = ground(r.x - dx, r.z - dz, [], true)
+  const right = ground(r.x + dx, r.z + dz, [], true)
+  const rise = ground(after.x, after.z, [], true) - ground(before.x, before.z, [], true)
+  return {
+    ...r,
+    y: (left + right) / 2,
+    pitch: Math.atan2(rise, span),
+    roll: Math.atan2(right - left, 2 * railOffset),
+  }
 }
