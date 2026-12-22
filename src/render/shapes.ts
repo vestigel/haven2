@@ -70,11 +70,11 @@ export class Model {
     return m
   }
 }
-export function canvas(width: number, height: number) {
+export function canvas(width: number, height: number, options?: CanvasRenderingContext2DSettings) {
   const c = document.createElement('canvas')
   c.width = width
   c.height = height
-  return c.getContext('2d')!
+  return c.getContext('2d', options)!
 }
 export function texture(ctx: CanvasRenderingContext2D) {
   const t = new T.CanvasTexture(ctx.canvas)

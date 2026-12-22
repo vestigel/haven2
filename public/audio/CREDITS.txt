@@ -48,3 +48,38 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Port Haven recordings
+https://github.com/vestigel/port-haven/tree/8642abecfe97631f31a773694486b558ed28af77/public/sfx
+Unmodified recordings from Freesound, released under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+Original sources and authors from Port Haven's CREDITS.md follow.
+
+| `pistol` | [9mm pistol shot](https://freesound.org/people/michorvath/sounds/427592/) | michorvath |
+| `rifle` | [An automatic rifle being shot once // punchy sounding](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855654/) | serøutōnin--deprivəd |
+| `rocket` | [Rocket Launch](https://freesound.org/people/Jarusca/sounds/521377/) | Jarusca |
+| `explosion` | [Explosion_01.wav](https://freesound.org/people/tommccann/sounds/235968/) | tommccann |
+| `swish` | [Whoosh](https://freesound.org/people/qubodup/sounds/60013/) | qubodup |
+| `crash_light` | [Clank Car Crash Collision](https://freesound.org/people/qubodup/sounds/151624/) | qubodup |
+| `crash_heavy` | [Car Crash](https://freesound.org/people/squareal/sounds/237375/) | squareal |
+| `ricochet` | [Ricochet 2.wav](https://freesound.org/people/morganpurkis/sounds/392975/) | morganpurkis |
+| `flesh_hit` | [Small_Bullet_Very_Soft_Hit_07](https://freesound.org/people/BlondPanda/sounds/778028/) | BlondPanda |
+| `door` | [car door close.wav](https://freesound.org/people/monotraum/sounds/208695/) | monotraum |
+| `pickup` | [ItemPickup.wav](https://freesound.org/people/nicholasdaryl/sounds/563465/) | nicholasdaryl |
+| `engine` | [car idle](https://freesound.org/people/seth-m/sounds/269771/) | seth-m |
+| `horn` | [car horn.wav](https://freesound.org/people/keweldog/sounds/182474/) | keweldog |
+| `screech` | [Tires Squeaking.aif](https://freesound.org/people/RutgerMuller/sounds/104026/) | RutgerMuller |
+| `collapse` | [Bakers house collapse](https://freesound.org/people/DasWaff/sounds/721600/) | DasWaff |
+| `rubble` | [Rocks.wav](https://freesound.org/people/adamgryu/sounds/336023/) | adamgryu |
+| `bruh_1` | [bruh.m4a](https://freesound.org/people/ivar.nohre/sounds/506582/) | ivar.nohre |
+| `come_at_me_bro` | [ComeAtMeBro.wav](https://freesound.org/people/roosterdude/sounds/543973/) | roosterdude |
+| `hello_there` | [why hello there](https://freesound.org/people/Alivvie/sounds/323437/) | Alivvie |
+| `noice` | ['Noice' said in a deep voice](https://freesound.org/people/huw2k8/sounds/646980/) | huw2k8 |
+| `oh_no` | [Female Voc txt _Oh No.wav](https://freesound.org/people/owstu/sounds/639860/) | owstu |
+| `omg_1` | [OH MY GOD](https://freesound.org/people/Harlack/sounds/333360/) | Harlack |
+| `six_seven` | [Sixseven 67](https://freesound.org/people/qubodup/sounds/832306/) | qubodup |
+| `sup_bro` | [sup BRO.mp3](https://freesound.org/people/Willygoat/sounds/411051/) | Willygoat |
+| `uh_oh` | [Cartoon - Uh-Oh!](https://freesound.org/people/Breviceps/sounds/445964/) | Breviceps |
+| `whaaat` | [yart.mp3](https://freesound.org/people/FartMuffin/sounds/571424/) | FartMuffin |
+| `woohoo` | [MaleVoiceWoohoo.wav](https://freesound.org/people/melisandepope/sounds/557125/) | melisandepope |
+| `wow_1` | [WOW male voice](https://freesound.org/people/ahab2000/sounds/398933/) | ahab2000 |

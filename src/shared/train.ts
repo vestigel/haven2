@@ -1,24 +1,42 @@
 import type { Simulation } from './simulation.ts'
 import { add, angle, facing, forward, overlap, position } from './math.ts'
-import { ground, loop, nearby, railPose } from './map.ts'
+import { ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
 import { hitbox, TRAIN_SPEED } from './state.ts'
 import { impulse } from './physics.ts'
 
 export function moveTrain(sim: Simulation, dt: number) {
   const engine = sim.train[0]
   if (sim.derailed && sim.now >= sim.derailed) sim.derailed = 0
-  if (!sim.derailed) sim.distance = (sim.distance + dt * TRAIN_SPEED) % loop
+  if (!sim.derailed && sim.now >= sim.stationUntil) {
+    const remaining = (stationDistance - sim.distance + loop) % loop
+    // Brake on approach, dwell for boarding, then accelerate out of the station.
+    const approach = remaining > 0 ? Math.sqrt(4 * remaining) : TRAIN_SPEED
+    const departure = sim.stationUntil ? (2 * (sim.now - sim.stationUntil)) / 1000 : TRAIN_SPEED
+    const advance = dt * Math.min(TRAIN_SPEED, approach, departure)
+    if (remaining > 0 && advance >= remaining) {
+      sim.distance = stationDistance
+      sim.stationUntil = sim.now + 10000
+    } else sim.distance = (sim.distance + advance) % loop
+  }
+  // A derailment in the enclosed section can rock the cars, but the lining
+  // keeps them below the streets until service resumes.
+  const enclosed = sim.derailed && sim.train.some((car) => inTunnel(car.x, car.z) && car.y < 0)
   for (const b of sim.train) {
     const prev = position(b)
-    if (!sim.derailed) {
+    if (!sim.derailed || enclosed) {
       const r = railPose(sim.distance - b.style * 12.1, 9)
       Object.assign(b, r)
       b.y += 2
+      if (enclosed) {
+        const elapsed = 23 - (sim.derailed - sim.now) / 1000
+        b.roll += 0.32 * Math.sin(6 * elapsed + b.style) * Math.exp(-elapsed * 0.32)
+        b.z += 0.4 * Math.sin(elapsed * 1.5) * Math.exp(-elapsed * 0.25)
+      }
     } else {
       const t = (sim.derailed - sim.now) / 1000
       if (b === engine) {
         b.yaw += dt * (Math.sin(t * 2.1) * 1.95 + Math.cos(t * 4) * 1.1)
-        if (b.x > 24 || b.x < -185 || Math.abs(b.z) > 114)
+        if (b.x > 24 || b.x < -320 || Math.abs(b.z) > 114)
           b.yaw = angle(b.yaw, facing(b, { x: -80, y: 0, z: 12 }), 0.1)
         Object.assign(b, add(b, forward(b.yaw), dt * 24))
       } else {
@@ -38,6 +56,7 @@ export function moveTrain(sim: Simulation, dt: number) {
     for (const obj of sim.bodies.values()) {
       if (
         obj.kind === 'train' ||
+        obj.kind === 'bomb' ||
         obj.ride ||
         obj.holder ||
         Math.abs(obj.x - b.x) > 11 ||

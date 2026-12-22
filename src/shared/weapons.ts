@@ -1,3 +1,5 @@
+import { detach } from './bombs.ts'
+import { nearSubway } from './subway.ts'
 import { deployDrone } from './drones.ts'
 import type { Simulation } from './simulation.ts'
 import { add, facing, forward, position, rayBox, type Box, type Point } from './math.ts'
@@ -10,6 +12,8 @@ export function focus(sim: Simulation, p: Body, i: Input, limit = 120) {
   let distance = limit,
     object: Body | undefined,
     part: Part | undefined
+  for (const wall of nearSubway(eye.x, eye.z, limit))
+    distance = Math.min(distance, rayBox(eye, front, wall, distance))
   const exclude = sim.bodies.get(p.held)
   for (const b of sim.bodies.values()) {
     if (b === p || b.id === p.ride || b === exclude || b.holder || b.kind === 'rocket') continue
@@ -50,8 +54,8 @@ export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
   const target = add({ ...position(p), y: p.y + 1.1 }, forward(i.yaw, i.pitch), p.ride ? 7 : 4.6)
   const box = hitbox(b)
   const motion = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
-  const obstacles: Box[] = []
   const reach = Math.max(Math.abs(motion.x), Math.abs(motion.z)) * 0.32 + Math.max(box.w, box.d) / 2
+  const obstacles: Box[] = nearSubway(b.x, b.z, reach)
   for (const wall of nearby(b.x, b.z, reach)) {
     if (sim.removed.has(wall.id)) continue
     if (wall.kind === 'stairs') obstacles.push(...stairSteps(wall))
@@ -108,7 +112,7 @@ export function release(sim: Simulation, p: Body, launch: boolean) {
     if (b.kind === 'npc') {
       b.stun = 2
     }
-    sim.fx('launch', b)
+    sim.fx('launch', b, 1, undefined, 'swish')
   } else if (b.kind === 'block' || b.kind === 'pad') {
     // Snap vertical placements to the closest stack under the cursor.
     let y = surface(b.x, b.z, sim.craters, b.y)
@@ -149,6 +153,7 @@ export function hold(sim: Simulation, p: Body, b: Body) {
     [...sim.players()].some((q) => q.ride === b.id)
   )
     return
+  if (b.kind === 'bomb') detach(b)
   b.holder = p.id
   p.held = b.id
   b.grounded = false
@@ -208,7 +213,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     if (rocket) b.until = sim.now + 3200
     sim.fx(rocket ? 'launch' : 'throw', from)
   } else {
-    sim.fx('shot', point, 1, from)
+    sim.fx('shot', point, 1, from, i.weapon === 1 ? 'rifle' : undefined)
     if (object) {
       if (object.kind === 'car' && point.y < object.y - 0.06) {
         const side = (point.x - object.x) * Math.cos(object.yaw) + (point.z - object.z) * Math.sin(object.yaw)
@@ -219,6 +224,13 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
       if (object.kind === 'npc') impulse(object, yaw, 6, 3)
     }
     if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part, 'bullet')
-    if (object || part) sim.fx('hit', point)
+    if (object || part)
+      sim.fx(
+        'hit',
+        point,
+        1,
+        undefined,
+        object?.kind === 'player' || object?.kind === 'npc' ? 'flesh_hit' : undefined,
+      )
   }
 }

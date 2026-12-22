@@ -1,6 +1,8 @@
+import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
-import { bounds, nearby, surface, inTunnel, wedges, stairSteps } from './map.ts'
-import { hitbox, type Body, type SceneState } from './state.ts'
+import { nearSubway, onStairs, onTrack } from './subway.ts'
+import { bounds, nearbyPines, nearby, surface, wedges, stairSteps } from './map.ts'
+import { hitbox, MOVE_SCALE, type Body, type SceneState } from './state.ts'
 
 export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
@@ -21,7 +23,9 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
   const left = flats[0] + flats[2],
     right = flats[1] + flats[3],
     traction = 1 - (left + right) * 0.18
-  let speed = b.vx * f.x + b.vz * f.z
+  // Evaluate power and drag in the original speed range so the whole
+  // acceleration curve scales, including its drag-limited top speed.
+  let speed = (b.vx * f.x + b.vz * f.z) / MOVE_SCALE
   const slip = b.vx * side.x + b.vz * side.z
   const power = speed * gas < 0 ? 27 : gas > 0 ? 16 : 10
   speed +=
@@ -36,6 +40,7 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
   b.yaw += b.spin * dt
   b.spin *= Math.exp(-dt * 3.6)
   const lateral = slip * Math.exp(-dt * (brake ? 1.6 : 11) * traction)
+  speed *= MOVE_SCALE
   b.vx = f.x * speed + side.x * lateral
   b.vz = f.z * speed + side.z * lateral
   b.roll = mix(
@@ -78,7 +83,8 @@ function rampFaces(
   const floor = prev.y - b.h / 2
   const stop = (vel: 'vx' | 'vz') => {
     if (b.kind === 'car' && Math.abs(b[vel]) > 8) impact(-2, Math.abs(b[vel]))
-    b[vel] *= b.kind === 'car' ? -0.28 : b.kind === 'bomb' ? -0.45 : 0
+    if (b.kind === 'bomb') stick(b)
+    b[vel] *= b.kind === 'car' ? -0.28 : 0
   }
   for (const r of wedges) {
     if (Math.abs(b.x - r.x) * 2 > r.w + w || b.z + d / 2 < r.back || b.z - d / 2 > r.front) continue
@@ -97,18 +103,22 @@ function rampFaces(
     }
   }
 }
+const strides: Partial<Record<Body['kind'], number>> = { car: 1.6, bomb: 0.16, player: 0.42 * MOVE_SCALE }
 export function integrate(
   b: Body,
   s: SceneState,
   dt: number,
   onImpact: (id: number, speed: number) => boolean,
 ) {
+  if (b.kind === 'bomb' && followBomb(b, s)) return false
   // Fast debris and thrown people must not skip a thin panel within one tick.
-  const count = Math.min(
-    12,
-    Math.max(1, Math.ceil((Math.max(velocity(b), Math.abs(b.vy)) * dt) / (b.kind === 'car' ? 1.6 : 0.42))),
-  )
-  for (let i = 0; i < count; i++) if (integrateSlice(b, s, dt / count, onImpact)) return true
+  const travel = Math.max(velocity(b), Math.abs(b.vy)) * dt
+  const maxTravel = strides[b.kind] ?? 0.42
+  const count = clamp(Math.ceil(travel / maxTravel), 1, 12)
+  for (let i = 0; i < count; i++) {
+    if (integrateSlice(b, s, dt / count, onImpact)) return true
+    if (b.kind === 'bomb' && followBomb(b, s)) break
+  }
   return false
 }
 function integrateSlice(
@@ -126,7 +136,12 @@ function integrateSlice(
   b.x += b.vx * dt
   b.z += b.vz * dt
   contain(b)
+  if (projectile && (b.vx * (b.x - previous.x) < 0 || b.vz * (b.z - previous.z) < 0)) {
+    stick(b)
+    return false
+  }
   rampFaces(b, previous, onImpact)
+  if (projectile && followBomb(b, s)) return false
   b.vy -= 19 * dt
   b.y += b.vy * dt
   let landingVy = 0
@@ -141,22 +156,47 @@ function integrateSlice(
     if (Math.abs(floor - base) < 0.55) b.pitch = mix(b.pitch, clamp(wheels.slope, -0.8, 0.8), dt * 12)
     else b.pitch = mix(b.pitch, clamp(Math.atan2(b.vy, velocity(b)), -0.75, 0.75), dt * 2)
   }
-  if (b.y < 9 && inTunnel(b.x, b.z)) {
-    if (b.y > 7 - b.h / 2) {
-      b.y = 7 - b.h / 2
-      b.vy = Math.min(0, b.vy)
-    }
-    if (Math.abs(b.x + 212) > 4.85 - b.w * 0.5) {
-      b.x = clamp(b.x, -216.85 + b.w * 0.5, -207.15 - b.w * 0.5)
-      b.vx = 0
-    }
-  }
   if (floor > base + 1.1 && was && !(car && velocity(b) * dt > 1)) {
     b.x = previous.x
     b.z = previous.z
     b.vx *= -0.1
     b.vz *= -0.1
     floor = base
+  }
+  if (projectile) {
+    const r = b.w / 2
+    for (const p of nearby(b.x, b.z, r, b.y, b.h / 2)) {
+      if (s.removed.has(p.id)) continue
+      if (p.kind === 'stairs') {
+        for (const tread of stairSteps(p)) if (stickFace(b, tread, p.id)) return false
+      } else if (stickFace(b, p, p.id)) return false
+    }
+    for (const wall of nearSubway(b.x, b.z, r)) if (stickFace(b, wall)) return false
+    for (const tree of nearbyPines(b.x, b.z)) if (stickFace(b, tree)) return false
+    const owner = s.bodies.get(b.owner)
+    for (const host of s.bodies.values()) {
+      if (
+        host.id === b.owner ||
+        host.id === owner?.ride ||
+        host.ride ||
+        host.kind === 'bomb' ||
+        host.kind === 'rocket' ||
+        Math.abs(host.x - b.x) > 8 ||
+        Math.abs(host.z - b.z) > 8
+      )
+        continue
+      if (host.kind === 'pad' && b.vy <= 0 && base >= host.y && overlap(b, host)) {
+        b.vy = 22
+        b.y = host.y + host.h / 2 + b.h / 2
+        return true
+      }
+      if (stickFace(b, host, undefined, host)) return false
+    }
+    if (b.y - b.h / 2 <= floor + 0.012) {
+      b.y = floor + b.h / 2
+      stick(b, { ground: true })
+    }
+    return false
   }
   const shape = hitbox(b)
   function collide(p: Box, id: number) {
@@ -181,10 +221,16 @@ function integrateSlice(
       v = axis === 'x' ? 'vx' : 'vz'
     const sign = b[axis] >= p[axis] ? 1 : -1
     b[axis] += sign * Math.min(dx, dz)
-    if (b[v] * sign < 0) b[v] *= car ? -0.32 : projectile ? -0.55 : 0
+    if (b[v] * sign < 0) b[v] *= car ? -0.32 : 0
   }
-  let stepDown = false
-  for (const p of nearby(b.x, b.z, Math.max(shape.w, shape.d) / 2 + 0.2, b.y, b.h / 2 + 0.32)) {
+  const reach = Math.max(shape.w, shape.d) / 2 + 0.2
+  for (const wall of nearSubway(b.x, b.z, reach)) collide(wall, -1)
+  let stepDown =
+    was &&
+    !car &&
+    Math.abs(floor - base) < 0.34 &&
+    (onStairs(previous.x, previous.z) || onTrack(previous.x, previous.z))
+  for (const p of nearby(b.x, b.z, reach, b.y, b.h / 2 + 0.32)) {
     if (s.removed.has(p.id)) continue
     if (p.kind === 'stairs') {
       for (const tread of stairSteps(p)) {
@@ -232,15 +278,12 @@ function integrateSlice(
   }
   if (b.y - b.h * 0.5 <= floor + 0.012) {
     b.y = floor + b.h * 0.5
-    if (projectile && b.vy < -2) b.vy *= -0.46
     // Keep downhill velocity, too. Zeroing it every tick makes the wheels
     // lose contact and steering on even a gentle descent.
-    else {
-      b.grounded = true
-      b.vy = car && was ? clamp((floor - base) / dt, -22, 22) : landingVy
-    }
+    b.grounded = true
+    b.vy = car && was ? clamp((floor - base) / dt, -22, 22) : landingVy
     if (!car || b.hp <= 0) {
-      const damp = projectile ? 0.95 : b.stun ? 0.89 : 0.78
+      const damp = b.stun ? 0.89 : 0.78
       b.vx *= damp ** (dt * 30)
       b.vz *= damp ** (dt * 30)
     }

@@ -1,31 +1,45 @@
 import type { Body, Effect, SceneState } from '../shared/state.ts'
 import { clamp, dist, type Point } from '../shared/math.ts'
 
-const voices = ['bruh', 'oh_my_god', 'six_seven', 'get_out', 'fah'] as const
+const voices = [
+  'voice/bruh_1',
+  'voice/omg_1',
+  'voice/noice',
+  'voice/six_seven',
+  'voice/hello_there',
+  'voice/oh_no',
+  'voice/sup_bro',
+  'voice/wow_1',
+  'voice/woohoo',
+  'voice/come_at_me_bro',
+  'voice/whaaat',
+  'voice/uh_oh',
+] as const
 const steps = ['footstep_concrete_000', 'footstep_concrete_001'] as const
 const samples = {
-  blast: 'explosion-big',
-  shot: 'gunshot',
-  hit: 'impactMetal_medium_000',
-  debris: 'rock-crumble',
+  blast: 'explosion',
+  shot: 'pistol',
+  hit: 'ricochet',
+  debris: 'rubble',
   horn: 'alarm',
-  grab: 'grab',
+  grab: 'pickup',
   bounce: 'boing',
-  launch: 'missile',
-  derail: 'car-crash',
-  crash: 'car-crash',
-  throw: 'grenade-launch',
+  launch: 'rocket',
+  derail: 'crash_heavy',
+  crash: 'crash_light',
+  throw: 'swish',
 } as const satisfies Record<Effect['type'], string>
 const files = [
   ...voices,
   ...steps,
   ...Object.values(samples),
-  'engine-idle',
-  'engine-start',
-  'tire-screech',
-  'car-horn',
-  'glass-break',
-  'shockwave',
+  'engine.wav',
+  'door',
+  'screech.wav',
+  'horn.wav',
+  'rifle',
+  'flesh_hit',
+  'collapse',
 ] as const
 type Clip = (typeof files)[number]
 
@@ -63,7 +77,7 @@ export class Audio {
       for (const file of new Set(files)) {
         this.clips.set(
           file,
-          fetch('/audio/' + file + '.mp3')
+          fetch('/audio/' + file + (file.endsWith('.wav') ? '' : '.mp3'))
             .then((r) => {
               if (!r.ok) throw Error(r.statusText)
               return r.arrayBuffer()
@@ -83,7 +97,7 @@ export class Audio {
     localStorage.setItem('mute', this.muted ? '1' : '0')
     this.unlock()
     if (this.output) this.output.gain.value = this.muted ? 0 : 1
-    if (!this.muted) this.play('grab', 0.5)
+    if (!this.muted) this.play('pickup', 0.5)
     return this.muted
   }
   private play(file: Clip, volume: number, stereo = 0, rate = 1) {
@@ -91,7 +105,7 @@ export class Audio {
     if (!ctx || this.muted || volume < 0.02 || document.hidden) return
     // A multi-panel collapse should not create hundreds of simultaneous samples.
     const last = this.lastPlayed.get(file) ?? -1
-    if (ctx.currentTime - last < (file === 'rock-crumble' ? 0.22 : 0.045)) return
+    if (ctx.currentTime - last < (file === 'collapse' ? 1.5 : file === 'rubble' ? 0.22 : 0.045)) return
     this.lastPlayed.set(file, ctx.currentTime)
     void this.clips.get(file)?.then((buffer) => {
       if (!buffer || this.muted || document.hidden || !this.output) return
@@ -112,13 +126,12 @@ export class Audio {
     const volume = clamp(1 - d / (e.type === 'blast' ? 100 : 58), 0, 1)
     const stereo = pan(p, at, yaw)
     this.play(
-      samples[e.type],
+      e.sound ?? samples[e.type],
       volume * (e.type === 'debris' ? 0.48 : 0.88),
       stereo,
       0.95 + Math.random() * 0.1,
     )
-    if (e.type === 'derail') this.play('shockwave', volume, stereo)
-    if (e.type === 'crash') this.play('glass-break', volume * 0.57, stereo)
+    if (e.type === 'derail') this.play('collapse', volume, stereo)
   }
   private motor(car?: Body) {
     const ctx = this.ctx
@@ -131,13 +144,13 @@ export class Audio {
     }
     const speed = Math.hypot(car.vx, car.vz)
     if (car.id !== this.driving) {
-      this.play('engine-start', 0.52)
+      this.play('door', 0.52)
       this.driving = car.id
     }
     if (!this.engine && !this.engineStarting) {
       this.engineStarting = true
       void this.clips
-        .get('engine-idle')
+        .get('engine.wav')
         ?.then((buffer) => {
           if (!buffer || !this.output || !this.driving) return
           const source = (this.engine = ctx.createBufferSource()),
@@ -152,10 +165,10 @@ export class Audio {
           this.engineStarting = false
         })
     }
-    this.engine?.playbackRate.setTargetAtTime(0.87 + speed * 0.043, ctx.currentTime, 0.12)
+    this.engine?.playbackRate.setTargetAtTime(0.87 + speed * 0.029, ctx.currentTime, 0.12)
     const slip = Math.abs(car.vx * Math.cos(car.yaw) + car.vz * Math.sin(car.yaw))
-    if (car.grounded && slip > 4 && ctx.currentTime - (this.lastPlayed.get('tire-screech') ?? -1) > 0.66)
-      this.play('tire-screech', 0.37)
+    if (car.grounded && slip > 4 && ctx.currentTime - (this.lastPlayed.get('screech.wav') ?? -1) > 0.66)
+      this.play('screech.wav', 0.37)
   }
   update(scene: SceneState, p: Body, yaw: number, paused: boolean) {
     if (!this.ctx) return
@@ -174,7 +187,7 @@ export class Audio {
       range = 8
     for (const b of scene.bodies.values()) {
       if (b.kind === 'train' && !b.style && now >= this.hornAfter && dist(b, p) < 29) {
-        this.play('car-horn', 0.6, pan(p, b, yaw), 0.57)
+        this.play('horn.wav', 0.6, pan(p, b, yaw), 0.57)
         this.hornAfter = now + 10
       }
       if (

@@ -36,14 +36,15 @@ test('a closed rail loop crosses the city and passes under solid ground', () => 
     const a = railAt(d),
       b = railAt(d + 0.5)
     assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.501)
-    if (inTunnel(a.x, a.z) && ground(a.x, a.z) > 10) {
+    if (inTunnel(a.x, a.z)) {
       underground++
-      assert.equal(ground(a.x, a.z, [], true), 0)
+      assert.equal(ground(a.x, a.z), 0)
+      assert.ok(ground(a.x, a.z, [], true) <= -11)
     }
   }
-  assert.ok(underground > 180)
+  assert.ok(underground > 450)
 })
-test('rail grade and bank match both rails over the hills and stay level through the tunnel', () => {
+test('rail grade and bank match both rails over the hills and descend beneath the city', () => {
   let inclined = 0,
     banked = 0
   for (let d = 0; d < loop; d++) {
@@ -54,13 +55,13 @@ test('rail grade and bank match both rails over the hills and stay level through
       const z = pose.z + offset * Math.sin(pose.yaw)
       assert.ok(Math.abs(ground(x, z, [], true) - pose.y - offset * Math.tan(pose.roll)) < 1e-6)
     }
-    if (inTunnel(pose.x, pose.z)) assert.equal(pose.y, 0)
+    if (inTunnel(pose.x, pose.z)) assert.ok(pose.y <= -11)
     if (Math.abs(pose.pitch) > 0.02) inclined++
     if (Math.abs(pose.roll) > 0.04) banked++
   }
   assert.ok(inclined > 30 && banked > 60)
   const { s, ticks } = game()
-  s.distance = 405
+  s.distance = 605
   ticks(1)
   const bed = railPose(s.distance, 9)
   assert.ok(Math.abs(bed.pitch) > 0.02)
@@ -367,7 +368,7 @@ test('cars keep tire contact on a gradual descent along the western road', () =>
   const { s, p, input, ticks } = game()
   const car = s.bodies.get(1)!
   const x = circuit.west,
-    z = 128
+    z = 180
   Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -22, grounded: true })
   p.ride = car.id
   input.move = 0.65
@@ -457,13 +458,11 @@ test('a shot at a wheel causes a flat, then enough damage ignites the car', () =
   assert.equal(car.hp, 0)
 })
 test('a trampoline can send a live pipe bomb high enough to spare the road', () => {
-  const { s, input, ticks } = game()
-  input.weapon = 3
-  input.pitch = -1.15
-  input.fire = true
-  ticks(1)
-  input.fire = false
-  ticks(62)
+  const { s, p, input, ticks } = game()
+  // Drop directly onto the pad. A ground hit no longer bounces onto it.
+  const bomb = s.create('bomb', 13, 1.5, -6, 0.22, 0.22, 0.22)
+  bomb.owner = p.id
+  ticks(40)
   input.detonate = true
   ticks(1)
   assert.ok(s.effects.some((e) => e.type === 'bounce'))

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tunnel } from '../shared/subway.ts'
 import { skinTones, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 import { ground, type Crater } from '../shared/map.ts'
@@ -220,7 +221,8 @@ class Ragdoll {
         a[u].add(delta)
         a[v].sub(delta)
       }
-      for (const v of a) v.y = Math.max(v.y, ground(v.x, v.z, craters, p.y < 9) + 0.17, p.y - p.h / 2 + 0.15)
+      for (const v of a)
+        v.y = Math.max(v.y, ground(v.x, v.z, craters, p.y < tunnel.ceiling) + 0.17, p.y - p.h / 2 + 0.15)
     }
     ;[
       [0, 1],

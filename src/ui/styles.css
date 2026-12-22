@@ -495,7 +495,8 @@ h1 {
   color: #d7dfe8;
 }
 #content canvas {
-  width: 100%;
+  width: min(100%, max(220px, 90dvh - 180px));
+  justify-self: center;
 }
 #touch {
   display: none;
