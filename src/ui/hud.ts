@@ -1,3 +1,4 @@
+import { entrance } from '../shared/subway.ts'
 import { droneTarget } from '../shared/drones.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
@@ -148,7 +149,7 @@ export class Hud {
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Throw up to eight pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        '<p>Throw up to eight sticky pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -201,7 +202,7 @@ export class Hud {
       }
     } else {
       body.innerHTML =
-        '<canvas width="740" height="740"></canvas><p>Yellow marks the railway. Pink dots are trampolines. Orange triangles mark ramps.</p>'
+        '<canvas width="740" height="740"></canvas><p>M · Central Station &nbsp; Dashed rail · Subway<br>Pink · Trampolines &nbsp; Orange · Ramps</p>'
       this.nextMap = 0
     }
   }
@@ -250,6 +251,23 @@ export class Hud {
       ctx.fill()
       ctx.stroke()
     }
+    ctx.save()
+    ctx.translate(entrance.east, entrance.z)
+    ctx.rotate(yaw)
+    ctx.scale(1 / zoom, 1 / zoom)
+    ctx.fillStyle = '#00676e'
+    ctx.strokeStyle = '#fff9df'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(0, 0, full ? 12 : 15, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#fff9df'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = full ? 'bold 16px sans-serif' : 'bold 20px sans-serif'
+    ctx.fillText('M', 0, 1)
+    ctx.restore()
     ctx.translate(p.x, p.z)
     ctx.rotate(this.controls.state.yaw)
     const arrow = (full ? 1.9 : 3) / zoom

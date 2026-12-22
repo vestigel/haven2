@@ -1,5 +1,8 @@
 import * as T from 'three'
+import { subway } from './subway.ts'
+import { opening, inTunnel } from '../shared/subway.ts'
 import {
+  groves,
   avenues,
   buildings,
   circuit,
@@ -9,6 +12,7 @@ import {
   railPose,
   railOffset,
   ground,
+  terrainHeight,
   loop,
   railAt,
   wedges,
@@ -20,7 +24,9 @@ import { random, type Point } from '../shared/math.ts'
 import { Model, canvas, instances } from './shapes.ts'
 
 export function streetTexture(size: number, map = false) {
-  const ctx = canvas(size, size),
+  // Both procedural textures read pixels back at startup. Rasterize on the CPU
+  // to avoid blocking WebGL behind thousands of pending canvas draw calls.
+  const ctx = canvas(size, size, { willReadFrequently: true }),
     rng = random(5841)
   ctx.scale(size / mapWidth, size / mapDepth)
   ctx.translate(-bounds.west, -bounds.north)
@@ -130,6 +136,7 @@ export function streetTexture(size: number, map = false) {
     }
   for (let t = 0; t < loop; t += 0.9) {
     const a = railAt(t)
+    if (inTunnel(a.x, a.z) && (!map || t % 9 > 5)) continue
     ctx.save()
     ctx.translate(a.x, a.z)
     ctx.rotate(a.yaw)
@@ -137,8 +144,8 @@ export function streetTexture(size: number, map = false) {
     ctx.restore()
   }
   if (!map) {
-    for (let i = 0; i < 28000; i++) {
-      const x = rng() * 260 - 202,
+    for (let i = 0; i < 46000; i++) {
+      const x = rng() * (width + 80) + city.west - 40,
         z = rng() * 270 - 130
       rect(rng() > 0.5 ? '#ffffff11' : '#16131c13', x, z, 0.14 + rng() * 0.6, 0.12)
     }
@@ -157,6 +164,51 @@ export function streetTexture(size: number, map = false) {
     ctx.strokeRect(bounds.west, bounds.north, mapWidth, mapDepth)
   }
   return ctx.canvas
+}
+
+// A seamless four-metre bed of fine earth and angular gravel, generated once.
+function gravelTexture() {
+  const ctx = canvas(512, 512, { willReadFrequently: true }),
+    rng = random(8261)
+  ctx.fillStyle = '#835b40'
+  ctx.fillRect(0, 0, 512, 512)
+  const soil = ctx.getImageData(0, 0, 512, 512)
+  for (let i = 0; i < soil.data.length; i += 4) {
+    const n = (rng() - 0.5) * 62
+    for (let k = 0; k < 3; k++) soil.data[i + k] += n
+  }
+  ctx.putImageData(soil, 0, 0)
+  const stone = ['#a28162', '#635044', '#bc9e7a', '#77665a', '#8d7762', '#584638']
+  for (let i = 0; i < 5800; i++) {
+    const x = rng() * 512,
+      y = rng() * 512,
+      r = 1 + rng() ** 4 * 9
+    const color = stone[Math.floor(rng() * stone.length)]
+    const a = rng() * Math.PI
+    for (const u of [x, x < 256 ? x + 512 : x - 512])
+      for (const v of [y, y < 256 ? y + 512 : y - 512]) {
+        if (u < -12 || v < -12 || u > 524 || v > 524) continue
+        ctx.save()
+        ctx.translate(u, v)
+        ctx.rotate(a)
+        ctx.beginPath()
+        ctx.moveTo(-r, 0)
+        ctx.lineTo(-0.4 * r, -0.65 * r)
+        ctx.lineTo(0.64 * r, -0.5 * r)
+        ctx.lineTo(r, 0.25 * r)
+        ctx.lineTo(0.18 * r, 0.64 * r)
+        ctx.closePath()
+        ctx.fillStyle = color
+        ctx.strokeStyle = '#392418a0'
+        ctx.stroke()
+        ctx.fill()
+        ctx.restore()
+      }
+  }
+  const texture = new T.CanvasTexture(ctx.canvas)
+  texture.wrapS = texture.wrapT = T.RepeatWrapping
+  texture.colorSpace = T.SRGBColorSpace
+  return texture
 }
 
 // A distant tile uses the same height, normal and texture buffers. Keep every
@@ -201,18 +253,17 @@ export function landscape(scene: T.Scene, low: boolean) {
       c = index.getX(i + 2)
     const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3
     const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3
-    if (Math.abs(x + 212) < 4 && Math.abs(Math.abs(z - 35) - 55) < 5) continue
+    if (opening(x, z)) continue
     tiles[
       Math.floor((z - bounds.north) / tileSize) * columns + Math.floor((x - bounds.west) / tileSize)
     ].push(a, b, c)
   }
 
-  const colors = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
-  geometry.setAttribute('color', colors)
-  const heights = Float32Array.from({ length: pos.count }, (_, i) => ground(pos.getX(i), pos.getZ(i)))
+  const depth = new T.BufferAttribute(new Float32Array(pos.count), 1)
+  geometry.setAttribute('excavation', depth)
+  const heights = Float32Array.from({ length: pos.count }, (_, i) => terrainHeight(pos.getX(i), pos.getZ(i)))
   let old: Crater[] = []
   for (let i = 0; i < pos.count; i++) pos.setY(i, heights[i])
-  colors.array.fill(1)
   geometry.computeVertexNormals()
   const normals = geometry.getAttribute('normal') as T.BufferAttribute
   const stride = mapWidth / 2 + 1
@@ -228,10 +279,10 @@ export function landscape(scene: T.Scene, low: boolean) {
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) affected.add(z * stride + x)
     }
     for (const i of affected) {
-      const h = ground(pos.getX(i), pos.getZ(i), craters)
+      const h = terrainHeight(pos.getX(i), pos.getZ(i), craters)
       pos.setY(i, h)
-      const t = Math.max(0.12, 1 - (heights[i] - h) * 0.68)
-      colors.setXYZ(i, t, t ** 1.55, t * t)
+      // Compare both heights at mesh precision so a healed slope returns to zero.
+      depth.setX(i, Math.max(0, heights[i] - pos.getY(i)))
     }
     const normal = new T.Vector3()
     for (const i of affected) {
@@ -241,21 +292,28 @@ export function landscape(scene: T.Scene, low: boolean) {
         .normalize()
       normals.setXYZ(i, normal.x, normal.y, normal.z)
     }
-    for (const attr of [pos as T.BufferAttribute, colors, normals]) {
-      for (const i of affected) attr.addUpdateRange(3 * i, 3)
+    for (const attr of [pos as T.BufferAttribute, depth, normals]) {
+      for (const i of affected) attr.addUpdateRange(attr.itemSize * i, attr.itemSize)
       attr.needsUpdate = true
     }
   }
-  const mat = new T.MeshLambertMaterial({ map, vertexColors: true })
+  const mat = new T.MeshLambertMaterial({ map })
+  const gravel = gravelTexture()
   // Add road paint in world units so lane markings stay crisp underfoot.
   mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
+    shader.uniforms.gravel = { value: gravel }
+    shader.vertexShader =
+      'attribute float excavation; varying float depthDug;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n depthDug=excavation;')
+    shader.fragmentShader =
+      'uniform sampler2D gravel; varying float depthDug;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
    #include <map_fragment>
    vec2 city=vec2(vMapUv.x*${mapWidth}. + ${bounds.west}.,${bounds.south}.-vMapUv.y*${mapDepth}.);
    vec2 dx=abs(mod(city-vec2(0.,32.)+vec2(26.5,28.),vec2(53.,56.))-vec2(26.5,28.));
-   if(city.x>-167. && city.x<8. && dx.y>12. && city.y>-72. && city.y<75. && abs(city.y+46.)>3.) {
+   if(city.x>${city.west - 8}. && city.x<8. && dx.y>12. && city.y>-72. && city.y<75. && abs(city.y+46.)>3.) {
     float u=dx.x;
     if(u<7.65){
      float noise=fract(52.982*fract(dot(floor(city*41.),vec2(.06711,.005837))));
@@ -264,10 +322,18 @@ export function landscape(scene: T.Scene, low: boolean) {
      vec3 lines=mix(asphalt,vec3(.95,.46,.044),1.-smoothstep(.051,.077,abs(u-.19)));
      lines=mix(lines,vec3(.794,.8,.77),1.-smoothstep(.04,.065,abs(u-5.08)));
      if(u>5.08 && u<7.65 && mod(city.y+99.,7.2)<.11)lines=vec3(.76,.74,.69);
-     diffuseColor.rgb=mix(diffuseColor.rgb,lines*vColor.rgb,1.-smoothstep(18.,36.,length(vViewPosition)));
+     diffuseColor.rgb=mix(diffuseColor.rgb,lines,1.-smoothstep(18.,36.,length(vViewPosition)));
     }
+   }
+   // Replace the complete surface, including the close-up paint pass. Stones
+   // break up the rim, with progressively darker soil towards the bottom.
+   if(depthDug > 0.) {
+     vec3 dirt=texture2D(gravel,city*.245).rgb;
+     float rim=smoothstep(.01,.13,depthDug + (dirt.r-.16)*.22);
+     dirt*=mix(1.08,.42,smoothstep(.05,1.55,depthDug));
+     diffuseColor.rgb=mix(diffuseColor.rgb,dirt,rim);
    }`,
-    )
+      )
   }
   const levels: {
     tile: T.BufferGeometry
@@ -297,7 +363,7 @@ export function landscape(scene: T.Scene, low: boolean) {
     mesh.receiveShadow = true
     scene.add(mesh)
   }
-  const water = new T.Mesh(new T.PlaneGeometry(1800, 1800), new T.MeshBasicMaterial({ color: '#28c4cf' }))
+  const water = new T.Mesh(new T.PlaneGeometry(2600, 2600), new T.MeshBasicMaterial({ color: '#28c4cf' }))
   water.rotation.x = -Math.PI / 2
   water.position.set(0, -16, 0)
   cliffs(scene)
@@ -347,17 +413,7 @@ export function landscape(scene: T.Scene, low: boolean) {
       }
     }
   }
-  // Cutaway tunnel. The plateau is drawn only from above.
-  m.box('#353e4b', -212, -0.198, 35, 10, 0.38, 126)
-  for (const side of [-1, 1]) {
-    m.box('#555260', -212 + side * 5.1, 4, 35, 0.5, 8, 114)
-    const z = 35 + side * 56.4
-    m.box('#949292', -212, 11, z - side * 3.5, 12, 8, 8.5)
-    m.box('#ecbb5d', -212, 7.3, z + side * 0.85, 10, 0.5, 0.22)
-    for (const k of [-1, 1]) m.box('#999999', -212 + k * 5.8, 4, z, 1.8, 8, 1.7)
-  }
-  m.box('#292934', -212, 7.8, 35, 10.2, 0.8, 113)
-  for (let i = 0; i < 15; i++) m.box('#ffe8a6', -212, 7.35, -19 + 7.7 * i, 2, 0.22, 0.48)
+  subway(scene)
   m.mesh(scene, false)
   rail(scene)
   scenery(scene)
@@ -481,7 +537,7 @@ function scenery(scene: T.Scene) {
   // Distant islands and trading port outside the playable shoreline.
   for (let i = 0; i < 105; i++) {
     const a = i * 0.36,
-      r = 550 + rng() * 110,
+      r = Math.hypot(mapWidth, mapDepth) / 2 + 120 + rng() * 110,
       h = 28 + rng() * 114
     const x = Math.sin(a) * r + (bounds.west + bounds.east) / 2,
       z = Math.cos(a) * r
@@ -511,16 +567,6 @@ function scenery(scene: T.Scene) {
     for (const k of [-1, 1]) skyline.box('#d0ddd9', x + (k * w) / 2, h / 2, z, 0.9, h, w + 0.77)
   }
   skyline.mesh(scene, false)
-  const beach = new Model()
-  for (let z = -117; z < 125; z += 12) {
-    const x = 39 + rng() * 3,
-      c = ['#ff6145', '#ffd02f', '#25adba'][Math.floor(rng() * 3)]
-    beach.cyl('#eedfbd', x, 1, z, 0.06, 3)
-    beach.cyl(c, x, 2.28, z, 2.1, 0.78, 0, 0, 10, 0.075)
-    beach.cyl('#fff1dc', x, 2.48, z, 1.18, 0.4, 0, 0, 10, 0.1)
-    for (const k of [-1, 1]) beach.box('#fff4db', x, -0.08, z + k * 1.2, 2.5, 0.17, 0.8, 0, 0.24)
-  }
-  beach.mesh(scene)
   const b = new Model()
   for (let i = 0; i < 5; i++)
     b.cyl(
@@ -547,23 +593,7 @@ function scenery(scene: T.Scene) {
   pine.cyl('#815841', 0, 2, 0, 0.39, 4)
   pine.cyl('#358766', 0, 4, 0, 2.9, 5.3, 0, 0, 7, 0.14)
   pine.cyl('#52a354', 0, 6, 0, 2.23, 5.4, 0, 0, 7, 0)
-  // Scattered groves keep the fields open and let distant trees be culled together.
-  for (let i = 0; i < 68; i++) {
-    const cx = bounds.west + 26 + rng() * (mapWidth - 76)
-    const cz = bounds.north + 26 + rng() * (mapDepth - 52)
-    const grove = []
-    for (let j = 0; j < 11; j++) {
-      const x = cx + (rng() - 0.5) * 46,
-        z = cz + (rng() - 0.5) * 46
-      if (x > -228 && z > -108 && z < 141) continue
-      if (Math.abs(x - city.west) < 14 || (x < city.west && Math.abs(z - city.north) < 14)) continue
-      const dx = Math.max(circuit.west - x, x - circuit.east) + circuit.radius
-      const dz = Math.max(circuit.north - z, z - circuit.south) + circuit.radius
-      if (Math.abs(Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) - circuit.radius) < 14) continue
-      grove.push({ x, y: ground(x, z) - 0.39, z, scale: 0.52 + rng() * 1.3 })
-    }
-    if (grove.length) instances(scene, pine, grove, false)
-  }
+  for (const grove of groves) instances(scene, pine, grove, false)
   const clouds = new Model()
   for (let i = 0; i < 30; i++) {
     const x = Math.sin(i * 2.36) * 340,

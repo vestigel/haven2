@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { tunnel } from '../shared/subway.ts'
 import { ground, parts, type Crater } from '../shared/map.ts'
 import { dist, type Point } from '../shared/math.ts'
 import { camera, type Body, type Effect, type SceneState, type Input } from '../shared/state.ts'
@@ -309,7 +310,7 @@ export class World {
       if (b.kind === 'rocket')
         this.trail(b, { x: b.x - b.vx * 0.09, y: b.y - b.vy * 0.09, z: b.z - b.vz * 0.09 }, '#ff8a23', 0.15)
       if (shadows >= 256 || distance > 100) continue
-      const y = b.grounded ? b.y - b.h / 2 : ground(b.x, b.z, s.craters, b.y < 9)
+      const y = b.grounded ? b.y - b.h / 2 : ground(b.x, b.z, s.craters, b.y < tunnel.ceiling)
       o.position.set(b.x, y + 0.024, b.z)
       o.rotation.y = -b.yaw
       o.scale.set(b.w * 1.47 + 0.28, 1, b.d * 1.27 + 0.27)

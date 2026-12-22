@@ -56,8 +56,17 @@ try {
   await page.mouse.down()
   await until(() => inputs.some((i) => i.fire))
   await page.mouse.up()
-  await page.waitForFunction(() =>
-    window.samples.some((s) => s.duration > 0.8 && s.duration < 0.86 && s.peak > 0.1),
+  // Compare playback with the installed recording, independent of sample rate.
+  const voiceDuration = await page.evaluate(async () => {
+    const ctx = new AudioContext()
+    const data = await (await fetch('/audio/voice/bruh_1.mp3')).arrayBuffer()
+    const voice = await ctx.decodeAudioData(data)
+    await ctx.close()
+    return voice.duration
+  })
+  await page.waitForFunction(
+    (duration) => window.samples.some((s) => s.duration === duration && s.peak > 0.1),
+    voiceDuration,
   )
   console.log(
     'Mouse fires while locked and nearby NPC voice is audible',

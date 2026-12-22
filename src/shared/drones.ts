@@ -1,3 +1,4 @@
+import { nearSubway } from './subway.ts'
 import { dist, facing, forward, overlap } from './math.ts'
 import { nearby, surface } from './map.ts'
 import { hitbox, type Body, type SceneState } from './state.ts'
@@ -45,6 +46,7 @@ export function flyDrone(sim: Simulation, d: Body, dt: number) {
   const impact =
     dist(d, t) < 1.6 ||
     d.y - d.h / 2 <= surface(d.x, d.z, sim.craters, d.y) ||
+    nearSubway(d.x, d.z, 1).some((wall) => overlap(d, wall)) ||
     [...nearby(d.x, d.z, 1)].some((part) => !sim.removed.has(part.id) && overlap(d, part)) ||
     [...sim.bodies.values()].some(
       (b) =>

@@ -8,7 +8,7 @@
 
 Click once in the world to capture the mouse. Move the mouse to turn the camera, with the crosshair fixed in the center. Click again to fire. Press **Esc** to release the mouse and use the menus. Moving with WASD or turning with the arrow keys hides the pointer even without mouse capture. Browsers without pointer lock support still accept ordinary mouse motion and the arrow keys.
 
-Click, tap or press a game key to enable audio. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. Use the speaker icon to mute all game sounds. See [audio sources and license notes](public/audio/CREDITS.txt).
+Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, vehicle sounds and voices use recordings from Port Haven. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. Use the speaker icon to mute all game sounds. See [audio sources and license notes](public/audio/CREDITS.txt).
 
 ## Play together
 
@@ -29,21 +29,25 @@ Open **Online** or **Solo** in the top bar to see the player list. Pick a name a
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
-Try the yellow car beside the spawn point. Accelerate toward the striped ramp. You can shoot while driving. Aim low to puncture tires. Nearby cars can ignite one another. Wrecks clear and cars reappear at other locations after 15 real minutes. Craters also reset after 15 minutes.
+Try the yellow car beside the spawn point. Accelerate toward the striped ramp. You can shoot while driving. Aim low to puncture tires. Nearby cars can ignite one another. Wrecks clear and cars reappear at other locations after 15 real minutes. Blasts expose dirt and gravel inside craters. The ground and original surface return after 15 minutes.
 
 Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. A yellow ladder on the east wall leads to the roof. You can also grab it at the roof edge to climb down.
 
 Explosions and trains destroy building blocks. Bullets and direct vehicle impacts leave them intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. The building repairs as a unit 15 minutes after the last damage.
 
-Ocean Drive continues into a loop through the rolling fields. The playable island spans 512 by 704 meters. Open the map to see the roads back into town.
+Ocean Drive continues into a loop through the rolling fields. The playable island spans 704 by 1,024 meters. The expanded street grid runs west past Central Station. Open the map to see the roads back into town.
 
-Slot 4 throws a pipe bomb. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them, the train crushes them or you leave the room.
+Slot 4 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
 
-Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 96 seconds. Board from the side and ride through the western tunnel.
+Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 162 seconds.
 
 Slot 6 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 
 Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Pedestrians stay peaceful. When damage knocks one down, they stay dead in that room. Start a new room or reload Solo for a fresh population. Other players, the train and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+
+## Central Station
+
+Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off.
 
 ## Development
 
@@ -83,6 +87,8 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Structural support, falling panels and ladder access | `src/shared/structures.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
 | Train schedule, carriages, riding, collisions and derailment | `src/shared/train.ts` |
+| Underground track, stairs, platform and tunnel | `src/shared/subway.ts`, `src/render/subway.ts` |
+| Sticky bomb contacts and moving targets | `src/shared/bombs.ts`, `src/shared/physics.ts` |
 | Authoritative tick order, damage, explosions, spawn and reset timers | `src/shared/simulation.ts` |
 | Body fields, camera, input validation, tuning constants | `src/shared/state.ts` |
 | Pedestrian routes, starting locations and walking | `src/shared/pedestrians.ts` |
@@ -91,7 +97,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/game.test.ts`, `test/structures.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/game.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 

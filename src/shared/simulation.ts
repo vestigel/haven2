@@ -1,3 +1,5 @@
+import { followBomb } from './bombs.ts'
+import { inTunnel, onStairs, opening, nearSubway, tunnel } from './subway.ts'
 import { collapse, dropPanels, ladderNear } from './structures.ts'
 import { walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
@@ -11,6 +13,8 @@ import {
   parts,
   ladders,
   spawn,
+  initialDistance,
+  westStreets,
   streets,
   avenues,
   type Crater,
@@ -20,6 +24,7 @@ import {
   body,
   hitbox,
   idle,
+  MOVE_SCALE,
   RESET,
   skinTones,
   STEP,
@@ -59,6 +64,7 @@ export type Save = {
   craters: Crater[]
   seq: number
   distance: number
+  stationUntil?: number
   derailed: number
 }
 export class Simulation implements SceneState {
@@ -74,14 +80,17 @@ export class Simulation implements SceneState {
   rng = random(1003)
   now: number
   seq = 0
-  distance = 156
+  distance = initialDistance
+  stationUntil = 0
   derailed = 0
   train: Body[] = []
   constructor(now = Date.now(), save?: Save) {
     this.now = now
-    if (save?.version === 1) {
+    if (save?.version === 1 || save?.version === 2) {
       this.seq = save.seq
-      this.distance = save.distance
+      // The old loop had a different origin, so resume legacy trains on Ocean Drive.
+      this.distance = save.version === 1 ? initialDistance : save.distance
+      this.stationUntil = save.stationUntil ?? 0
       this.derailed = save.derailed
       this.removed = new Map(save.removed)
       this.craters = save.craters
@@ -104,6 +113,7 @@ export class Simulation implements SceneState {
         this.bodies.set(b.id, b)
         if (b.kind === 'train') this.train.push(b)
       }
+      if (save.version === 1) this.westCars()
       this.populate(count)
       this.restore()
       for (const id of this.removed.keys()) if (parts[id]?.building >= 0) this.damaged.add(parts[id].building)
@@ -132,9 +142,24 @@ export class Simulation implements SceneState {
         z = -110 + this.rng() * 220
       if (nearby(x, z, 2).size === 0) this.create('pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8)
     }
+    this.westCars()
     this.populate(0)
     for (let i = 0; i < 5; i++) this.train.push(this.create('train', 0, 2, 0, 3.65, 4, 11.8, i))
     moveTrain(this, 0)
+  }
+  westCars() {
+    for (const x of westStreets) {
+      for (const [side, z, style] of [
+        [1, -64, 3],
+        [-1, -7, 5],
+        [1, 18, 1],
+        [-1, 50, 0],
+        [1, 71, 4],
+      ]) {
+        const car = this.create('car', x + side * 6, 0.74, z, 2, 1.48, 4.45, style)
+        car.yaw = side > 0 ? 0 : Math.PI
+      }
+    }
   }
   populate(start: number) {
     for (let i = start; i < routes.length; i++) {
@@ -144,9 +169,10 @@ export class Simulation implements SceneState {
   }
   save(): Save {
     return {
-      version: 1,
+      version: 2,
       seq: this.seq,
       distance: this.distance,
+      stationUntil: this.stationUntil,
       derailed: this.derailed,
       removed: [...this.removed],
       craters: this.craters,
@@ -202,10 +228,14 @@ export class Simulation implements SceneState {
       if (holder) holder.held = 0
       this.bodies.delete(b.id)
     }
-    if (detonate) for (const b of bombs) this.explode(b, 8, owner)
+    if (detonate)
+      for (const b of bombs) {
+        followBomb(b, this)
+        this.explode(b, 8, owner)
+      }
   }
-  fx(type: Effect['type'], p: Point, scale = 1, from?: Point) {
-    this.effects.push({ type, ...position(p), scale, from: from && position(from) })
+  fx(type: Effect['type'], p: Point, scale = 1, from?: Point, sound?: Effect['sound']) {
+    this.effects.push({ type, sound, ...position(p), scale, from: from && position(from) })
   }
   resolveSupport() {
     for (const id of this.damaged) collapse(this, id)
@@ -225,8 +255,7 @@ export class Simulation implements SceneState {
       if (cause === 'normal') return
       amount = b.hp
     }
-    // Only the remote fires a bomb. The train can still crush one on the tracks.
-    if (b.kind === 'bomb' && !force) return
+    if (b.kind === 'bomb') return
     if (
       b.kind === 'train' ||
       b.hp <= 0 ||
@@ -271,8 +300,9 @@ export class Simulation implements SceneState {
   }
   explode(at: Point, radius: number, owner: number) {
     this.fx('blast', at, radius)
-    const floor = ground(at.x, at.z, this.craters, at.y < 9)
-    if (at.y - floor < radius * 0.6 && radius >= 7) {
+    const below = (at.y < tunnel.ceiling && inTunnel(at.x, at.z)) || opening(at.x, at.z)
+    const floor = ground(at.x, at.z, this.craters)
+    if (!below && at.y - floor < radius * 0.6 && radius >= 7) {
       this.craters.push({ ...position(at), radius: radius * 0.62, until: this.now + RESET })
       if (this.craters.length > 48) this.craters.shift()
     }
@@ -281,6 +311,7 @@ export class Simulation implements SceneState {
     for (const b of [...this.bodies.values()]) {
       if (b.kind === 'train' || b === at || !this.bodies.has(b.id) || (b.holder && b.kind !== 'block'))
         continue
+      if (b.kind === 'bomb' && followBomb(b, this)) continue
       const d = dist(at, b)
       if (d >= radius) continue
       const power = 1 - d / radius
@@ -321,7 +352,7 @@ export class Simulation implements SceneState {
           if (holder) release(this, holder, false)
         }
         for (let i = 0; i < 50; i++) {
-          const x = streets[Math.floor(this.rng() * 4)] + (i % 2 ? 6 : -6),
+          const x = streets[Math.floor(this.rng() * streets.length)] + (i % 2 ? 6 : -6),
             z = this.rng() * 171 - 84
           if (
             Math.abs(z + 46) < 5 ||
@@ -426,7 +457,7 @@ export class Simulation implements SceneState {
       }
     } else {
       const dir = forward(i.yaw),
-        spd = (i.sprint ? 11 : 7) / Math.max(1, Math.hypot(i.move, i.strafe))
+        spd = (MOVE_SCALE * (i.sprint ? 11 : 7)) / Math.max(1, Math.hypot(i.move, i.strafe))
       const grip = p.grounded ? 0.48 : 0.075
       p.vx = mix(p.vx, (dir.x * i.move - dir.z * i.strafe) * spd, grip)
       p.vz = mix(p.vz, (dir.z * i.move + dir.x * i.strafe) * spd, grip)
@@ -450,6 +481,7 @@ export class Simulation implements SceneState {
     const cars: Body[] = []
     for (const b of this.bodies.values()) {
       if (b.holder || b.kind === 'train' || b.kind === 'player') continue
+      if (b.kind === 'bomb') continue
       if (b.kind === 'drone') {
         flyDrone(this, b, dt)
         continue
@@ -463,6 +495,7 @@ export class Simulation implements SceneState {
           if (
             b.until < now ||
             b.y - b.h / 2 <= surface(b.x, b.z, this.craters, b.y) ||
+            nearSubway(b.x, b.z, 1).some((wall) => overlap(b, wall)) ||
             [...nearby(b.x, b.z, 1)].some((p) => !this.removed.has(p.id) && overlap(b, p)) ||
             [...this.bodies.values()].some(
               (v) =>
@@ -513,7 +546,7 @@ export class Simulation implements SceneState {
           if (b.kind === 'npc' && speed > 9) this.hurt(b, speed, b.owner)
           if (speed > 9 && (b.kind === 'car' || b.kind === 'block')) {
             if (b.kind === 'car') {
-              this.fx('crash', b)
+              this.fx('crash', b, 1, undefined, speed > 18 ? 'crash_heavy' : undefined)
               this.hurt(b, speed * 1.55, b.owner)
             }
             if (speed > 13 && id >= 0 && this.breakPart(parts[id], 'impact')) {
@@ -566,13 +599,17 @@ export class Simulation implements SceneState {
         if (speed > 6) {
           this.hurt(b, speed * (mass === 1 ? 2.4 : 6), a.owner)
           if (mass === 1) {
-            this.fx('crash', a)
+            this.fx('crash', a, 1, undefined, speed > 18 ? 'crash_heavy' : undefined)
             a.spin += Math.sin(yaw - a.yaw) * speed * 0.22
             b.spin -= Math.sin(yaw - b.yaw) * speed * 0.22
             this.hurt(a, speed * 2.4, b.owner)
           } else b.vy = speed * 0.47
         }
       }
+    // Resolve mounts after all hosts have moved, even for a later-joining player.
+    for (const b of this.bodies.values()) {
+      if (b.kind === 'bomb' && !b.holder && integrate(b, this, dt, () => false)) this.fx('bounce', b)
+    }
     // Contacts, train pushes, dismounts and gravity-gun targets can all bypass integration.
     for (const b of this.bodies.values()) contain(b)
   }
@@ -582,6 +619,8 @@ export function usable(s: SceneState, p: Body) {
     best = 6.4
   for (const b of s.bodies.values()) {
     if (b.hp <= 0 || b.holder || !['pad', 'car', 'train'].includes(b.kind)) continue
+    // Keep the street and the platform separate even directly above a carriage.
+    if (b.kind === 'train' && (Math.abs(p.y - b.y) > 6 || onStairs(p.x, p.z))) continue
     const d = dist(p, b) - (b.kind === 'train' ? 5 : 0)
     if (d < best && !(b.kind === 'car' && [...s.bodies.values()].some((v) => v.ride === b.id))) {
       best = d

@@ -1,5 +1,6 @@
 import { clamp, forward, add, type Point, type Box } from './math.ts'
-import { buildings, stairSteps, surface, nearby, inTunnel, type Crater } from './map.ts'
+import { nearSubway, tunnel } from './subway.ts'
+import { buildings, stairSteps, surface, nearby, type Crater } from './map.ts'
 
 export const weapons = ['Pistol', 'Assault rifle', 'Launcher', 'Pipe bomb', 'Gravity gun', 'Attack drone']
 export const skinTones = [
@@ -15,6 +16,7 @@ export const skinTones = [
 export const colors = ['#ffbd16', '#19bdcf', '#f44033', '#8a72f6', '#fd7650', '#4ab06d', '#eff6fc']
 export const RESET = 900_000
 export const STEP = 1 / 30
+export const MOVE_SCALE = 1.5
 export const TRAIN_SPEED = 8
 export const MAX_PLAYERS = 8
 export const MAX_BOMBS = 8
@@ -146,6 +148,7 @@ export function body(
 export type Effect = Point & {
   type:
     'blast' | 'shot' | 'hit' | 'debris' | 'bounce' | 'derail' | 'horn' | 'grab' | 'launch' | 'crash' | 'throw'
+  sound?: 'rifle' | 'flesh_hit' | 'collapse' | 'crash_heavy' | 'swish'
   from?: Point
   scale: number
 }
@@ -167,15 +170,16 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
     right = forward(yaw + Math.PI / 2)
   const inside =
     !ride &&
-    buildings.some(
-      (b) => Math.abs(p.x - b.x) < b.w / 2 + 1 && Math.abs(p.z - b.z) < b.d / 2 + 1 && p.y < b.floors * 3.6,
-    )
+    (p.y < tunnel.ceiling ||
+      buildings.some(
+        (b) => Math.abs(p.x - b.x) < b.w / 2 + 1 && Math.abs(p.z - b.z) < b.d / 2 + 1 && p.y < b.floors * 3.6,
+      ))
   const length = inside ? 3 : ride?.kind === 'car' ? 8 : ride ? 9 : 5.98
   const shoulder = ride || p.ladder ? 0 : inside ? 0.67 : 1.05
   const start = { x: p.x, y: p.y + (inside ? 0.67 : ride?.kind === 'car' ? 1.75 : 1.59), z: p.z }
   // Keep the camera between the avatar and walls, including freshly exposed interiors.
   let eye = start
-  const obstacles: Box[] = []
+  const obstacles: Box[] = nearSubway(p.x, p.z, length + 1)
   for (const part of nearby(p.x, p.z, length + 1, start.y, Math.abs(front.y) * length + 0.25)) {
     if (state.removed.has(part.id)) continue
     if (part.kind === 'stairs') obstacles.push(...stairSteps(part))
@@ -183,11 +187,7 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
   }
   for (let t = 0.2; t <= length + 0.01; t += 0.2) {
     const pt = add(add(start, front, -t), right, shoulder * Math.min(t / 2, 1))
-    if (
-      pt.y < surface(pt.x, pt.z, state.craters, p.y) + 0.22 ||
-      (inTunnel(p.x, p.z) && p.y < 9 && pt.y > 7.6)
-    )
-      break
+    if (pt.y < surface(pt.x, pt.z, state.craters, p.y) + 0.22) break
     let blocked = false
     for (const b of obstacles) {
       if (

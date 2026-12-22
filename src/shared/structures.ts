@@ -73,6 +73,7 @@ export function unsupported(id: number, removed: Map<number, number>) {
 // meshes, so a collapse doesn't create hundreds of independently networked bodies.
 export function collapse(sim: Simulation, id: number) {
   const loose = unsupported(id, sim.removed)
+  if (loose.length > 3) sim.fx('debris', loose[0], 2, undefined, 'collapse')
   for (const p of loose) {
     sim.removed.set(p.id, sim.now + RESET)
     sim.falling.set(p.id, 0)
