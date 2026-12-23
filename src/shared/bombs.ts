@@ -24,7 +24,7 @@ function axes(host: Body) {
   const yaw = host.ladder ? -Math.PI / 2 : host.yaw
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
-  const pitch = host.kind === 'player' ? 0 : host.pitch
+  const pitch = host.kind === 'player' || host.kind === 'boss' ? 0 : host.pitch
   const a = Math.cos(pitch),
     b = Math.sin(pitch),
     d = Math.cos(host.roll),

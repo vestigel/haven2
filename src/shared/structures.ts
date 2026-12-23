@@ -1,5 +1,5 @@
 import { buildingParts, buildings, ground, ladders, parts, type Part } from './map.ts'
-import { RESET, type Body, type SceneState } from './state.ts'
+import { BUILDING_RESET, isVehicle, type Input, type Body, type SceneState } from './state.ts'
 import type { Simulation } from './simulation.ts'
 
 function adjacent(a: Part, b: Part) {
@@ -75,7 +75,7 @@ export function collapse(sim: Simulation, id: number) {
   const loose = unsupported(id, sim.removed)
   if (loose.length > 3) sim.fx('debris', loose[0], 2, undefined, 'collapse')
   for (const p of loose) {
-    sim.removed.set(p.id, sim.now + RESET)
+    sim.removed.set(p.id, sim.now + BUILDING_RESET)
     sim.falling.set(p.id, 0)
   }
   for (const p of loose) {
@@ -100,7 +100,7 @@ export function dropPanels(sim: Simulation, dt: number) {
     const base = sim.landing.get(id) ?? 0
     if (next > 0.4)
       for (const b of sim.bodies.values()) {
-        if (!b.hp || b.ride || b.holder || !(b.kind === 'player' || b.kind === 'npc' || b.kind === 'car'))
+        if (!b.hp || b.ride || b.holder || !(b.kind === 'player' || b.kind === 'npc' || isVehicle(b)))
           continue
         if (Math.abs(b.x - p.x) > (b.w + p.w) / 2 || Math.abs(b.z - p.z) > (b.d + p.d) / 2) continue
         const top = b.y + b.h / 2
@@ -119,14 +119,69 @@ export function ladderNear(s: SceneState, p: Body) {
   if (p.ride || p.held || p.ladder || p.hp <= 0) return 0
   const index = ladders.findIndex((l) => {
     const feet = p.y - p.h / 2
-    const roof = Math.abs(feet - l.top) < 1
+    const roof = Math.abs(feet - l.top) < 0.5
     return (
-      (roof || feet < 1) &&
-      Math.abs(p.z - l.z) < 1.45 &&
-      p.x > l.x - (roof ? 2.5 : 0.55) &&
-      p.x < l.x + 1.65 &&
+      Math.abs(p.z - l.z) < 0.85 &&
+      p.x > l.x - (roof ? 1.65 : 0.55) &&
+      p.x < l.x + 0.8 &&
+      (roof || Math.abs(feet - ground(l.x, l.z, s.craters)) < 0.55) &&
       !l.anchors.some((id) => s.removed.has(id))
     )
   })
   return index + 1
+}
+
+// Automatic climbing remembers the approach axis, including strafing.
+// Players who interact directly can use the usual forward/back controls.
+const climbAxes = new WeakMap<Body, { move: number; strafe: number }>()
+export function climb(s: SceneState, p: Body, i: Input, dt: number) {
+  if (!p.ladder) {
+    if (i.jump || p.vy > 0 || (!i.use && !i.move && !i.strafe)) return false
+    const id = ladderNear(s, p)
+    if (!id) return false
+    const l = ladders[id - 1]
+    if (i.use) {
+      climbAxes.set(p, { move: 1, strafe: 0 })
+      i.use = false
+    } else {
+      const direction = p.y > l.top ? -1 : 1
+      const dx = i.move * Math.sin(i.yaw) + i.strafe * Math.cos(i.yaw)
+      const dz = i.strafe * Math.sin(i.yaw) - i.move * Math.cos(i.yaw)
+      const fromSide =
+        direction > 0 &&
+        Math.abs(p.x - l.x) < 0.4 &&
+        Math.abs(dx) < 0.1 &&
+        Math.abs(dz) > 0.1 &&
+        dz * (l.z - p.z) >= 0
+      if (dx * direction >= -0.1 && !fromSide) return false
+      const scale = direction / Math.hypot(i.move, i.strafe)
+      climbAxes.set(p, { move: i.move * scale, strafe: i.strafe * scale })
+    }
+    p.ladder = id
+  }
+  const l = ladders[p.ladder - 1]
+  if (i.use || i.jump || l.anchors.some((id) => s.removed.has(id))) {
+    p.ladder = 0
+    p.vx = 4
+    p.vy = i.jump ? 6 : 0
+    i.jump = i.use = false
+    return false
+  }
+  const axis = climbAxes.get(p) ?? { move: 1, strafe: 0 }
+  const speed = Math.max(-1, Math.min(1, i.move * axis.move + i.strafe * axis.strafe))
+  p.x = l.x
+  p.z = l.z
+  p.vx = p.vz = 0
+  p.vy = speed * 4.8
+  p.y += p.vy * dt
+  p.grounded = false
+  const feet = p.y - p.h / 2
+  if ((feet >= l.top && speed > 0) || (feet <= ground(l.x, l.z, s.craters) && speed < 0)) {
+    p.x += speed > 0 ? -1.45 : 0.7
+    p.y = (speed > 0 ? l.top : ground(p.x, p.z, s.craters)) + p.h / 2
+    p.ladder = 0
+    p.vy = 0
+    p.grounded = true
+  }
+  return true
 }

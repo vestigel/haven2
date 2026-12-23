@@ -39,10 +39,12 @@ function gun(parent: T.Object3D, i: number) {
   m.mesh(parent)
 }
 export function person(parent: T.Group, b: Body) {
-  const player = b.kind === 'player'
+  const boss = b.kind === 'boss'
+  const player = b.kind === 'player' || boss
+  if (boss) parent.scale.setScalar(b.h / 1.88)
   const skin = skinTones[(player ? b.style : b.id * 5) % skinTones.length]
   const hair = ['#332636', '#824831', '#d89e56', '#472d26', '#c0b1a1'][b.id % 5]
-  const shirt = player ? '#ff5128' : shirts[b.style]
+  const shirt = boss ? '#213652' : player ? '#ff5128' : shirts[b.style]
   const segments: T.Group[] = []
   const joints = (x: number, y: number, z: number) => {
     const group = new T.Group()
@@ -81,7 +83,11 @@ export function person(parent: T.Group, b: Body) {
   }
   m.box(hair, 0, 0.326, 0.024, 0.373, 0.187, 0.365)
   m.box(hair, 0, 0.204, 0.132, 0.37, 0.18, 0.126)
-  if ((player && b.id % 3 === 0) || (!player && b.style % 3 === 0)) {
+  if (boss) {
+    m.cyl(ink, 0, 0.37, 0, 0.37, 0.05, 0, 0, 12)
+    m.cyl('#213652', 0, 0.46, 0, 0.225, 0.2, 0, 0, 12, 0.86)
+    m.cyl('#ffbd37', 0, 0.423, 0, 0.224, 0.04, 0, 0, 12)
+  } else if ((player && b.id % 3 === 0) || (!player && b.style % 3 === 0)) {
     m.cyl(ink, 0, 0.371, 0.011, 0.247, 0.175, 0, 0, 10, 0.86)
     m.cyl('#252a39', 0, 0.46, 0, 0.214, 0.078, 0, 0, 10, 0.64)
     m.box('#141b29', 0, 0.306, player ? 0.22 : -0.217, 0.388, 0.048, 0.275, -0.083)

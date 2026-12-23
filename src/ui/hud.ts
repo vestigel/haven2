@@ -5,7 +5,16 @@ import { dist, clamp } from '../shared/math.ts'
 import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
 import { ladderNear } from '../shared/structures.ts'
 import { usable } from '../shared/simulation.ts'
-import { weapons, MAX_BOMBS, skinTones, type Body, type SceneState } from '../shared/state.ts'
+import {
+  isVehicle,
+  BOSS_HP,
+  isTank,
+  weapons,
+  MAX_BOMBS,
+  skinTones,
+  type Body,
+  type SceneState,
+} from '../shared/state.ts'
 import { armedBombs } from '../shared/weapons.ts'
 import { streetTexture } from '../render/landscape.ts'
 import { touch, type Controls } from '../client/input.ts'
@@ -38,6 +47,7 @@ const hints = [
     ['F', 'Launch'],
   ]),
   tips([
+    ['W/S', 'Speed'],
     ['E', 'Leave train'],
     ['Space', 'Jump'],
     ['F', 'Fire'],
@@ -116,7 +126,7 @@ export class Hud {
     )[tab]
     const option = (i: number, cb: () => void) => ($('#option' + i).onclick = cb)
     if (tab === 'pause') {
-      body.innerHTML = buttons(['Resume', 'Controls', 'Multiplayer', 'City map', 'Respawn at Ocean Drive'])
+      body.innerHTML = buttons(['Resume', 'Controls', 'Multiplayer', 'City map', 'Respawn somewhere new'])
       option(0, () => this.menu(''))
       option(1, () => this.menu('help'))
       option(2, () => this.menu('room'))
@@ -149,7 +159,7 @@ export class Hud {
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Throw up to eight sticky pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        '<p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -202,7 +212,7 @@ export class Hud {
       }
     } else {
       body.innerHTML =
-        '<canvas width="740" height="740"></canvas><p>M · Central Station &nbsp; Dashed rail · Subway<br>Pink · Trampolines &nbsp; Orange · Ramps</p>'
+        '<canvas width="740" height="740"></canvas><p>M · Central Station &nbsp; Dashed rail · Subway<br>Pink · Trampolines &nbsp; Orange · Ramps &nbsp; Gold · Tanks</p>'
       this.nextMap = 0
     }
   }
@@ -229,12 +239,23 @@ export class Hud {
     for (const b of s.bodies.values()) {
       if (b === p) continue
       const c = (
-        { player: '#a4ff40', pad: '#ff65af', car: '#ececea', train: '#ff6223', drone: '#ff2f27' } as Record<
-          string,
-          string
-        >
+        {
+          player: '#a4ff40',
+          pad: '#ff65af',
+          car: '#ececea',
+          tank: '#ffd345',
+          boss: '#ff3b43',
+          train: '#ff6223',
+          drone: '#ff2f27',
+        } as Record<string, string>
       )[b.kind]
       if (!c || !b.hp || (full && b.kind === 'car')) continue
+      if (isTank(b)) {
+        ctx.fillStyle = c
+        ctx.fillRect(b.x - 3, b.z - 3, 6, 6)
+        ctx.strokeRect(b.x - 3, b.z - 3, 6, 6)
+        continue
+      }
       ctx.fillStyle = c
       ctx.beginPath()
       ctx.arc(b.x, b.z, b.kind === 'car' ? 1.3 : full ? 3.2 : 2.4, 0, 7)
@@ -332,7 +353,18 @@ export class Hud {
     const players = [...s.bodies.values()].filter((b) => b.kind === 'player')
     label('#online span', this.server.status === 'Online' ? players.length + ' Online' : this.server.status)
     label('#district span', district(p))
-    $('#notice').hidden = this.noticeUntil < now
+    const tank = isTank(ride)
+    const nuke = s.nuke
+    const raid = !!nuke?.target
+    $('#raid').hidden = !raid
+    if (raid) {
+      const name = s.bodies.get(nuke.target)?.name ?? 'Opponent'
+      label('#raid small', nuke.target === p.id ? 'Incoming strike · You are the target' : 'Target · ' + name)
+      label('#raid strong', 'Nuke launch in ' + Math.ceil(nuke.remaining / 1000) + '...')
+    }
+    $('#notice').hidden = raid || this.noticeUntil < now
+    if (nuke && !raid && dist(p, nuke) < 3 && players.length === 1)
+      this.notify('Nuke · Needs another player', 400)
     if (now >= this.nextMap) {
       this.nextMap = now + 85
       this.radar($<HTMLCanvasElement>('#map canvas').getContext('2d')!, s, p, i.yaw)
@@ -343,22 +375,24 @@ export class Hud {
       this.compass(i.yaw)
       this.lastHeading = i.yaw
     }
-    const hint = p.held ? 2 : ride ? (ride.kind === 'car' ? 1 : 3) : 0
+    const hint = p.held ? 2 : ride ? (isVehicle(ride) ? 1 : 3) : 0
     if (this.hint !== hint) {
       this.hint = hint
       $('#tips').innerHTML = hints[hint]
     }
-    if (this.lastWeapon !== i.weapon) {
-      this.lastWeapon = i.weapon
+    const weapon = tank ? -2 : i.weapon
+    if (this.lastWeapon !== weapon) {
+      this.lastWeapon = weapon
+      $('#slots').hidden = tank
       Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j === i.weapon))
-      $('#weapon span').textContent = weapons[i.weapon]
+      $('#weapon span').textContent = tank ? 'Tank rocket' : weapons[i.weapon]
     }
     const count = armedBombs(s, p.id).length
-    $('#remote').hidden = !count || !p.hp
+    $('#remote').hidden = tank || !count || !p.hp
     if (count) label('#remote b', String(count))
-    if (i.weapon === 3) label('#weapon span', count >= MAX_BOMBS ? 'Remote full' : 'Pipe bomb')
-    const lock = i.weapon === 5 ? droneTarget(s, p, i.yaw, i.pitch) : undefined
-    if (i.weapon === 5) {
+    if (weapon === 3) label('#weapon span', count >= MAX_BOMBS ? 'Remote full' : 'Pipe bomb')
+    const lock = weapon === 5 ? droneTarget(s, p, i.yaw, i.pitch) : undefined
+    if (weapon === 5) {
       const active = [...s.bodies.values()].some((b) => b.kind === 'drone' && b.owner === p.id)
       label(
         '#weapon span',
@@ -396,7 +430,9 @@ export class Hud {
                   ? 'Ride train'
                   : near.kind === 'pad'
                     ? 'Pick up trampoline'
-                    : 'Drive'
+                    : isTank(near)
+                      ? 'Drive tank'
+                      : 'Drive'
                 : ''
     const ctx = $('#context')
     ctx.hidden = !prompt
@@ -415,8 +451,8 @@ export class Hud {
     const labels = $('#labels'),
       used = new Set<string>()
     for (const b of s.bodies.values()) {
-      if (b === p || !b.hp || (b.kind !== 'player' && b.kind !== 'drone')) continue
-      if (dist(p, b) >= (b.kind === 'player' ? 75 : 50)) continue
+      if (b === p || !b.hp || (b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'boss')) continue
+      if (dist(p, b) >= (b.kind === 'drone' ? 50 : 75)) continue
       const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
       if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
       const id = 'tag' + b.id
@@ -435,7 +471,8 @@ export class Hud {
       const text = b.kind === 'drone' ? (b.target === p.id ? '⚠ INCOMING' : 'DRONE') : b.name
       if (tag.firstChild!.nodeValue !== text) tag.firstChild!.nodeValue = text
       const bar = tag.lastElementChild as HTMLElement
-      if (bar.style.width !== b.hp + '%') bar.style.width = b.hp + '%'
+      const width = (b.kind === 'boss' ? (b.hp * 100) / BOSS_HP : b.hp) + '%'
+      if (bar.style.width !== width) bar.style.width = width
     }
     for (const tag of Array.from(labels.children)) if (!used.has(tag.id)) tag.remove()
   }

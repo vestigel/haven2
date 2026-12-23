@@ -16,8 +16,9 @@ export { inTunnel } from './subway.ts'
 export const originalStreets = [-159, -106, -53, 0],
   westStreets = [-318, -265, -212],
   streets = [...westStreets, ...originalStreets],
-  avenues = [-84, -25, 32, 87]
-export const spawn = { x: 1.6, y: 0.94, z: 12 }
+  originalAvenues = [-84, -25, 32, 87],
+  northAvenues = [-255, -198, -141],
+  avenues = [...northAvenues, ...originalAvenues]
 export const bounds = { west: -652, east: 52, north: -512, south: 512 }
 export const mapWidth = bounds.east - bounds.west,
   mapDepth = bounds.south - bounds.north
@@ -48,7 +49,7 @@ export function ground(x: number, z: number, craters: Crater[] = [], inside = fa
 }
 export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
   // Long, overlapping ridges blend into the flat town and the beach.
-  const fields = 1 - (1 - smooth((Math.abs(z) - 100) / 84)) * (1 - smooth((-x - 390) / 94))
+  const fields = 1 - (1 - smooth(Math.max(z - 100, city.north - 16 - z) / 84)) * (1 - smooth((-x - 390) / 94))
   let h = 0
   if (fields > 0) {
     h =
@@ -100,10 +101,11 @@ export function district(p: Point) {
   if (onStairs(p.x, p.z) || (p.y < tunnel.ceiling && inStation(p.x, p.z))) return 'Central Station'
   if (p.y < tunnel.ceiling && inTunnel(p.x, p.z)) return 'City Subway'
   if (p.x < city.west - 12) return 'Cliffside'
-  if (p.z < -98) return 'North Hills'
+  if (p.z < city.north - 14) return 'North Hills'
   if (p.z > 105) return 'South Bluffs'
   if (p.x > 27) return 'Haven Beach'
   if (p.x > -16) return 'Ocean Drive'
+  if (p.z < -98) return 'North Quarter'
   if (p.x < -170) return 'West Central'
   return p.x > -85 ? 'Palm Heights' : 'West End'
 }
@@ -211,7 +213,7 @@ for (let i = 0; i < 3; i++)
   for (let j = 0; j < 3; j++) {
     if (i === 2 && j !== 0) continue
     const x = originalStreets[i] + 26.5,
-      z = (avenues[j] + avenues[j + 1]) / 2 + (j === 0 ? -7 : 0)
+      z = (originalAvenues[j] + originalAvenues[j + 1]) / 2 + (j === 0 ? -7 : 0)
     building(x, z, 6, j === 0 ? 4 : 7, 2 + Math.floor(rng() * 5), 1 + ((i + j) % 5))
   }
 for (let i = 0; i < 3; i++) building(-134 + i * 54, -97, 6, 1, 3 + i * 2, i + 1)
@@ -229,7 +231,7 @@ for (let z = -150; z < 160; z += 8 + 10 * rng()) {
 }
 for (const x of originalStreets) {
   for (const z of [-62, -6, 19, 54, 80]) part('light', x + 8.5, 3.3, z, 0.28, 6.6, 0.28)
-  for (const z of avenues) part('signal', x - 8.6, 3, z + 8.8, 0.35, 6, 0.35)
+  for (const z of originalAvenues) part('signal', x - 8.6, 3, z + 8.8, 0.35, 6, 0.35)
 }
 for (const [x, z] of [
   [-9, 7],
@@ -303,12 +305,29 @@ for (const [i, x] of westStreets.entries()) {
   building(mid, -97, 6, 1, 2 + i, 5 - i)
   for (const side of [-1, 1]) building(mid + side * 13, 98, 5, 1, 2 + (i % 2), i + 1)
   for (const z of [-62, -6, 19, 54, 80]) part('light', x + 8.5, 3.3, z, 0.28, 6.6, 0.28)
-  for (const z of avenues) part('signal', x - 8.6, 3, z + 8.8, 0.35, 6, 0.35)
+  for (const z of originalAvenues) part('signal', x - 8.6, 3, z + 8.8, 0.35, 6, 0.35)
   for (const z of [-71, -54, -14, 1, 17, 44, 59, 74]) {
     for (const side of [-1, 1]) part('palm', mid + side * 16, 3.4, z, 0.55, 6.8, 0.55, Math.floor(rng() * 4))
   }
 }
 for (let i = firstWest; i < buildings.length; i++) interior(i)
+// Append the north grid last so every saved panel ID in the old city still matches.
+const firstNorth = buildings.length
+for (const [row, z] of northAvenues.entries()) {
+  for (const [col, x] of streets.entries()) {
+    part('signal', x - 8.6, 3, z + 8.8, 0.35, 6, 0.35)
+    part('light', x + 8.5, 3.3, z + 32, 0.28, 6.6, 0.28)
+    if (x === city.east) continue
+    const mid = x + 26.5,
+      style = (row * 3 + col) % 6
+    // Leave a passage behind the original shops along the southernmost row.
+    const depth = row === 2 ? 4 : 6
+    building(mid, z + (row === 2 ? 26 : 28), 5 + (col % 2), depth, 3 + ((row + col * 3) % 5), style)
+    if (!row) building(mid, z - 14, 5, 1, 2 + (col % 3), (style + 1) % 6)
+    for (const side of [-1, 1]) part('palm', mid + side * 16, 3.4, z + 19, 0.55, 6.8, 0.55, (col + row) % 4)
+  }
+}
+for (let i = firstNorth; i < buildings.length; i++) interior(i)
 export const buildingParts = buildings.map(() => [] as Part[])
 for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)
 
@@ -393,7 +412,7 @@ for (let i = 0; i < 136; i++) {
   for (let j = 0; j < 11; j++) {
     const x = cx + (treeRandom() - 0.5) * 46,
       z = cz + (treeRandom() - 0.5) * 46
-    if (x > -422 && z > -108 && z < 141) continue
+    if (x > -422 && z > city.north - 22 && z < 141) continue
     if (Math.abs(x - city.west) < 14 || (x < city.west && Math.abs(z - city.north) < 14)) continue
     const dx = Math.max(circuit.west - x, x - circuit.east) + circuit.radius
     const dz = Math.max(circuit.north - z, z - circuit.south) + circuit.radius

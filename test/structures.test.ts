@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
 import { ladderNear, unsupported } from '../src/shared/structures.ts'
 import { buildingParts, buildings, ladders, storey } from '../src/shared/map.ts'
-import { RESET, STEP, skinTones, type SceneState } from '../src/shared/state.ts'
+import { BUILDING_RESET, RESET, STEP, skinTones, type SceneState } from '../src/shared/state.ts'
 import { focus, shoot, hold, release } from '../src/shared/weapons.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
 import { moveTrain } from '../src/shared/train.ts'
@@ -12,6 +12,8 @@ function city() {
   const s = new Simulation(5000),
     p = s.bodies.get(s.join('me'))!,
     input = s.inputs.get(p.id)!
+  // These fixtures exercise specific geometry on Ocean Drive.
+  Object.assign(p, { x: 1.6, y: 0.94, z: 12 })
   const view: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
   const encoder = new Encoder()
   function sync(full = false) {
@@ -108,7 +110,7 @@ test('an upper storey can fail independently and repairs with its supporting wal
   }
   const deadlines = new Set(parts.map((q) => s.removed.get(q.id)).filter(Boolean))
   assert.equal(deadlines.size, 1)
-  assert.equal(deadlines.has(s.now + RESET), true)
+  assert.equal(deadlines.has(s.now + BUILDING_RESET), true)
 })
 
 test('bullets and vehicle impacts leave buildings intact, both blasts and trains can destroy them', () => {
@@ -174,4 +176,21 @@ test('skin tone is replicated independently of player order and validated', () =
     assert.ok(skinTones[style])
     if (skinTones[tone]) assert.equal(style, tone)
   }
+})
+
+test('walking toward a ladder climbs it without pressing use', () => {
+  const { s, p, input } = city()
+  const ladder = ladders[0]
+  Object.assign(p, { x: ladder.x + 0.5, z: ladder.z, y: p.h / 2, grounded: true })
+  input.yaw = -Math.PI / 2
+  input.move = 1
+  s.player(p, input, STEP)
+  assert.equal(p.ladder, 1)
+  assert.ok(p.vy > 0)
+  for (let i = 0; i < Math.ceil(ladder.top / (STEP * 4.8)); i++) s.player(p, input, STEP)
+  assert.equal(p.ladder, 0)
+  input.move = -1
+  s.player(p, input, STEP)
+  assert.equal(p.ladder, 1)
+  assert.ok(p.vy < 0)
 })

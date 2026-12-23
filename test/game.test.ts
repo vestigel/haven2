@@ -24,6 +24,8 @@ import { dist } from '../src/shared/math.ts'
 function game() {
   const s = new Simulation(1_000_000),
     p = s.bodies.get(s.join('Pilot'))!
+  // These fixtures exercise specific geometry on Ocean Drive.
+  Object.assign(p, { x: 1.6, y: 0.94, z: 12 })
   const input = s.inputs.get(p.id)!
   function ticks(n: number) {
     for (let i = 0; i < n; i++) s.step()
@@ -81,7 +83,7 @@ test('the road circuit stays inland and the outer fields roll gradually', () => 
   }
   assert.ok(Math.max(...hills) - Math.min(...hills) > 15)
 })
-test('train detonates cars, flings wrecks, resists damage and grabs', () => {
+test('train detonates cars, flings wrecks, resists damage and can be thrown', () => {
   const { s, p, ticks } = game(),
     engine = s.train[0],
     car = s.bodies.get(1)!
@@ -94,7 +96,11 @@ test('train detonates cars, flings wrecks, resists damage and grabs', () => {
   s.hurt(engine, 999, p.id)
   hold(s, p, engine)
   assert.equal(engine.hp, 100)
-  assert.equal(p.held, 0)
+  assert.equal(p.held, engine.id)
+  assert.ok(s.train.every((b) => b.holder === p.id))
+  release(s, p, true)
+  assert.ok(s.thrownTrain && s.derailed > s.now)
+  assert.ok(s.train.every((b) => !b.holder))
 })
 test('trampoline derails train, then it rejoins the loop', () => {
   const { s, ticks } = game(),
@@ -223,8 +229,8 @@ test('solid pedestrians cannot walk through a stationary player or be crossed on
   ticks(10)
   assert.ok(n.z <= p.z - 0.699)
 })
-test('NPCs stay dead beyond the old respawn timer and across room reloads', () => {
-  const { s, ticks } = game()
+test('dead NPCs stay down for 30 seconds and return elsewhere across room reloads', () => {
+  const { s } = game()
   const crowd = (sim: Simulation) => [...sim.bodies.values()].filter((b) => b.kind === 'npc')
   function check(sim: Simulation) {
     const districts = new Set<string>(crowd(sim).map(district))
@@ -241,12 +247,11 @@ test('NPCs stay dead beyond the old respawn timer and across room reloads', () =
   }
   check(s)
   for (const b of crowd(s)) s.hurt(b, 200, 0)
-  s.now += 46000
-  ticks(1)
-  assert.ok(crowd(s).every((n) => !n.hp))
-  const reloaded = new Simulation(s.now, s.save())
+  const waiting = new Simulation(s.now + 29999, s.save())
+  assert.ok(crowd(waiting).every((n) => !n.hp))
+  const reloaded = new Simulation(s.now + 30000, waiting.save())
   assert.equal(crowd(reloaded).length, crowd(s).length)
-  assert.ok(crowd(reloaded).every((n) => !n.hp))
+  assert.ok(crowd(reloaded).every((n) => n.hp === 100 && dist(n, s.bodies.get(n.id)!) >= 35))
   const old = new Simulation(s.now).save()
   old.bodies = old.bodies.filter((b) => b.kind !== 'npc' || b.id < 45)
   for (const b of old.bodies) if (b.kind === 'npc') b.source = -1
@@ -262,7 +267,7 @@ test('no automatic or solo drones, even after idle timers elapse', () => {
 test('only a player deploys a drone, it targets another player and spares its owner', () => {
   const { s, p, ticks } = game()
   const q = s.bodies.get(s.join('Target'))!
-  Object.assign(q, { x: p.x, z: p.z - 12, immune: 0 })
+  Object.assign(q, { x: p.x, y: p.y, z: p.z - 12, immune: 0 })
   p.immune = 0
   s.input(p.id, { ...idle(), weapon: 5, fire: true })
   ticks(1)
@@ -282,8 +287,8 @@ test('drone aims toward the selected opponent, never persists and despawns on di
   const { s, p, ticks } = game()
   const q = s.bodies.get(s.join('North'))!,
     r = s.bodies.get(s.join('South'))!
-  Object.assign(q, { x: p.x, z: -10 })
-  Object.assign(r, { x: p.x, z: 24 })
+  Object.assign(q, { x: p.x, y: p.y, z: -10 })
+  Object.assign(r, { x: p.x, y: p.y, z: 24 })
   s.input(p.id, { ...idle(), weapon: 5, yaw: Math.PI, fire: true })
   ticks(1)
   const d = [...s.bodies.values()].find((b) => b.kind === 'drone')!
@@ -356,7 +361,7 @@ test('brief taps fire once even if both events arrive between ticks', () => {
 test('loading an old room settles parked cars onto the new hills', () => {
   const { s } = game()
   const x = -159,
-    z = -227
+    z = -360
   Object.assign(s.bodies.get(1)!, { x, z, y: 0.74, grounded: true })
   const reloaded = new Simulation(s.now, s.save())
   reloaded.step()
@@ -381,8 +386,8 @@ test('cars keep tire contact on a gradual descent along the western road', () =>
 test('a car on a natural hill crest separates from the ground at speed', () => {
   const { s, p, ticks, input } = game()
   const car = s.bodies.get(1)!
-  const x = -30,
-    z = -174
+  const x = -245,
+    z = -435
   Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -42, grounded: true })
   input.move = 1
   p.ride = car.id
@@ -421,6 +426,7 @@ test('a remote triggers only its owner’s group, even between ticks or after a 
   const other = s.bodies.get(s.join('Other'))!
   // Keep the blast clear of parked cars, which can also explode.
   p.x = other.x = 30
+  Object.assign(other, { y: p.y, z: p.z + 25 })
   input.weapon = p.weapon = 3
   for (let i = 0; i < MAX_BOMBS + 1; i++) shoot(s, p, input)
   const bombs = armedBombs(s, p.id)
@@ -455,6 +461,8 @@ test('a shot at a wheel causes a flat, then enough damage ignites the car', () =
   ticks(1)
   assert.ok(car.tires)
   ticks(22)
+  assert.ok(car.hp > 80)
+  ticks(155)
   assert.equal(car.hp, 0)
 })
 test('a trampoline can send a live pipe bomb high enough to spare the road', () => {

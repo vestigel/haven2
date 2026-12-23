@@ -51,7 +51,7 @@ export function flyDrone(sim: Simulation, d: Body, dt: number) {
     [...sim.bodies.values()].some(
       (b) =>
         b.id !== sim.bodies.get(d.owner)?.ride &&
-        ['car', 'train', 'block'].includes(b.kind) &&
+        ['car', 'tank', 'boss', 'train', 'block'].includes(b.kind) &&
         overlap(d, hitbox(b)),
     )
   if (impact) sim.hurt(d, 999, d.owner)

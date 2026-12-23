@@ -1,6 +1,6 @@
 # Haven 2
 
-[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. Ocean Drive is the starting point for a shared city with no missions or currency. There is no download or account sign-in.
+[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. You start at a random spot on a city sidewalk or along the island’s outer roads. The menu’s respawn option and returning after death also give you a new location. There is no download or account sign-in.
 
 ![A player standing on Ocean Drive near a yellow coupe, a ramp and the passing train](docs/ocean-drive.png)
 
@@ -29,13 +29,17 @@ Open **Online** or **Solo** in the top bar to see the player list. Pick a name a
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
-Try the yellow car beside the spawn point. Accelerate toward the striped ramp. You can shoot while driving. Aim low to puncture tires. Nearby cars can ignite one another. Wrecks clear and cars reappear at other locations after 15 real minutes. Blasts expose dirt and gravel inside craters. The ground and original surface return after 15 minutes.
+Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. You can shoot from an ordinary car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel until the ground repairs after 15 minutes.
 
-Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. A yellow ladder on the east wall leads to the roof. You can also grab it at the roof edge to climb down.
+Gold squares on the map mark three tanks. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
 
-Explosions and trains destroy building blocks. Bullets and direct vehicle impacts leave them intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. The building repairs as a unit 15 minutes after the last damage.
+A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. The token returns after 90 seconds.
 
-Ocean Drive continues into a loop through the rolling fields. The playable island spans 704 by 1,024 meters. The expanded street grid runs west past Central Station. Open the map to see the roads back into town.
+Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. Walk into the yellow ladder on the east wall to climb to the roof. You can also grab it at the roof edge to climb down.
+
+Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. The building repairs as a unit 10 minutes after the last damage.
+
+Ocean Drive continues into a loop through the rolling fields. The playable island spans 704 by 1,024 meters. The 318 by 342 meter street grid includes the North Quarter and runs west past Central Station. Open the map to see the roads back into town.
 
 Slot 4 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
 
@@ -43,11 +47,11 @@ Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a build
 
 Slot 6 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 
-Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Pedestrians stay peaceful. When damage knocks one down, they stay dead in that room. Start a new room or reload Solo for a fresh population. Other players, the train and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Pedestrians stay peaceful. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players, the train and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Central Station
 
-Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off.
+Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The first rider can use **W** and **S** to change speed. The gravity gun can lift and throw an empty train.
 
 ## Development
 
@@ -82,7 +86,8 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | --- | --- |
 | Frame loop, sound, touch and desktop controls | `src/main.ts`, `src/client/input.ts`, `src/client/audio.ts` |
 | HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
-| Terrain, spawn, ramps, modular buildings, spatial index and rail curves | `src/shared/map.ts` |
+| Terrain, ramps, modular buildings, spatial index and rail curves | `src/shared/map.ts` |
+| Spawn positions, road traffic and nuke pickup | `src/shared/spawn.ts`, `src/shared/traffic.ts`, `src/shared/nuke.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
 | Structural support, falling panels and ladder access | `src/shared/structures.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
@@ -97,7 +102,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/game.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/game.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 

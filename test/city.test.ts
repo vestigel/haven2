@@ -23,6 +23,8 @@ import { Encoder, decode } from '../src/shared/wire.ts'
 function setup() {
   const s = new Simulation(10000)
   const p = s.bodies.get(s.join('Pilot'))!
+  // These fixtures exercise specific geometry on Ocean Drive.
+  Object.assign(p, { x: 1.6, y: 0.94, z: 12 })
   const input = s.inputs.get(p.id)!
   function ticks(n: number) {
     for (let i = 0; i < n; i++) s.step()
@@ -35,9 +37,11 @@ function setup() {
   return { s, p, input, ticks, bomb }
 }
 
-test('the island and street grid double in area with working west blocks', () => {
-  assert.equal(mapWidth * mapDepth, 2 * 512 * 704)
-  assert.equal((city.east - city.west) * (city.south - city.north), 2 * 159 * 171)
+test('the street grid doubles northward while the island and existing panels stay fixed', () => {
+  assert.deepEqual([mapWidth, mapDepth], [704, 1024])
+  assert.equal((city.east - city.west) * (city.south - city.north), 2 * 318 * 171)
+  assert.ok(buildings.filter((b) => b.z < -100).length >= 18)
+  assert.equal(parts[6807].building, 34)
   assert.ok(buildings.filter((b) => b.x < -159).length >= 17)
   const { s } = setup()
   const west = [...s.bodies.values()].filter((b) => b.x < -170)
@@ -200,9 +204,11 @@ test('legacy rooms get the west fleet once and retain old damage and population'
   legacy.version = 1
   delete legacy.stationUntil
   legacy.bodies = legacy.bodies.filter(
-    (b) => !(b.kind === 'car' && b.x < -170) && !(b.kind === 'npc' && b.source >= 74),
+    (b) =>
+      !(b.kind === 'car' && (b.x < -170 || b.z < -100 || b.source >= 0)) &&
+      !(b.kind === 'npc' && b.source >= 74),
   )
-  legacy.removed = [[8, s.now + 50000]]
+  legacy.removed = [[8, s.now + 850000]]
   const load = new Simulation(s.now, legacy)
   assert.ok(load.removed.has(8))
   assert.equal(load.bodies.size, s.bodies.size - 1)

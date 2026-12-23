@@ -1,4 +1,11 @@
-import type { Body, Effect, SceneState } from '../shared/state.ts'
+import {
+  isVehicle,
+  NUKE_BLAST,
+  TANK_BLAST,
+  type Body,
+  type Effect,
+  type SceneState,
+} from '../shared/state.ts'
 import { clamp, dist, type Point } from '../shared/math.ts'
 
 const voices = [
@@ -33,6 +40,7 @@ const files = [
   ...voices,
   ...steps,
   ...Object.values(samples),
+  'explosion-big',
   'engine.wav',
   'door',
   'screech.wav',
@@ -65,6 +73,7 @@ export class Audio {
   private driving = 0
   private engineStarting = false
   private hornAfter = 0
+  private sirens: OscillatorNode[] = []
   muted = localStorage.getItem('mute') === '1'
   unlock() {
     if (this.muted) return
@@ -120,11 +129,43 @@ export class Audio {
       node.start()
     })
   }
+  // A pair of rising and falling rotary sirens, heard across the whole room.
+  private warning(remaining: number) {
+    const ctx = this.ctx
+    if (!ctx || !this.output) return
+    if (remaining <= 0 || this.muted || document.hidden) {
+      for (const tone of this.sirens) tone.stop()
+      this.sirens.length = 0
+      return
+    }
+    if (this.sirens.length) return
+    const now = ctx.currentTime,
+      duration = remaining / 1000
+    const gain = ctx.createGain()
+    gain.connect(this.output)
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(0.12, now + duration * 0.08)
+    gain.gain.setValueAtTime(0.12, now + duration * 0.92)
+    gain.gain.linearRampToValueAtTime(0, now + duration)
+    for (const frequency of [395, 513]) {
+      const tone = ctx.createOscillator()
+      tone.type = 'triangle'
+      tone.frequency.setValueAtTime(frequency, now)
+      for (let i = 1; i <= 5; i++)
+        tone.frequency.exponentialRampToValueAtTime(frequency * (i % 2 ? 1.85 : 1), now + (duration * i) / 5)
+      tone.connect(gain)
+      tone.start()
+      tone.stop(now + duration)
+      this.sirens.push(tone)
+    }
+  }
   effect(e: Effect, p: Body, yaw: number) {
     const at = e.from ?? e,
       d = dist(at, p)
     const volume = clamp(1 - d / (e.type === 'blast' ? 100 : 58), 0, 1)
     const stereo = pan(p, at, yaw)
+    if (e.type === 'blast' && e.scale >= TANK_BLAST)
+      this.play('explosion-big', e.scale === NUKE_BLAST ? Math.max(0.44, volume) : volume, stereo, 0.78)
     this.play(
       e.sound ?? samples[e.type],
       volume * (e.type === 'debris' ? 0.48 : 0.88),
@@ -172,9 +213,10 @@ export class Audio {
   }
   update(scene: SceneState, p: Body, yaw: number, paused: boolean) {
     if (!this.ctx) return
+    this.warning(scene.nuke?.remaining ?? 0)
     const ride = scene.bodies.get(p.ride)
     const silent = paused || this.muted || document.hidden || p.hp <= 0
-    this.motor(!silent && ride?.kind === 'car' ? ride : undefined)
+    this.motor(!silent && isVehicle(ride) ? ride : undefined)
     if (silent) return
     const now = this.ctx.currentTime
     const speed = Math.hypot(p.vx, p.vz)

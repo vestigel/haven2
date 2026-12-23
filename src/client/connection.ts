@@ -123,6 +123,7 @@ export class Connection {
     }
     const scene = this.scene,
       src = this.target
+    scene.nuke = src.nuke
     scene.removed = src.removed
     scene.falling = src.falling
     scene.craters = src.craters

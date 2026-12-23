@@ -2,16 +2,30 @@ import * as T from 'three'
 import { tunnel } from '../shared/subway.ts'
 import { ground, parts, type Crater } from '../shared/map.ts'
 import { dist, type Point } from '../shared/math.ts'
-import { camera, type Body, type Effect, type SceneState, type Input } from '../shared/state.ts'
+import {
+  NUKE_BLAST,
+  isVehicle,
+  camera,
+  type Body,
+  type Effect,
+  type SceneState,
+  type Input,
+} from '../shared/state.ts'
 import { architecture, partModel } from './architecture.ts'
 import { landscape } from './landscape.ts'
-import { car, train, prop } from './vehicles.ts'
+import { NuclearEffects } from './nuke.ts'
+import { tank, car, train, prop } from './vehicles.ts'
 import { person } from './people.ts'
 import { canvas, texture } from './shapes.ts'
 import { Traffic } from './traffic.ts'
 import { Resolution } from './resolution.ts'
 
-type Actor = { mesh: T.Group; key: string; update?: (dt: number, b: Body, craters: Crater[]) => void }
+type Actor = {
+  aim?: ReturnType<typeof tank>
+  mesh: T.Group
+  key: string
+  update?: (dt: number, b: Body, craters: Crater[]) => void
+}
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 // Antialiasing is fixed when the context is created. Check a small temporary
 // context first so a software renderer doesn't pay for multisampling.
@@ -29,6 +43,7 @@ function softwareRendering() {
 export class World {
   renderer: T.WebGLRenderer
   scene = new T.Scene()
+  nuclear = new NuclearEffects(this.scene)
   view = new T.PerspectiveCamera(60, 1, 0.075, 850)
   sun = new T.DirectionalLight('#fff0d9', 2.34)
   actors = new Map<number, Actor>()
@@ -138,9 +153,14 @@ export class World {
     this.scene.add(mesh)
     const actor: Actor = { mesh, key }
     switch (b.kind) {
+      case 'boss':
       case 'player':
       case 'npc':
         actor.update = person(mesh, b)
+        break
+      case 'tank':
+        mesh.scale.set(b.w / 2.8, b.h / 2.2, b.d / 5.2)
+        actor.aim = tank(mesh, b)
         break
       case 'car':
         actor.update = car(mesh, b)
@@ -177,25 +197,39 @@ export class World {
   }
   effect(e: Effect) {
     if (e.from) this.trail(e.from, e, '#ffed9a', 0.095)
+    const nuclear = e.type === 'blast' && e.scale === NUKE_BLAST
+    const size = e.type === 'blast' ? Math.max(1, e.scale / 9) : 1
+    if (nuclear) {
+      this.nuclear.blast(e)
+      if (this.view.position.distanceTo(vec(e)) < NUKE_BLAST * 2)
+        this.renderer.domElement.animate([{ filter: 'brightness(2.4)' }, { filter: 'none' }], {
+          duration: 650,
+          easing: 'ease-out',
+        })
+    }
     const fire = e.type === 'blast' || e.type === 'derail'
     if (fire)
       this.shake = Math.max(this.shake, 0.21 - Math.min(0.21, this.view.position.distanceTo(vec(e)) * 0.004))
-    const count = fire ? 88 : e.type === 'debris' ? 15 : e.type === 'hit' ? 6 : 0
+    const count = nuclear ? 320 : fire ? 88 : e.type === 'debris' ? 15 : e.type === 'hit' ? 6 : 0
     const colors = fire
       ? ['#fff5a3', '#ff8a13', '#ed3b0c', '#413845']
       : e.type === 'debris'
         ? ['#c1b49e', '#ffe1aa', '#857a73']
         : ['#fffdb1', '#ff963b']
     for (let i = 0; i < count && this.effects.length < 760; i++) {
-      const smoke = fire && i % 4 === 3
+      const cloud = nuclear && i % 3 !== 0
+      const smoke = cloud || (fire && i % 4 === 3)
+      const rise = Math.random()
+      const spread = cloud ? (i % 2 ? 18 : 4) : fire ? 17 * size : 8
+      const v = new T.Vector3(Math.random() - 0.5, rise * 0.74, Math.random() - 0.5).multiplyScalar(spread)
+      // A narrow rising column and a broader cap over the fireball.
+      if (cloud) v.y = i % 2 ? 19 + rise * 4 : rise * 19
       this.effects.push({
         pos: vec(e),
-        v: new T.Vector3(Math.random() - 0.5, Math.random() * 0.74, Math.random() - 0.5).multiplyScalar(
-          fire ? 17 : 8,
-        ),
-        color: new T.Color(colors[i % colors.length]),
-        size: (0.2 + Math.random()) * (fire ? 1.52 : e.type === 'debris' ? 0.43 : 0.09),
-        life: smoke ? 1.3 : fire ? 0.58 : 0.38,
+        v,
+        color: new T.Color(cloud ? (i % 4 ? '#594b48' : '#c3733a') : colors[i % colors.length]),
+        size: (0.2 + Math.random()) * (fire ? 1.52 * size : e.type === 'debris' ? 0.43 : 0.09),
+        life: cloud ? 2.8 : smoke ? 1.3 : fire ? 0.58 : 0.38,
         smoke,
       })
     }
@@ -217,7 +251,9 @@ export class World {
       e.v.y -= dt * (e.smoke ? 3 : 16)
       o.position.copy(e.pos)
       o.rotation.set(i, e.life * 7, i * 2)
-      o.scale.setScalar(Math.max(0, e.size * Math.min(1, e.life * 4)))
+      // Keep the view readable even at the centre of a large blast.
+      const size = Math.min(e.size, this.view.position.distanceTo(e.pos) * 0.16)
+      o.scale.setScalar(Math.max(0, size * Math.min(1, e.life * 4)))
       o.updateMatrix()
       this.sparks.setMatrixAt(i, o.matrix)
       this.sparks.setColorAt(i, e.color)
@@ -254,6 +290,7 @@ export class World {
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
     )
+    this.nuclear.draw(dt, s.nuke)
     this.traffic.mesh.count = 0
     let shadows = 0
     const o = new T.Object3D()
@@ -274,28 +311,29 @@ export class World {
       }
       const key =
         b.kind +
-        (b.kind === 'player'
-          ? b.weapon
-          : b.kind === 'car'
-            ? [b.tires, b.hp < 55, b.hp <= 0].join()
-            : b.source)
+        (b.kind === 'player' ? b.weapon : isVehicle(b) ? [b.tires, b.hp < 55, b.hp <= 0].join() : b.source)
       if (a && a.key !== key) {
         this.remove(b.id, a)
         a = undefined
       }
       a ??= this.actor(b, key)
       const g = a.mesh
-      g.visible = !(b.ride && s.bodies.get(b.ride)?.kind === 'car') && !(p === b && dist(p, eye) < 2.35)
+      g.visible = !(b.ride && isVehicle(s.bodies.get(b.ride))) && !(p === b && dist(p, eye) < 2.35)
       if (!g.visible) continue
       g.position.copy(b)
       const yaw = b.ladder ? -Math.PI / 2 : b === p ? input.yaw : b.yaw
       g.rotation.set(
-        b.kind === 'player' ? 0 : b.pitch,
+        b.kind === 'player' || b.kind === 'boss' ? 0 : b.pitch,
         b.kind === 'block' ? (parts[b.source].side * Math.PI) / 2 : -yaw,
         b.roll,
         'YXZ',
       )
       if (b === p) b.pitch = input.pitch
+      if (a.aim) {
+        const driver = b.hp && [...s.bodies.values()].find((v) => v.ride === b.id)
+        if (driver) a.aim(driver === p ? input.yaw : driver.yaw, driver === p ? input.pitch : driver.pitch)
+        else a.aim(b.yaw, b.pitch)
+      }
       a.update?.(dt, b, s.craters)
       if (b.held) {
         const other = s.bodies.get(b.held)

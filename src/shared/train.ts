@@ -1,13 +1,32 @@
 import type { Simulation } from './simulation.ts'
-import { add, angle, facing, forward, overlap, position } from './math.ts'
-import { ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
+import { clamp, add, angle, facing, forward, overlap, position } from './math.ts'
+import { parts, ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
 import { hitbox, TRAIN_SPEED } from './state.ts'
-import { impulse } from './physics.ts'
+import { integrate, impulse } from './physics.ts'
 
 export function moveTrain(sim: Simulation, dt: number) {
   const engine = sim.train[0]
-  if (sim.derailed && sim.now >= sim.derailed) sim.derailed = 0
-  if (!sim.derailed && sim.now >= sim.stationUntil) {
+  if (engine.holder) return
+  const rejoining = sim.derailed && sim.now >= sim.derailed
+  if (rejoining) {
+    sim.derailed = 0
+    sim.thrownTrain = false
+  }
+  const riders = [...sim.players()].filter((p) => p.hp && sim.bodies.get(p.ride)?.kind === 'train')
+  const driver = sim.derailed ? undefined : (riders.find((p) => p.id === engine.owner) ?? riders[0])
+  for (const car of sim.train) car.owner = driver?.id ?? 0
+  if (!driver) sim.manualSpeed = undefined
+  else {
+    const throttle = sim.inputs.get(driver.id)!.move
+    if (throttle) {
+      const current = sim.manualSpeed ?? Math.hypot(engine.vx, engine.vz)
+      sim.manualSpeed = clamp(current + throttle * dt * 7, 0, 32)
+      sim.stationUntil = 0
+    }
+  }
+  if (sim.manualSpeed !== undefined) {
+    sim.distance = (sim.distance + dt * sim.manualSpeed) % loop
+  } else if (!sim.derailed && sim.now >= sim.stationUntil) {
     const remaining = (stationDistance - sim.distance + loop) % loop
     // Brake on approach, dwell for boarding, then accelerate out of the station.
     const approach = remaining > 0 ? Math.sqrt(4 * remaining) : TRAIN_SPEED
@@ -23,7 +42,9 @@ export function moveTrain(sim: Simulation, dt: number) {
   const enclosed = sim.derailed && sim.train.some((car) => inTunnel(car.x, car.z) && car.y < 0)
   for (const b of sim.train) {
     const prev = position(b)
-    if (!sim.derailed || enclosed) {
+    if (sim.thrownTrain) {
+      integrate(b, sim, dt, (id) => id >= 0 && sim.breakPart(parts[id], 'train'))
+    } else if (!sim.derailed || enclosed) {
       const r = railPose(sim.distance - b.style * 12.1, 9)
       Object.assign(b, r)
       b.y += 2
@@ -47,7 +68,8 @@ export function moveTrain(sim: Simulation, dt: number) {
       b.roll = 0.32 * Math.sin(t * 6 + b.style)
       b.y = ground(b.x, b.z) + 2 + Math.max(0, t - 21) * 2
     }
-    if (dt) {
+    if (rejoining) b.vx = b.vy = b.vz = 0
+    else if (dt && !sim.thrownTrain) {
       b.vx = (b.x - prev.x) / dt
       b.vy = (b.y - prev.y) / dt
       b.vz = (b.z - prev.z) / dt
@@ -72,6 +94,7 @@ export function moveTrain(sim: Simulation, dt: number) {
         obj.ride = b.id
         continue
       }
+      if (obj.kind === 'player' && Math.hypot(b.vx, b.vy, b.vz) < 1) continue
       const side = (obj.x - b.x) * Math.cos(b.yaw) + (obj.z - b.z) * Math.sin(b.yaw)
       const dir = b.yaw + ((side > 0 ? 1 : -1) * Math.PI) / 2
       impulse(obj, dir, 28, 11)

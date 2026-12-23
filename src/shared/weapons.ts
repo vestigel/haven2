@@ -4,11 +4,14 @@ import { deployDrone } from './drones.ts'
 import type { Simulation } from './simulation.ts'
 import { add, facing, forward, position, rayBox, type Box, type Point } from './math.ts'
 import { nearby, surface, stairSteps, parts, type Part } from './map.ts'
-import { camera, hitbox, MAX_BOMBS, RESET, type Body, type Input, type SceneState } from './state.ts'
+import { camera, hitbox, isTank, MAX_BOMBS, type Body, type Input, type SceneState } from './state.ts'
 import { impulse } from './physics.ts'
 
-export function focus(sim: Simulation, p: Body, i: Input, limit = 120) {
+export function focus(sim: SceneState, p: Body, i: Input, limit = 120) {
   const { eye, front } = camera(sim, p, i.yaw, i.pitch)
+  return trace(sim, p, eye, front, limit)
+}
+export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit: number) {
   let distance = limit,
     object: Body | undefined,
     part: Part | undefined
@@ -51,7 +54,12 @@ export function focus(sim: Simulation, p: Body, i: Input, limit = 120) {
 // Sweep the carried footprint, rather than teleporting it through a wall when
 // the player swings the camera. A small tolerance allows adjacent masonry to slide.
 export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
-  const target = add({ ...position(p), y: p.y + 1.1 }, forward(i.yaw, i.pitch), p.ride ? 7 : 4.6)
+  const start = position(b)
+  const target = add(
+    { ...position(p), y: p.y + 1.1 },
+    forward(i.yaw, i.pitch),
+    b.kind === 'train' ? 11 : p.ride ? 7 : 4.6,
+  )
   const box = hitbox(b)
   const motion = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
   const reach = Math.max(Math.abs(motion.x), Math.abs(motion.z)) * 0.32 + Math.max(box.w, box.d) / 2
@@ -98,6 +106,14 @@ export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
   } else sweep(motion)
   b.y = Math.max(b.y, surface(b.x, b.z, sim.craters, b.y) + b.h / 2 + 0.18)
   b.vx = b.vy = b.vz = 0
+  if (b.kind === 'train') {
+    for (const car of sim.train) {
+      if (car === b) continue
+      car.x += b.x - start.x
+      car.y += b.y - start.y
+      car.z += b.z - start.z
+    }
+  }
 }
 export function release(sim: Simulation, p: Body, launch: boolean) {
   const b = sim.bodies.get(p.held)
@@ -108,7 +124,7 @@ export function release(sim: Simulation, p: Body, launch: boolean) {
   if (launch) {
     const i = sim.inputs.get(p.id)!
     impulse(b, i.yaw, 37 * Math.cos(i.pitch), 36 * Math.sin(i.pitch) + 4)
-    if (b.kind !== 'bomb') b.owner = p.id
+    if (b.kind !== 'bomb' && b.kind !== 'train') b.owner = p.id
     if (b.kind === 'npc') {
       b.stun = 2
     }
@@ -143,16 +159,31 @@ export function release(sim: Simulation, p: Body, launch: boolean) {
     }
     b.y = y + b.h / 2
   }
+  if (b.kind === 'train') {
+    for (const car of sim.train) Object.assign(car, { holder: 0, vx: b.vx, vy: b.vy, vz: b.vz })
+    sim.thrownTrain = true
+    sim.derailed = sim.now + 23000
+    sim.fx('derail', b)
+  }
 }
 export function hold(sim: Simulation, p: Body, b: Body) {
   if (
+    p.held ||
     b.kind === 'player' ||
-    b.kind === 'train' ||
+    b.kind === 'boss' ||
     b.kind === 'drone' ||
     b.holder ||
     [...sim.players()].some((q) => q.ride === b.id)
   )
     return
+  if (b.kind === 'train') {
+    if ([...sim.players()].some((q) => sim.bodies.get(q.ride)?.kind === 'train')) return
+    sim.derailed = 0
+    sim.thrownTrain = false
+    sim.manualSpeed = undefined
+    for (const car of sim.train)
+      Object.assign(car, { holder: p.id, owner: 0, grounded: false, vx: 0, vy: 0, vz: 0 })
+  }
   if (b.kind === 'bomb') detach(b)
   b.holder = p.id
   p.held = b.id
@@ -169,41 +200,50 @@ export function armedBombs(scene: SceneState, owner: number) {
   return bombs
 }
 
+export function bulletDamage(object: Body, damage: number) {
+  return damage * (isTank(object) ? 0.05 : object.kind === 'car' ? 0.1 : 1)
+}
 export function shoot(sim: Simulation, p: Body, i: Input) {
-  p.cooldown = [0.27, 0.105, 0.88, 0.66, 0.32, 0.6][p.weapon]
+  const ride = sim.bodies.get(p.ride)
+  const tank = isTank(ride)
+  const weapon = tank ? 2 : i.weapon
+  p.cooldown = tank ? 1.25 : [0.27, 0.105, 0.88, 0.66, 0.32, 0.6][weapon]
   if (p.held) {
-    release(sim, p, true)
+    release(sim, p, !tank)
     return
   }
-  if (i.weapon === 5) {
+  if (weapon === 5) {
     deployDrone(sim, p)
     return
   }
-  if (i.weapon === 3 && armedBombs(sim, p.id).length >= MAX_BOMBS) return
-  const { point, object, part } = focus(sim, p, i, i.weapon === 4 ? 28 : 130)
-  if (i.weapon === 4) {
+  if (weapon === 3 && armedBombs(sim, p.id).length >= MAX_BOMBS) return
+  const { point, object, part } = focus(sim, p, i, weapon === 4 ? 28 : 130)
+  if (weapon === 4) {
     if (object) hold(sim, p, object)
     else if (part) {
       sim.breakPart(part, 'grab')
       const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
       b.source = part.id
-      b.until = sim.now + RESET
+      b.until = sim.removed.get(part.id)!
       hold(sim, p, b)
     }
     return
   }
-  const from = add(
-    add({ ...position(p), y: p.y + 0.49 }, forward(i.yaw + Math.PI / 2), 0.37),
-    forward(i.yaw, i.pitch),
-    0.68,
-  )
+  const from =
+    tank && ride
+      ? add({ ...position(ride), y: ride.y + 0.95 }, forward(i.yaw, i.pitch), 1.4)
+      : add(
+          add({ ...position(p), y: p.y + 0.49 }, forward(i.yaw + Math.PI / 2), 0.37),
+          forward(i.yaw, i.pitch),
+          0.68,
+        )
   const yaw = facing(from, point),
     pitch = Math.atan2(point.y - from.y, Math.hypot(point.x - from.x, point.z - from.z))
-  if (i.weapon === 2 || i.weapon === 3) {
-    const rocket = i.weapon === 2,
-      b = sim.create(rocket ? 'rocket' : 'bomb', from.x, from.y, from.z, 0.22, 0.22, 0.22)
+  if (weapon === 2 || weapon === 3) {
+    const rocket = weapon === 2,
+      b = sim.create(rocket ? 'rocket' : 'bomb', from.x, from.y, from.z, 0.22, 0.22, 0.22, tank ? 1 : 0)
     const v = forward(yaw, pitch + (rocket ? 0 : 0.27)),
-      speed = rocket ? 53 : 21
+      speed = tank ? 78 : rocket ? 53 : 21
     b.vx = v.x * speed
     b.vy = v.y * speed
     b.vz = v.z * speed
@@ -213,14 +253,15 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     if (rocket) b.until = sim.now + 3200
     sim.fx(rocket ? 'launch' : 'throw', from)
   } else {
-    sim.fx('shot', point, 1, from, i.weapon === 1 ? 'rifle' : undefined)
+    sim.fx('shot', point, 1, from, weapon === 1 ? 'rifle' : undefined)
     if (object) {
       if (object.kind === 'car' && point.y < object.y - 0.06) {
         const side = (point.x - object.x) * Math.cos(object.yaw) + (point.z - object.z) * Math.sin(object.yaw)
         const rear = (point.z - object.z) * Math.cos(object.yaw) - (point.x - object.x) * Math.sin(object.yaw)
         object.tires |= (side > 0 ? 2 : 1) * (rear > 0 ? 4 : 1)
       }
-      sim.hurt(object, i.weapon === 0 ? 42 : 24, p.id)
+      const damage = weapon === 0 ? 42 : 24
+      sim.hurt(object, bulletDamage(object, damage), p.id)
       if (object.kind === 'npc') impulse(object, yaw, 6, 3)
     }
     if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part, 'bullet')
@@ -230,7 +271,9 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
         point,
         1,
         undefined,
-        object?.kind === 'player' || object?.kind === 'npc' ? 'flesh_hit' : undefined,
+        object?.kind === 'player' || object?.kind === 'npc' || object?.kind === 'boss'
+          ? 'flesh_hit'
+          : undefined,
       )
   }
 }

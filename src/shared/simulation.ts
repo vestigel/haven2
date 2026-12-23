@@ -1,6 +1,10 @@
-import { followBomb } from './bombs.ts'
+import { hunt, marshal } from './boss.ts'
+import { clear, playerSpawn } from './spawn.ts'
+import { circuits, trafficCar, cruise } from './traffic.ts'
+import { hideNuke, updateNuke } from './nuke.ts'
+import { detach, followBomb } from './bombs.ts'
 import { inTunnel, onStairs, opening, nearSubway, tunnel } from './subway.ts'
-import { collapse, dropPanels, ladderNear } from './structures.ts'
+import { collapse, dropPanels, climb } from './structures.ts'
 import { walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { moveTrain } from './train.ts'
@@ -11,8 +15,9 @@ import {
   surface,
   nearby,
   parts,
-  ladders,
-  spawn,
+  buildingParts,
+  city,
+  northAvenues,
   initialDistance,
   westStreets,
   streets,
@@ -26,6 +31,12 @@ import {
   idle,
   MOVE_SCALE,
   RESET,
+  RESPAWN,
+  isTank,
+  isVehicle,
+  BUILDING_RESET,
+  TANK_BLAST,
+  type Nuke,
   skinTones,
   STEP,
   type Body,
@@ -40,7 +51,7 @@ const placements = [
   [-6, 1, 1, Math.PI],
   [-6, -10, 2, Math.PI],
   [6, -34, 4, 0],
-  [-11, 36, 5, Math.PI / 2],
+  [-11, 38.5, 5, Math.PI / 2],
   [6, 49, 3, 0],
   [-59, -12, 6, 0],
   [-47, 3, 4, 0],
@@ -64,6 +75,10 @@ export type Save = {
   craters: Crater[]
   seq: number
   distance: number
+  thrownTrain?: boolean
+  bossReturnsAt?: number
+  nukeReady?: number
+  pickup?: Nuke
   stationUntil?: number
   derailed: number
 }
@@ -81,18 +96,32 @@ export class Simulation implements SceneState {
   now: number
   seq = 0
   distance = initialDistance
+  thrownTrain = false
+  bossReturnsAt = 0
+  manualSpeed?: number
+  nuke?: Nuke
+  launchAt = 0
+  nukeReady = 0
   stationUntil = 0
   derailed = 0
   train: Body[] = []
   constructor(now = Date.now(), save?: Save) {
     this.now = now
-    if (save?.version === 1 || save?.version === 2) {
+    if (save && [1, 2, 3, 4].includes(save.version)) {
       this.seq = save.seq
+      this.thrownTrain = !!save.thrownTrain
+      this.bossReturnsAt = save.bossReturnsAt ?? 0
+      this.nukeReady = save.nukeReady ?? 0
+      this.nuke = save.pickup ?? (this.nukeReady <= now ? hideNuke() : undefined)
       // The old loop had a different origin, so resume legacy trains on Ocean Drive.
       this.distance = save.version === 1 ? initialDistance : save.distance
       this.stationUntil = save.stationUntil ?? 0
       this.derailed = save.derailed
       this.removed = new Map(save.removed)
+      if (save.version < 3) {
+        for (const [id, until] of this.removed)
+          if (parts[id]?.building >= 0) this.removed.set(id, until - RESET + BUILDING_RESET)
+      }
       this.craters = save.craters
       let count = 0
       for (const b of save.bodies) {
@@ -106,6 +135,16 @@ export class Simulation implements SceneState {
         if (b.kind === 'pad' && b.x === -96 && b.z === 18) b.x = -94
         b.ladder = 0
         b.target ??= 0
+        if (save.version < 3 && b.kind === 'block' && parts[b.source]?.building >= 0)
+          b.until -= RESET - BUILDING_RESET
+        if (save.version < 4) {
+          // The old wreck deadline was 15 minutes and dead pedestrians had no timer.
+          if (!b.hp && isVehicle(b)) b.until += RESPAWN - RESET
+          if (b.kind === 'car' && b.x === -11 && b.z === 36) b.z = 38.5
+          if (b.kind === 'pad' && Math.abs(b.x + 5.1) < 0.1 && Math.abs(b.z - 22.9) < 0.1) b.x = -10
+          if (b.kind === 'npc' && b.hp && b.z < -120 && routes[count])
+            Object.assign(b, pedestrian(b.id, count))
+        }
         if (b.kind === 'npc') {
           if (b.hp > 0 && !routes[b.source] && routes[count]) Object.assign(b, pedestrian(b.id, count))
           count++
@@ -114,6 +153,7 @@ export class Simulation implements SceneState {
         if (b.kind === 'train') this.train.push(b)
       }
       if (save.version === 1) this.westCars()
+      if (save.version < 4) this.expandFleet()
       this.populate(count)
       this.restore()
       for (const id of this.removed.keys()) if (parts[id]?.building >= 0) this.damaged.add(parts[id].building)
@@ -140,9 +180,12 @@ export class Simulation implements SceneState {
     for (let i = 0; i < 9; i++) {
       const x = -150 + this.rng() * 164,
         z = -110 + this.rng() * 220
-      if (nearby(x, z, 2).size === 0) this.create('pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8)
+      if (Math.abs(x) > 8 && nearby(x, z, 2).size === 0)
+        this.create('pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8)
     }
     this.westCars()
+    this.expandFleet()
+    this.nuke = hideNuke()
     this.populate(0)
     for (let i = 0; i < 5; i++) this.train.push(this.create('train', 0, 2, 0, 3.65, 4, 11.8, i))
     moveTrain(this, 0)
@@ -161,7 +204,39 @@ export class Simulation implements SceneState {
       }
     }
   }
+  expandFleet() {
+    for (const [i, x] of streets.entries()) {
+      for (const [j, z] of northAvenues.entries()) {
+        const side = (i + j) % 2 ? -1 : 1
+        const spot = { x: x + side * 6, y: 0.74, z: z + 24 }
+        if (!clear(this, spot, 2)) continue
+        const car = this.create('car', spot.x, spot.y, spot.z, 2, 1.48, 4.45, (i + j) % 7)
+        car.yaw = side === 1 ? 0 : Math.PI
+      }
+    }
+    if (![...this.bodies.values()].some(isTank))
+      for (const [x, z] of [
+        [-312, 3],
+        [-100, -213],
+        [-206, -158],
+      ])
+        this.create('tank', x, 1.35, z, 3.5, 2.7, 6)
+    for (const route of circuits.keys()) {
+      for (let leg = 0; leg < 4; leg++) {
+        for (const fraction of [0.26, 0.74]) {
+          const car = trafficCar(++this.seq, route, leg, fraction, this.seq % 7)
+          this.bodies.set(car.id, car)
+        }
+      }
+    }
+  }
+  spawnBoss() {
+    this.bossReturnsAt = 0
+    const boss = marshal(++this.seq)
+    this.bodies.set(boss.id, boss)
+  }
   populate(start: number) {
+    if (!this.bossReturnsAt && ![...this.bodies.values()].some((b) => b.kind === 'boss')) this.spawnBoss()
     for (let i = start; i < routes.length; i++) {
       const n = pedestrian(++this.seq, i)
       this.bodies.set(n.id, n)
@@ -169,7 +244,11 @@ export class Simulation implements SceneState {
   }
   save(): Save {
     return {
-      version: 2,
+      version: 4,
+      thrownTrain: this.thrownTrain,
+      bossReturnsAt: this.bossReturnsAt,
+      nukeReady: this.nukeReady,
+      pickup: this.nuke && !this.nuke.target ? { ...this.nuke } : undefined,
       seq: this.seq,
       distance: this.distance,
       stationUntil: this.stationUntil,
@@ -187,12 +266,12 @@ export class Simulation implements SceneState {
     return b
   }
   join(name: string, tone = -1) {
-    const i = this.inputs.size,
+    const spawn = playerSpawn(this),
       p = this.create(
         'player',
-        spawn.x - (i % 4) * 1.5,
+        spawn.x,
         spawn.y,
-        spawn.z + Math.floor(i / 4) * 2,
+        spawn.z,
         0.72,
         1.88,
         0.72,
@@ -212,6 +291,7 @@ export class Simulation implements SceneState {
     for (const b of this.bodies.values())
       if (b.kind === 'drone' && (b.owner === id || b.target === id)) this.bodies.delete(b.id)
     this.queuedFire.delete(id)
+    if (this.nuke?.target === id || this.nuke?.owner === id) this.nuke = hideNuke()
   }
   input(id: number, i: Input) {
     const old = this.inputs.get(id)
@@ -241,12 +321,21 @@ export class Simulation implements SceneState {
     for (const id of this.damaged) collapse(this, id)
     this.damaged.clear()
   }
-  breakPart(p: Part, cause: 'blast' | 'train' | 'grab' | 'impact' | 'bullet') {
+  breakPart(p: Part, cause: 'crush' | 'blast' | 'train' | 'grab' | 'impact' | 'bullet') {
     if (this.removed.has(p.id) || (p.building >= 0 && (cause === 'bullet' || cause === 'impact')))
       return false
     if (p.building >= 0) this.damaged.add(p.building)
-    this.removed.set(p.id, this.now + RESET)
-    if (cause !== 'grab') this.fx('debris', p, p.kind === 'wall' ? 2 : 1)
+    this.removed.set(p.id, this.now + (p.building >= 0 ? BUILDING_RESET : RESET))
+    if (cause !== 'grab' && this.effects.length < 80) this.fx('debris', p, p.kind === 'wall' ? 2 : 1)
+    return true
+  }
+  crush(b: Body, part: Part) {
+    if (part.building < 0) return this.breakPart(part, 'impact')
+    if (b.kind === 'boss') {
+      for (const wall of buildingParts[part.building])
+        if (!wall.level && wall.kind === 'wall') this.breakPart(wall, 'crush')
+    }
+    this.breakPart(part, 'crush')
     return true
   }
   hurt(b: Body, amount: number, owner: number, cause: 'train' | 'blast' | 'normal' = 'normal') {
@@ -278,13 +367,19 @@ export class Simulation implements SceneState {
       return
     }
     if (b.kind === 'npc') {
-      b.until = 0
+      b.until = this.now + RESPAWN
       b.stun = 0
       return
     }
-    if (b.kind === 'car') {
-      b.until = this.now + RESET
-      b.tires = 15
+    if (b.kind === 'boss') {
+      this.bodies.delete(b.id)
+      this.bossReturnsAt = this.now + 600000
+      this.fx('blast', b, 6)
+      return
+    }
+    if (isVehicle(b)) {
+      b.until = this.now + RESPAWN
+      if (b.kind === 'car') b.tires = 15
       for (const p of this.players())
         if (p.ride === b.id) {
           p.ride = 0
@@ -295,10 +390,12 @@ export class Simulation implements SceneState {
       return
     }
     this.bodies.delete(b.id)
-    if (b.kind === 'drone' || b.kind === 'rocket') this.explode(b, b.kind === 'drone' ? 6 : 8, owner)
+    if (b.kind === 'rocket' && b.style === 1) this.explode(b, TANK_BLAST, owner, 1.6)
+    else if (b.kind === 'drone' || b.kind === 'rocket') this.explode(b, b.kind === 'drone' ? 6 : 8, owner)
     else this.fx('debris', b)
   }
-  explode(at: Point, radius: number, owner: number) {
+  explode(at: Point, radius: number, owner: number, damage = 1) {
+    const source = 'kind' in at ? at.kind : undefined
     this.fx('blast', at, radius)
     const below = (at.y < tunnel.ceiling && inTunnel(at.x, at.z)) || opening(at.x, at.z)
     const floor = ground(at.x, at.z, this.craters)
@@ -315,9 +412,19 @@ export class Simulation implements SceneState {
       const d = dist(at, b)
       if (d >= radius) continue
       const power = 1 - d / radius
-      impulse(b, facing(at, b), power * 19, power * 12)
+      if (source === 'car' && b.kind === 'player') continue
+      const jump =
+        source === 'rocket' &&
+        b.kind === 'player' &&
+        b.id === owner &&
+        !b.ride &&
+        !b.ladder &&
+        b.y - at.y > 0.45 &&
+        d < 3.2
+      if (jump) impulse(b, facing(at, b), power * 4, 17 + 6 * power)
+      else impulse(b, facing(at, b), power * 19, power * 12)
       if (b.hp <= 0) continue
-      const amount = (b.kind === 'car' ? 285 : 145) * power
+      const amount = (isVehicle(b) ? 285 : 145) * power * damage
       this.hurt(b, amount, owner, 'blast')
     }
   }
@@ -328,7 +435,13 @@ export class Simulation implements SceneState {
     }
   }
   restore() {
-    for (const [id, time] of this.removed) if (time <= this.now) this.removed.delete(id)
+    if (this.bossReturnsAt && this.bossReturnsAt <= this.now) this.spawnBoss()
+    for (const [id, time] of this.removed)
+      if (time <= this.now) {
+        this.removed.delete(id)
+        this.falling.delete(id)
+        this.landing.delete(id)
+      }
     if (this.craters.some((c) => c.until <= this.now))
       this.craters = this.craters.filter((c) => c.until > this.now)
     for (const b of this.bodies.values()) {
@@ -340,32 +453,47 @@ export class Simulation implements SceneState {
         this.bodies.delete(b.id)
       }
       if (b.hp > 0 || b.until > this.now) continue
-      if (b.kind === 'player')
-        Object.assign(b, body(b.id, 'player', spawn.x, spawn.y, spawn.z, 0.72, 1.88, 0.72, b.style), {
-          name: b.name,
-          immune: 5,
-          weapon: b.weapon,
-        })
-      if (b.kind === 'car') {
-        if (b.holder) {
-          const holder = this.bodies.get(b.holder)
-          if (holder) release(this, holder, false)
-        }
-        for (let i = 0; i < 50; i++) {
-          const x = streets[Math.floor(this.rng() * streets.length)] + (i % 2 ? 6 : -6),
-            z = this.rng() * 171 - 84
-          if (
-            Math.abs(z + 46) < 5 ||
-            avenues.some((a) => Math.abs(a - z) < 9) ||
-            [...this.bodies.values()].some((v) => dist(v, { x, y: 1, z }) < 6)
-          )
-            continue
-          Object.assign(b, body(b.id, 'car', x, 0.74, z, 2, 1.48, 4.45, b.style), {
-            yaw: i % 2 ? 0 : Math.PI,
-          })
-          break
-        }
+      if (b.kind === 'player') this.respawn(b, 5)
+      if (isVehicle(b) || b.kind === 'npc') this.replace(b)
+    }
+  }
+  respawn(p: Body, immune: number) {
+    release(this, p, false)
+    const spawn = playerSpawn(this, p)
+    Object.assign(p, body(p.id, 'player', spawn.x, spawn.y, spawn.z, 0.72, 1.88, 0.72, p.style), {
+      name: p.name,
+      immune,
+      weapon: p.weapon,
+    })
+  }
+  replace(b: Body) {
+    const holder = this.bodies.get(b.holder)
+    if (holder) release(this, holder, false)
+    for (const bomb of this.bodies.values()) if (bomb.kind === 'bomb' && bomb.target === b.id) detach(bomb)
+    const attempts = b.kind === 'npc' ? routes.length : 100
+    const start = Math.floor(this.rng() * attempts)
+    for (let i = 0; i < attempts; i++) {
+      let next: Body
+      if (b.kind === 'npc') {
+        next = pedestrian(b.id, (start + i) % routes.length, this.rng() * 1.6 - 0.8)
+        next.style = b.style
+      } else if (circuits[b.source]) {
+        next = trafficCar(b.id, b.source, (start + i) % 4, 0.1 + this.rng() * 0.8, b.style)
+      } else {
+        const side = i % 2 ? -1 : 1
+        const x = streets[(start + i) % streets.length] + side * 6
+        const z = city.north + this.rng() * (city.south - city.north)
+        if (Math.abs(z + 46) < 7 || avenues.some((a) => Math.abs(a - z) < 12)) continue
+        next = body(b.id, b.kind, x, b.h / 2, z, b.w, b.h, b.d, b.style)
+        next.yaw = side > 0 ? 0 : Math.PI
       }
+      if (
+        Math.hypot(b.x - next.x, b.z - next.z) < 35 ||
+        !clear(this, next, b.kind === 'npc' ? 0.65 : next.d / 2)
+      )
+        continue
+      Object.assign(b, next)
+      return
     }
   }
   interact(p: Body) {
@@ -380,22 +508,22 @@ export class Simulation implements SceneState {
       p.vy = 3
       return
     }
-    const ladder = ladderNear(this, p)
-    if (ladder) {
-      p.ladder = ladder
-      return
-    }
     const b = usable(this, p)
     if (b?.kind === 'pad') {
       hold(this, p, b)
       return
     }
-    if (b) p.ride = b.id
+    if (b) {
+      if (b.kind === 'car') b.target = 0
+      p.ride = b.id
+      if (b.kind === 'train' && !this.train[0].owner && !this.derailed)
+        for (const car of this.train) car.owner = p.id
+    }
   }
   player(p: Body, i: Input, dt: number) {
     if (i.detonate) {
       i.detonate = false
-      if (p.hp > 0) this.clearBombs(p.id, true)
+      if (p.hp > 0 && !isTank(this.bodies.get(p.ride))) this.clearBombs(p.id, true)
     }
     if (p.hp <= 0) return
     p.immune -= dt
@@ -403,50 +531,24 @@ export class Simulation implements SceneState {
     p.weapon = i.weapon
     p.yaw = i.yaw
     p.pitch = i.pitch
-    if (i.respawn) {
-      release(this, p, false)
-      p.ride = p.ladder = 0
-      Object.assign(p, spawn, { vx: 0, vy: 0, vz: 0, hp: 100, immune: 3 })
-    }
-    if (p.ladder && (i.use || i.jump)) {
-      p.ladder = 0
-      p.vx = 3
-      p.vy = i.jump ? 6 : 0
-      i.use = i.jump = false
+    if (i.respawn) this.respawn(p, 3)
+    if (climb(this, p, i, dt)) {
+      this.queuedFire.delete(p.id)
+      i.use = i.jump = i.drop = i.respawn = false
+      return
     }
     if (i.use) this.interact(p)
-    if (p.ladder) {
-      const l = ladders[p.ladder - 1]
-      if (l.anchors.some((id) => this.removed.has(id))) p.ladder = 0
-      else {
-        const feet = p.y - p.h / 2 + i.move * dt * 4.8
-        p.x = l.x
-        p.z = l.z
-        p.vx = p.vz = 0
-        p.vy = i.move * 4.8
-        p.y = feet + p.h / 2
-        p.grounded = false
-        if ((feet >= l.top && i.move > 0) || (feet <= ground(l.x, l.z, this.craters) && i.move < 0)) {
-          p.x += i.move > 0 ? -1.45 : 0.7
-          p.y = (i.move > 0 ? l.top : ground(p.x, p.z, this.craters)) + p.h / 2
-          p.ladder = 0
-          p.vy = 0
-        }
-        this.queuedFire.delete(p.id)
-        i.use = i.jump = i.drop = i.respawn = false
-        return
-      }
-    }
     if (i.drop) release(this, p, false)
     const ride = this.bodies.get(p.ride)
+    if (isTank(ride)) p.weapon = 2
     if (ride) {
-      if (ride.kind === 'car') {
+      if (isVehicle(ride)) {
         drive(ride, i.move, i.strafe, i.brake || i.jump, dt)
         ride.owner = p.id
       }
       p.x = ride.x
       p.z = ride.z
-      p.y = ride.y + ride.h / 2 + (ride.kind === 'car' ? -0.35 : p.h / 2)
+      p.y = ride.y + ride.h / 2 + (isVehicle(ride) ? -0.35 : p.h / 2)
       p.vx = ride.vx
       p.vy = ride.vy
       p.vz = ride.vz
@@ -478,6 +580,8 @@ export class Simulation implements SceneState {
     dropPanels(this, dt)
     for (const p of this.players()) this.player(p, this.inputs.get(p.id)!, dt)
     this.resolveSupport()
+    updateNuke(this)
+    const driven = new Set([...this.players()].map((p) => p.ride))
     const cars: Body[] = []
     for (const b of this.bodies.values()) {
       if (b.holder || b.kind === 'train' || b.kind === 'player') continue
@@ -511,10 +615,14 @@ export class Simulation implements SceneState {
         }
         continue
       }
-      if (b.kind === 'car') {
+      if (isVehicle(b)) {
         cars.push(b)
-        if (![...this.players()].some((p) => p.ride === b.id)) drive(b, 0, 0, false, dt)
+        if (!driven.has(b.id)) {
+          if (b.target && circuits[b.source]) cruise(b, this, dt)
+          else drive(b, 0, 0, false, dt)
+        }
       }
+      if (b.kind === 'boss') hunt(this, b, dt)
       if (b.kind === 'npc') walk(b, dt)
       if ((b.kind === 'block' || b.kind === 'npc') && b.owner && velocity(b) > 9) {
         for (const v of this.bodies.values()) {
@@ -524,7 +632,7 @@ export class Simulation implements SceneState {
             v.ride ||
             v.holder ||
             !v.hp ||
-            !['car', 'npc', 'player'].includes(v.kind)
+            !['car', 'tank', 'boss', 'npc', 'player'].includes(v.kind)
           )
             continue
           if (!overlap(hitbox(v), b)) continue
@@ -544,8 +652,10 @@ export class Simulation implements SceneState {
       if (
         integrate(b, this, dt, (id, speed) => {
           if (b.kind === 'npc' && speed > 9) this.hurt(b, speed, b.owner)
-          if (speed > 9 && (b.kind === 'car' || b.kind === 'block')) {
-            if (b.kind === 'car') {
+          if (b.hp && id >= 0 && speed > 0.01 && (isTank(b) || b.kind === 'boss'))
+            return this.crush(b, parts[id])
+          if (speed > 9 && (isVehicle(b) || b.kind === 'block')) {
+            if (isVehicle(b)) {
               this.fx('crash', b, 1, undefined, speed > 18 ? 'crash_heavy' : undefined)
               this.hurt(b, speed * 1.55, b.owner)
             }
@@ -561,6 +671,7 @@ export class Simulation implements SceneState {
         this.fx('bounce', b)
       if (hardLanding && b.grounded) this.hurt(b, 100, b.owner)
     }
+    this.resolveSupport()
     for (const a of cars)
       for (const b of this.bodies.values()) {
         if (
@@ -569,24 +680,27 @@ export class Simulation implements SceneState {
           b.ride ||
           a === b ||
           Math.abs(a.x - b.x) > 6 ||
-          !['car', 'npc', 'player'].includes(b.kind) ||
-          (b.kind === 'car' && b.id < a.id)
+          !['car', 'tank', 'boss', 'npc', 'player'].includes(b.kind) ||
+          (isVehicle(b) && b.id < a.id)
         )
           continue
         const shape = hitbox(a),
           other = hitbox(b)
         if (!overlap(shape, other)) continue
-        if (b.kind !== 'car' && b.y > a.y + a.h * 0.5 + 0.43 && b.vy <= 0) {
+        if (!isVehicle(b) && b.kind !== 'boss' && b.y > a.y + a.h * 0.5 + 0.43 && b.vy <= 0) {
           b.y = a.y + a.h * 0.5 + b.h * 0.5
           b.grounded = true
           b.vy = 0
           continue
         }
-        const yaw = facing(a, b),
-          nx = Math.sin(yaw),
-          nz = -Math.cos(yaw)
+        const dx = (shape.w + other.w) / 2 - Math.abs(b.x - a.x)
+        const dz = (shape.d + other.d) / 2 - Math.abs(b.z - a.z)
+        const nx = dx < dz ? Math.sign(b.x - a.x) : 0
+        const nz = dx < dz ? 0 : Math.sign(b.z - a.z)
+        const yaw = Math.atan2(nx, -nz)
+        const toward = a.vx * nx + a.vz * nz
         const speed = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz
-        const mass = b.kind === 'car' ? 1 : 0.065
+        const mass = isVehicle(b) ? 1 : 0.065
         const j = (Math.max(speed, 0) * 1.43) / (1 + mass)
         b.vx += nx * j
         b.vz += nz * j
@@ -596,14 +710,15 @@ export class Simulation implements SceneState {
         b.z += nz * 0.2
         a.x -= nx * 0.2 * mass
         a.z -= nz * 0.2 * mass
-        if (speed > 6) {
-          this.hurt(b, speed * (mass === 1 ? 2.4 : 6), a.owner)
+        const impact = b.kind === 'player' ? (toward >= 12 && speed > 0 ? toward : 0) : speed
+        if (impact > 6) {
+          this.hurt(b, impact * (mass === 1 ? 2.4 : 6), a.owner)
           if (mass === 1) {
-            this.fx('crash', a, 1, undefined, speed > 18 ? 'crash_heavy' : undefined)
+            this.fx('crash', a, 1, void 0, speed > 18 ? 'crash_heavy' : void 0)
             a.spin += Math.sin(yaw - a.yaw) * speed * 0.22
             b.spin -= Math.sin(yaw - b.yaw) * speed * 0.22
             this.hurt(a, speed * 2.4, b.owner)
-          } else b.vy = speed * 0.47
+          } else b.vy = impact * 0.47
         }
       }
     // Resolve mounts after all hosts have moved, even for a later-joining player.
@@ -618,11 +733,11 @@ export function usable(s: SceneState, p: Body) {
   let nearest: Body | undefined,
     best = 6.4
   for (const b of s.bodies.values()) {
-    if (b.hp <= 0 || b.holder || !['pad', 'car', 'train'].includes(b.kind)) continue
+    if (b.hp <= 0 || b.holder || !['pad', 'car', 'tank', 'train'].includes(b.kind)) continue
     // Keep the street and the platform separate even directly above a carriage.
     if (b.kind === 'train' && (Math.abs(p.y - b.y) > 6 || onStairs(p.x, p.z))) continue
     const d = dist(p, b) - (b.kind === 'train' ? 5 : 0)
-    if (d < best && !(b.kind === 'car' && [...s.bodies.values()].some((v) => v.ride === b.id))) {
+    if (d < best && !(isVehicle(b) && [...s.bodies.values()].some((v) => v.ride === b.id))) {
       best = d
       nearest = b
     }

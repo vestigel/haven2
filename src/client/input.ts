@@ -1,5 +1,5 @@
 import { angle, clamp } from '../shared/math.ts'
-import { idle, weapons, type Body } from '../shared/state.ts'
+import { isVehicle, isTank, idle, weapons, type Body } from '../shared/state.ts'
 export const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
 const motionKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 export class Controls {
@@ -9,6 +9,7 @@ export class Controls {
   look = 0
   paused = false
   firstFire = false
+  inTank = false
   stick = { x: 0, y: 0 }
   constructor(canvas: HTMLCanvasElement, menu: (tab: string) => void, sound: () => void) {
     this.canvas = canvas
@@ -22,7 +23,7 @@ export class Controls {
         i.fire = true
         this.firstFire = true
       }
-      if (/^Digit[1-9]$/.test(code) && Number(code.at(-1)) <= weapons.length)
+      if (!this.inTank && /^Digit[1-9]$/.test(code) && Number(code.at(-1)) <= weapons.length)
         i.weapon = Number(code.at(-1)) - 1
     }
     const aim = (dx: number, dy: number) => {
@@ -70,7 +71,7 @@ export class Controls {
     })
     window.addEventListener('blur', () => this.reset())
     canvas.addEventListener('wheel', (e) => {
-      if (!this.paused) cycle(Math.sign(e.deltaY))
+      if (!this.paused && !this.inTank) cycle(Math.sign(e.deltaY))
     })
     canvas.addEventListener('contextmenu', (e) => e.preventDefault())
     const pointers = new Map<number, { x: number; y: number }>()
@@ -185,6 +186,7 @@ export class Controls {
     this.stick = { x: 0, y: 0 }
   }
   frame(dt: number, ride?: Body) {
+    this.inTank = isTank(ride)
     const i = this.state,
       down = (s: string) => Number(this.keys.has(s))
     i.move = clamp(down('KeyW') - down('KeyS') - this.stick.y, -1, 1)
@@ -198,9 +200,9 @@ export class Controls {
       i.pitch = clamp(i.pitch + dy * dt * 1.7, -1.31, 1.2)
       this.look = performance.now()
     }
-    if (ride?.kind === 'car' && performance.now() - this.look > 1550 && !i.fire) {
+    if (isVehicle(ride) && performance.now() - this.look > 1550 && !i.fire) {
       i.yaw = angle(i.yaw, ride.yaw, Math.min(1, dt * 6))
-      i.pitch += (-0.31 - i.pitch) * dt * 3
+      i.pitch += ((this.inTank ? -0.11 : -0.31) - i.pitch) * dt * 3
     }
     return i
   }

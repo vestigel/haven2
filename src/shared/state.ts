@@ -14,6 +14,15 @@ export const skinTones = [
   '#53352e',
 ]
 export const colors = ['#ffbd16', '#19bdcf', '#f44033', '#8a72f6', '#fd7650', '#4ab06d', '#eff6fc']
+export const TANK_HP = 100_000
+export const BOSS_HP = 2400
+export const BUILDING_RESET = 600_000
+export const TANK_BLAST = 17
+export const NUKE_BLAST = 36
+export const isTank = (b?: Body) => b?.kind === 'tank'
+export const isVehicle = (b?: Body): b is Body & { kind: 'tank' | 'car' } =>
+  b?.kind === 'car' || b?.kind === 'tank'
+export const RESPAWN = 30_000
 export const RESET = 900_000
 export const STEP = 1 / 30
 export const MOVE_SCALE = 1.5
@@ -70,7 +79,8 @@ export function parseInput(data: unknown): Input | null {
     respawn: !!i.respawn,
   }
 }
-export type Kind = 'player' | 'npc' | 'car' | 'pad' | 'block' | 'train' | 'drone' | 'bomb' | 'rocket'
+export type Kind =
+  'player' | 'npc' | 'boss' | 'tank' | 'car' | 'pad' | 'block' | 'train' | 'drone' | 'bomb' | 'rocket'
 export type Body = Box & {
   id: number
   kind: Kind
@@ -126,7 +136,7 @@ export function body(
     yaw: 0,
     pitch: 0,
     roll: 0,
-    hp: 100,
+    hp: kind === 'tank' ? TANK_HP : kind === 'boss' ? BOSS_HP : 100,
     grounded: false,
     until: 0,
     owner: 0,
@@ -152,14 +162,16 @@ export type Effect = Point & {
   from?: Point
   scale: number
 }
+export type Nuke = Point & { owner: number; target: number; remaining: number }
 export type SceneState = {
+  nuke?: Nuke
   falling?: Map<number, number>
   bodies: Map<number, Body>
   removed: Map<number, number>
   craters: Crater[]
 }
 export function hitbox(b: Body): Box {
-  if (b.kind !== 'car' && b.kind !== 'train') return b
+  if (!isVehicle(b) && b.kind !== 'train') return b
   const c = Math.abs(Math.cos(b.yaw)),
     s = Math.abs(Math.sin(b.yaw))
   return { x: b.x, y: b.y, z: b.z, w: c * b.w + s * b.d, h: b.h, d: c * b.d + s * b.w }
@@ -174,9 +186,13 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
       buildings.some(
         (b) => Math.abs(p.x - b.x) < b.w / 2 + 1 && Math.abs(p.z - b.z) < b.d / 2 + 1 && p.y < b.floors * 3.6,
       ))
-  const length = inside ? 3 : ride?.kind === 'car' ? 8 : ride ? 9 : 5.98
+  const length = inside ? 3 : isTank(ride) ? 11 : ride?.kind === 'car' ? 8 : ride ? 9 : 5.98
   const shoulder = ride || p.ladder ? 0 : inside ? 0.67 : 1.05
-  const start = { x: p.x, y: p.y + (inside ? 0.67 : ride?.kind === 'car' ? 1.75 : 1.59), z: p.z }
+  const start = {
+    x: p.x,
+    y: p.y + (inside ? 0.67 : isTank(ride) ? 2.35 : ride?.kind === 'car' ? 1.75 : 1.59),
+    z: p.z,
+  }
   // Keep the camera between the avatar and walls, including freshly exposed interiors.
   let eye = start
   const obstacles: Box[] = nearSubway(p.x, p.z, length + 1)
