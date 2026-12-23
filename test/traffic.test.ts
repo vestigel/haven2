@@ -99,7 +99,7 @@ test('the tank overrides every weapon and remote, with normal fire restored on e
 test('hidden pickup waits for a rival, warns the room, and follows one moving opponent', () => {
   const s = new Simulation(0)
   const a = s.bodies.get(s.join('One'))!
-  const pickup = s.nuke!
+  const pickup = position(s.nuke!)
   assert.ok(buildings.some((b) => Math.abs(b.x - pickup.x) < b.w / 2 && Math.abs(b.z - pickup.z) < b.d / 2))
   Object.assign(a, position(pickup))
   s.step()
@@ -129,10 +129,61 @@ test('hidden pickup waits for a rival, warns the room, and follows one moving op
   assert.equal(b.hp, 0)
   assert.equal(a.hp, 100)
   assert.equal(c.hp, 100)
-  const reload = new Simulation(s.now, s.save())
+  const dropped = s.now
+  const saved = s.save()
+  assert.equal(saved.nukeReady, dropped + 300_000)
+  s.step(STEP, dropped + 299_999)
+  decode(view, encoder.snapshot(s, false))
+  assert.equal(view.nuke, undefined)
+  s.step(STEP, dropped + 300_000)
+  decode(view, encoder.snapshot(s, false))
+  assert.ok(s.nuke)
+  assert.deepEqual(view.nuke, s.nuke)
+  assert.notDeepEqual(position(s.nuke), pickup)
+
+  // A room can resume on either side of the deadline.
+  const reload = new Simulation(dropped + 90_000, saved)
   assert.equal(reload.nuke, undefined)
-  reload.step(STEP, s.now + 90000)
+  reload.step(STEP, dropped + 300_000)
   assert.ok(reload.nuke)
+  assert.notDeepEqual(position(reload.nuke), pickup)
+  const late = new Simulation(dropped + 305_000, saved)
+  assert.ok(late.nuke)
+  assert.notDeepEqual(position(late.nuke), pickup)
+  assert.deepEqual(new Simulation(late.now, late.save()).nuke, late.nuke)
+})
+
+test('a room uses every nuke hideout before repeating, including across saves', () => {
+  let s = new Simulation(1000)
+  const seen = new Set<string>()
+  const count = buildings.filter((b) => b.d >= 16).length
+  for (let i = 0; i < count; i++) {
+    const owner = s.bodies.get(s.join('One'))!
+    const rival = s.bodies.get(s.join('Two'))!
+    const spot = position(s.nuke!)
+    seen.add(JSON.stringify(spot))
+    Object.assign(owner, spot)
+    Object.assign(rival, { x: -600, y: 35, z: 450 })
+    s.step()
+    s.step(STEP, s.now + 3000)
+    assert.equal(s.nuke, undefined)
+    s = new Simulation(s.now + 300_000, s.save())
+    assert.ok(s.nuke)
+    assert.notDeepEqual(position(s.nuke), spot)
+  }
+  assert.equal(seen.size, count)
+})
+
+test('an old 90-second nuke deadline upgrades once, measured from the drop', () => {
+  const dropped = 10_000
+  const save = new Simulation(dropped).save()
+  delete save.pickup
+  delete save.usedNukeHideouts
+  save.nukeReady = dropped + 90_000
+  const s = new Simulation(dropped + 100_000, save)
+  assert.equal(s.nuke, undefined)
+  assert.equal(s.nukeReady, dropped + 300_000)
+  assert.ok(new Simulation(dropped + 300_000, s.save()).nuke)
 })
 
 test('a departing target cancels the countdown and leaves a new pickup', () => {

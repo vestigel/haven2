@@ -19,6 +19,7 @@ export const BOSS_HP = 2400
 export const BUILDING_RESET = 600_000
 export const TANK_BLAST = 17
 export const NUKE_BLAST = 36
+export const NUKE_RESPAWN = 300_000
 export const isTank = (b?: Body) => b?.kind === 'tank'
 export const isVehicle = (b?: Body): b is Body & { kind: 'tank' | 'car' } =>
   b?.kind === 'car' || b?.kind === 'tank'

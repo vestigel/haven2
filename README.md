@@ -33,7 +33,7 @@ Drive a parked car or take over a passing one. There are 56 cars driving seven r
 
 Gold squares on the map mark three tanks. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
 
-A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. The token returns after 90 seconds.
+A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. Each room cycles through the available hiding spots before reusing them.
 
 Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. Walk into the yellow ladder on the east wall to climb to the roof. You can also grab it at the roof edge to climb down.
 

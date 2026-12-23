@@ -30,6 +30,7 @@ import {
   hitbox,
   idle,
   MOVE_SCALE,
+  NUKE_RESPAWN,
   RESET,
   RESPAWN,
   isTank,
@@ -78,6 +79,7 @@ export type Save = {
   thrownTrain?: boolean
   bossReturnsAt?: number
   nukeReady?: number
+  usedNukeHideouts?: number[]
   pickup?: Nuke
   stationUntil?: number
   derailed: number
@@ -102,6 +104,7 @@ export class Simulation implements SceneState {
   nuke?: Nuke
   launchAt = 0
   nukeReady = 0
+  usedNukeHideouts: number[] = []
   stationUntil = 0
   derailed = 0
   train: Body[] = []
@@ -112,7 +115,10 @@ export class Simulation implements SceneState {
       this.thrownTrain = !!save.thrownTrain
       this.bossReturnsAt = save.bossReturnsAt ?? 0
       this.nukeReady = save.nukeReady ?? 0
-      this.nuke = save.pickup ?? (this.nukeReady <= now ? hideNuke() : undefined)
+      this.nuke = save.pickup && { ...save.pickup }
+      this.usedNukeHideouts = save.usedNukeHideouts?.slice() ?? []
+      // Older saves stored only a 90-second deadline. Keep the original drop time.
+      if (!save.usedNukeHideouts && !this.nuke && this.nukeReady) this.nukeReady += NUKE_RESPAWN - 90_000
       // The old loop had a different origin, so resume legacy trains on Ocean Drive.
       this.distance = save.version === 1 ? initialDistance : save.distance
       this.stationUntil = save.stationUntil ?? 0
@@ -185,7 +191,7 @@ export class Simulation implements SceneState {
     }
     this.westCars()
     this.expandFleet()
-    this.nuke = hideNuke()
+    this.nuke = hideNuke(this)
     this.populate(0)
     for (let i = 0; i < 5; i++) this.train.push(this.create('train', 0, 2, 0, 3.65, 4, 11.8, i))
     moveTrain(this, 0)
@@ -248,6 +254,7 @@ export class Simulation implements SceneState {
       thrownTrain: this.thrownTrain,
       bossReturnsAt: this.bossReturnsAt,
       nukeReady: this.nukeReady,
+      usedNukeHideouts: this.usedNukeHideouts.slice(),
       pickup: this.nuke && !this.nuke.target ? { ...this.nuke } : undefined,
       seq: this.seq,
       distance: this.distance,
@@ -291,7 +298,7 @@ export class Simulation implements SceneState {
     for (const b of this.bodies.values())
       if (b.kind === 'drone' && (b.owner === id || b.target === id)) this.bodies.delete(b.id)
     this.queuedFire.delete(id)
-    if (this.nuke?.target === id || this.nuke?.owner === id) this.nuke = hideNuke()
+    if (this.nuke?.target === id || this.nuke?.owner === id) this.nuke = hideNuke(this)
   }
   input(id: number, i: Input) {
     const old = this.inputs.get(id)
@@ -444,6 +451,7 @@ export class Simulation implements SceneState {
       }
     if (this.craters.some((c) => c.until <= this.now))
       this.craters = this.craters.filter((c) => c.until > this.now)
+    if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
       if (b.kind === 'block' && b.until <= this.now) {
         if (b.holder) {
