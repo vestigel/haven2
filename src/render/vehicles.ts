@@ -127,10 +127,62 @@ export function prop(parent: T.Group, b: Body) {
         m.cyl('#e93427', x, 0.2, z, 0.27, 0.24)
         m.cyl(black, x, 0.35, z, 0.48, 0.05)
       }
+  } else if (b.kind === 'rocket' && b.style === 1) {
+    m.cyl('#49593c', 0, 0, 0, 0.2, 1.12, Math.PI / 2)
+    m.cyl('#ff4030', 0, 0, -0.68, 0.21, 0.37, -Math.PI / 2, 0, 10, 0.08)
+    m.cyl('#ffbd24', 0, 0, 0.67, 0.16, 0.4, Math.PI / 2)
   } else {
     m.cyl(dark, 0, 0, 0, 0.12, 0.59, Math.PI / 2)
     m.cyl('#e26431', 0, 0, -0.2, 0.13, 0.16, Math.PI / 2)
     m.cyl('#ffcc22', 0, 0, 0.34, 0.096, 0.14, Math.PI / 2)
   }
   m.mesh(parent)
+}
+
+// The turret and barrel pivot independently of the tracked chassis.
+export function tank(parent: T.Group, b: Body) {
+  const hull = new Model()
+  const paint = b.hp ? '#778654' : '#3d3532'
+  const plate = b.hp ? '#49593c' : '#292625'
+  const stripe = b.hp ? '#ffbd37' : '#423b32'
+  hull.box(plate, 0, -0.35, 0, 2.25, 1, 4.58)
+  hull.box(paint, 0, 0.06, 0, 2.75, 0.48, 4.45)
+  hull.box(paint, 0, -0.12, -2.2, 2.75, 0.45, 0.7, -0.6)
+  for (const side of [-1, 1]) {
+    hull.box(black, side * 1.11, -0.59, 0, 0.62, 1.02, 4.76)
+    for (let i = -2; i <= 2; i++) {
+      hull.cyl(plate, side * 1.43, -0.59, i * 0.9, 0.4, 0.09, 0, Math.PI / 2, 12)
+      hull.cyl(steel, side * 1.49, -0.59, i * 0.9, 0.17, 0.05, 0, Math.PI / 2)
+      hull.box(paint, side * 1.42, -0.06, i * 0.92, 0.14, 0.51, 0.87)
+    }
+    for (let i = -8; i <= 8; i++) hull.box(dark, side * 1.12, -1.04, i * 0.28, 0.69, 0.11, 0.15)
+    hull.box(stripe, side * 1.03, 0.12, -2.45, 0.4, 0.12, 0.12)
+    hull.box(b.hp ? '#fa4627' : black, side * 1.05, 0.04, 2.25, 0.41, 0.14, 0.12)
+  }
+  for (let i = 0; i < 5; i++) hull.box(black, 0, 0.31, 1.32 + i * 0.17, 1.52, 0.05, 0.09)
+  hull.mesh(parent)
+  const turret = new T.Group()
+  turret.position.y = 0.77
+  parent.add(turret)
+  const armor = new Model()
+  armor.cyl(plate, 0, -0.35, 0, 1.16, 0.26, 0, 0, 12)
+  armor.cyl(paint, 0, -0.02, 0, 1.21, 0.57, 0, 0, 8, 0.81)
+  armor.cyl(plate, 0.27, 0.31, 0.28, 0.47, 0.13)
+  armor.box(black, 0.25, 0.42, 0, 0.57, 0.12, 0.18)
+  armor.box(stripe, 0.25, 0.43, -0.098, 0.44, 0.07, 0.03)
+  armor.mesh(turret)
+  const barrel = new Model()
+  for (const [z, r, length, color] of [
+    [-1.3, 0.28, 0.75, plate],
+    [-2.35, 0.17, 1.7, paint],
+    [-3.26, 0.24, 0.52, dark],
+    [-3.2, 0.25, 0.13, stripe],
+    [-3.53, 0.16, 0.02, black],
+  ] as const)
+    barrel.cyl(color, 0, 0, z, r, length, Math.PI / 2)
+  const gun = barrel.mesh(turret)
+  return (yaw: number, pitch: number) => {
+    turret.rotation.y = b.yaw - yaw
+    gun.rotation.x = pitch - b.pitch
+  }
 }

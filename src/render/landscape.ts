@@ -146,7 +146,7 @@ export function streetTexture(size: number, map = false) {
   if (!map) {
     for (let i = 0; i < 46000; i++) {
       const x = rng() * (width + 80) + city.west - 40,
-        z = rng() * 270 - 130
+        z = rng() * (depth + 100) + city.north - 50
       rect(rng() > 0.5 ? '#ffffff11' : '#16131c13', x, z, 0.14 + rng() * 0.6, 0.12)
     }
     const pixels = ctx.getImageData(0, 0, size, size)
@@ -312,9 +312,11 @@ export function landscape(scene: T.Scene, low: boolean) {
         `
    #include <map_fragment>
    vec2 city=vec2(vMapUv.x*${mapWidth}. + ${bounds.west}.,${bounds.south}.-vMapUv.y*${mapDepth}.);
-   vec2 dx=abs(mod(city-vec2(0.,32.)+vec2(26.5,28.),vec2(53.,56.))-vec2(26.5,28.));
-   if(city.x>${city.west - 8}. && city.x<8. && dx.y>12. && city.y>-72. && city.y<75. && abs(city.y+46.)>3.) {
-    float u=dx.x;
+   float dx=abs(mod(city.x+26.5,53.)-26.5);
+   float dz=1000.;
+   ${avenues.map((z) => `dz=min(dz,abs(city.y - (${z}.)));`).join(' ')}
+   if(city.x>${city.west - 8}. && city.x<8. && dz>12. && city.y>${city.north}. && city.y<${city.south}. && abs(city.y+46.)>3.) {
+    float u=dx;
     if(u<7.65){
      float noise=fract(52.982*fract(dot(floor(city*41.),vec2(.06711,.005837))));
      vec3 asphalt=vec3(.084,.096,.118)+vec3(noise*.019);

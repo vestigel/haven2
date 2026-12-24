@@ -2,7 +2,7 @@ import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { nearSubway, onStairs, onTrack } from './subway.ts'
 import { bounds, nearbyPines, nearby, surface, wedges, stairSteps } from './map.ts'
-import { hitbox, MOVE_SCALE, type Body, type SceneState } from './state.ts'
+import { isVehicle, hitbox, MOVE_SCALE, type Body, type SceneState } from './state.ts'
 
 export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
@@ -17,6 +17,18 @@ export function impulse(b: Body, yaw: number, speed: number, up: number) {
 // act only through the contact patch. A flat on one side induces steering pull.
 export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: number) {
   if (!b.grounded || b.hp <= 0) return
+  if (b.kind === 'tank') {
+    b.yaw += steer * dt * 1.28
+    const dir = forward(b.yaw)
+    const speed = mix(
+      b.vx * dir.x + b.vz * dir.z,
+      brake ? 0 : gas * (gas > 0 ? 19 : 10),
+      dt * (brake ? 6 : 1.2),
+    )
+    b.vx = dir.x * speed
+    b.vz = dir.z * speed
+    return
+  }
   const f = forward(b.yaw),
     side = forward(b.yaw + Math.PI / 2)
   const flats = [1, 2, 4, 8].map((mask) => Number(!!(b.tires & mask)))
@@ -82,9 +94,9 @@ function rampFaces(
   const { w, d } = hitbox(b)
   const floor = prev.y - b.h / 2
   const stop = (vel: 'vx' | 'vz') => {
-    if (b.kind === 'car' && Math.abs(b[vel]) > 8) impact(-2, Math.abs(b[vel]))
+    if (isVehicle(b) && Math.abs(b[vel]) > 8) impact(-2, Math.abs(b[vel]))
     if (b.kind === 'bomb') stick(b)
-    b[vel] *= b.kind === 'car' ? -0.28 : 0
+    b[vel] *= isVehicle(b) ? -0.28 : 0
   }
   for (const r of wedges) {
     if (Math.abs(b.x - r.x) * 2 > r.w + w || b.z + d / 2 < r.back || b.z - d / 2 > r.front) continue
@@ -105,7 +117,12 @@ function rampFaces(
     }
   }
 }
-const strides: Partial<Record<Body['kind'], number>> = { car: 1.6, bomb: 0.16, player: 0.42 * MOVE_SCALE }
+const strides: Partial<Record<Body['kind'], number>> = {
+  car: 1.6,
+  tank: 1.6,
+  bomb: 0.16,
+  player: 0.42 * MOVE_SCALE,
+}
 export function integrate(
   b: Body,
   s: SceneState,
@@ -129,7 +146,7 @@ function integrateSlice(
   dt: number,
   onImpact: (id: number, speed: number) => boolean,
 ) {
-  const car = b.kind === 'car',
+  const car = isVehicle(b),
     projectile = b.kind === 'bomb'
   const previous = { x: b.x, y: b.y, z: b.z },
     base = b.y - b.h * 0.5
@@ -256,8 +273,8 @@ function integrateSlice(
     if (p === b || p.holder || Math.abs(p.x - b.x) > 7) continue
     if (p.kind === 'block') collide(p, -1)
     else if (
-      (b.kind === 'player' || b.kind === 'npc') &&
-      (p.kind === 'player' || p.kind === 'npc') &&
+      (b.kind === 'player' || b.kind === 'npc' || b.kind === 'boss') &&
+      (p.kind === 'player' || p.kind === 'npc' || p.kind === 'boss') &&
       p.hp > 0 &&
       b.hp > 0 &&
       !p.ride

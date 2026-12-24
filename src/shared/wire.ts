@@ -23,6 +23,7 @@ const fields = [
   'grounded',
   'owner',
   'ladder',
+  'source',
 ] as const
 const round = (n: number) => Math.round(n * 100) / 100
 type Row = ReturnType<typeof row>
@@ -32,6 +33,7 @@ function row(b: Body) {
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
 export type Packet = {
   you?: number
+  nuke?: SceneState['nuke']
   create: Schema[]
   update: Row[]
   gone: number[]
@@ -49,6 +51,7 @@ export class Encoder {
   snapshot(sim: Simulation, full: boolean): Packet {
     const packet: Packet = {
       create: [],
+      nuke: sim.nuke && { ...sim.nuke },
       update: [],
       gone: [],
       effects: sim.effects.splice(0, 128),
@@ -92,6 +95,7 @@ export function decode(s: SceneState, packet: Packet) {
       })
   }
   for (const id of packet.gone) s.bodies.delete(id)
+  s.nuke = packet.nuke
   if (packet.falling) s.falling = new Map(packet.falling)
   if (packet.removed) s.removed = new Map(packet.removed.map((v) => [v, 1]))
   if (packet.craters) s.craters = packet.craters

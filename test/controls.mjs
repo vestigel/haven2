@@ -57,19 +57,19 @@ try {
   await until(() => inputs.some((i) => i.fire))
   await page.mouse.up()
   // Compare playback with the installed recording, independent of sample rate.
-  const voiceDuration = await page.evaluate(async () => {
+  const rifleDuration = await page.evaluate(async () => {
     const ctx = new AudioContext()
-    const data = await (await fetch('/audio/voice/bruh_1.mp3')).arrayBuffer()
-    const voice = await ctx.decodeAudioData(data)
+    const data = await (await fetch('/audio/rifle.mp3')).arrayBuffer()
+    const rifle = await ctx.decodeAudioData(data)
     await ctx.close()
-    return voice.duration
+    return rifle.duration
   })
   await page.waitForFunction(
     (duration) => window.samples.some((s) => s.duration === duration && s.peak > 0.1),
-    voiceDuration,
+    rifleDuration,
   )
   console.log(
-    'Mouse fires while locked and nearby NPC voice is audible',
+    'Mouse fires while locked and the rifle recording is audible',
     await page.evaluate(() => window.samples.slice(0, 5)),
   )
   await page.evaluate(() => document.exitPointerLock())

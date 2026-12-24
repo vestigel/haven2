@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
-import { parts } from '../src/shared/map.ts'
+import { focus } from '../src/shared/weapons.ts'
+import { dist, position } from '../src/shared/math.ts'
+import { nearby, parts } from '../src/shared/map.ts'
 import { idle, type SceneState } from '../src/shared/state.ts'
 import { decode, type Packet } from '../src/shared/wire.ts'
 const origin = process.argv[2] || 'http://localhost:3000'
@@ -35,25 +37,49 @@ try {
   const peer = b.scene.bodies.get(a.id)!
   assert.equal(peer.name, 'One')
   assert.equal(peer.style, 6)
-  const z = peer.z
-  a.ws.send(JSON.stringify({ ...idle(), move: 1 }))
-  await until(() => z - peer.z > 1, 'movement replicated')
-  a.ws.send(JSON.stringify({ ...idle(), weapon: 4, yaw: -1.57, pitch: -0.05, fire: true }))
+  // Random starts may be out in the hills. Find a sidewalk next to a wall
+  // and turn to pull it clear, using only the view replicated to the second client.
+  const other = b.scene.bodies.get(b.id)!
+  const grab = { ...idle(), weapon: 4, yaw: Math.PI / 2, pitch: -0.05 }
+  async function respawn() {
+    const initial = position(peer)
+    a.ws.send(JSON.stringify({ ...idle(), respawn: true }))
+    await until(() => dist(initial, peer) > 30, 'new spawn replicated')
+  }
+  for (let i = 0; i < 50; i++) {
+    grab.yaw = peer.x % 53 === -10 ? -Math.PI / 2 : Math.PI / 2
+    const { part } = focus(b.scene, peer, grab, 28)
+    // The four-metre panel also needs space to clear lamps and palms as it turns.
+    const blocked = [...nearby(peer.x, peer.z, 8)].some(
+      (q) => q.building < 0 && Math.abs(q.z - peer.z) < 5 + q.d / 2,
+    )
+    if (
+      !blocked &&
+      part?.kind === 'wall' &&
+      part.side % 2 &&
+      Math.abs(part.x - peer.x) > 4 &&
+      dist(other, peer) > 30
+    )
+      break
+    await respawn()
+  }
+  a.ws.send(JSON.stringify({ ...grab, fire: true }))
   await until(() => peer.held && b.scene.removed.size, 'gravity gun and destruction replicated')
-  a.ws.send(JSON.stringify({ ...idle(), weapon: 4, yaw: -1.57, pitch: -0.05 }))
+  grab.yaw *= -1
+  a.ws.send(JSON.stringify(grab))
   const panel = b.scene.bodies.get(peer.held)!
   assert.equal(panel.kind, 'block')
   assert.equal(parts[panel.source].kind, 'wall')
-  await until(() => panel.x - parts[panel.source].x > 7, 'wall pulled clear on second client')
+  await until(() => Math.abs(panel.x - parts[panel.source].x) > 7, 'wall pulled clear on second client')
   a.ws.send(JSON.stringify({ ...idle(), use: true }))
   await until(() => !peer.held, 'block release')
-  // Move far enough apart to see the drone replicated before detonation.
-  b.ws.send(JSON.stringify({ ...idle(), move: -1 }))
-  await until(() => b.scene.bodies.get(b.id)!.z - peer.z > 11, 'players separated')
-  b.ws.send(JSON.stringify(idle()))
+  const initial = position(peer)
+  a.ws.send(JSON.stringify({ ...idle(), yaw: grab.yaw, move: 1 }))
+  await until(() => dist(initial, peer) > 1, 'movement replicated')
+  a.ws.send(JSON.stringify(idle()))
   await delay(360)
-  a.ws.send(JSON.stringify({ ...idle(), weapon: 3, fire: true, yaw: 1.57 }))
-  a.ws.send(JSON.stringify({ ...idle(), weapon: 3, yaw: 1.57 }))
+  a.ws.send(JSON.stringify({ ...idle(), weapon: 3, fire: true, yaw: grab.yaw }))
+  a.ws.send(JSON.stringify({ ...idle(), weapon: 3, yaw: grab.yaw }))
   const armed = () => [...b.scene.bodies.values()].find((d) => d.kind === 'bomb' && d.owner === a.id)
   await until(armed, 'remote bomb replicated')
   b.ws.send(JSON.stringify({ ...idle(), detonate: true }))

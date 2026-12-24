@@ -832,3 +832,34 @@ h1 {
   line-height: 18px;
   font-size: 13px;
 }
+
+#raid {
+  position: absolute;
+  z-index: 2;
+  top: max(68px, 13%);
+  left: 50%;
+  transform: translateX(-50%) skew(-5deg);
+  padding: 9px 24px 11px;
+  text-transform: uppercase;
+  text-align: center;
+  white-space: nowrap;
+  background: linear-gradient(105deg, #811c17f5, #ae2b1af5);
+  box-shadow: 0 4px 18px #23080766;
+  border-inline: 5px solid #ffd54a;
+  border-radius: 5px;
+}
+#raid small {
+  display: block;
+  color: #ffea9f;
+  font:
+    700 clamp(12px, 1.4vw, 16px) 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.08em;
+  margin-bottom: 3px;
+}
+#raid strong {
+  font:
+    400 clamp(23px, 3vw, 36px)/1.1 Anton,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
