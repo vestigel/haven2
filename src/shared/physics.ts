@@ -88,6 +88,8 @@ function rampFaces(
   }
   for (const r of wedges) {
     if (Math.abs(b.x - r.x) * 2 > r.w + w || b.z + d / 2 < r.back || b.z - d / 2 > r.front) continue
+    // The ramp's sides and back end at its base, above the subway.
+    if (prev.y + b.h / 2 <= r.base) continue
     if (prev.z < r.back && b.z > prev.z && floor < r.top(r.back) - 0.16) {
       b.z = r.back - d / 2
       stop('vz')

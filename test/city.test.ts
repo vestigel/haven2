@@ -9,6 +9,7 @@ import {
   city,
   parts,
   buildings,
+  loop,
   stationDistance,
   streets,
   groves,
@@ -103,6 +104,26 @@ test('train stops below the grid, waits for riders and departs after reload', ()
   assert.ok(reload.distance > stationDistance)
   s.explode({ x: engine.x, y: line.bed + 1, z: line.z }, 8, p.id)
   assert.equal(s.craters.length, 0)
+})
+
+test('cars can drive through Central Station in both directions without hitting the ramp above', () => {
+  for (const dir of [-1, 1]) {
+    const { s, p, input } = setup()
+    s.distance = loop / 2 // Keep the train on the far side of the city.
+    const car = s.bodies.get(1)!
+    const start = dir > 0 ? line.west : line.east
+    const exit = dir > 0 ? line.east : line.west
+    Object.assign(car, { x: start, z: line.z, yaw: (dir * Math.PI) / 2, grounded: true })
+    p.ride = car.id
+    input.move = 1
+    for (let i = 0; i < 300 && (exit - car.x) * dir > 0; i++) {
+      s.step()
+      assert.equal(car.hp, 100, `unexpected damage at x=${car.x}`)
+      assert.ok(car.vx * dir > 0)
+      if (car.x > tunnel.west && car.x < tunnel.east) assert.ok(car.y < tunnel.ceiling)
+    }
+    assert.ok((car.x - exit) * dir >= 0)
+  }
 })
 
 test('Central Station stairs connect the street and platform in both directions', () => {
