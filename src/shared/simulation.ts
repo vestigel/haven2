@@ -19,6 +19,7 @@ import {
   buildings,
   storey,
   city,
+  circuit,
   northAvenues,
   initialDistance,
   westStreets,
@@ -227,16 +228,17 @@ export class Simulation implements SceneState {
   }
   specialCars() {
     // Existing rooms may already have moved or wrecked these cars.
-    for (const [style, x, z] of [
-      [COMET, 6, 110],
-      [JETSTREAM, -6, 54],
-    ]) {
+    // The southern straight gives the Comet room to reach top speed.
+    for (const [style, yaw, spots] of [
+      [COMET, -Math.PI / 2, [-60, -70, -80, -90, -100].map((x) => [x, circuit.south])],
+      [JETSTREAM, Math.PI, [54, 120, 130, 140, 150].map((z) => [-6, z])],
+    ] as const) {
       if ([...this.bodies.values()].some((b) => b.kind === 'car' && b.style === style)) continue
-      for (const spot of [z, 120, 130, 140, 150]) {
-        const y = ground(x, spot, this.craters) + 0.74
-        if (!clear(this, { x, y, z: spot }, 2.3)) continue
-        const b = this.create('car', x, y, spot, 2, 1.48, 4.45, style)
-        b.yaw = Math.PI
+      for (const [x, z] of spots) {
+        const y = ground(x, z, this.craters) + CAR_HEIGHT / 2
+        if (!clear(this, { x, y, z }, 2.3)) continue
+        const b = this.create('car', x, y, z, 2, CAR_HEIGHT, 4.45, style)
+        b.yaw = yaw
         break
       }
     }
