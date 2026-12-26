@@ -1,0 +1,31 @@
+name: Verify recovered Haven 2
+on:
+  push:
+    branches: [recovery/haven2-79bb9401]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check whether Actions can publish
+        env:
+          CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: echo "Deployment credentials configured = $CONFIGURED"
+      - name: Compare Cloudflare client availability
+        run: |
+          for host in 79bb9401-haven2 haven2; do
+            curl --max-time 20 -sS "https://$host.port-haven.workers.dev/" -o "$host.html" -w "$host %{http_code}\\n"
+            grep -oE '/assets/index-[a-zA-Z0-9_-]+\.(js|css)' "$host.html" || true
+          done
+      - name: Verify original Worker
+        run: |
+          echo '0cd9774a031be5a2d9227abb546f68fd21d8942d4616705c7288e6023ba02dea  recovery/worker.js' | sha256sum -c -
+          node --check recovery/worker.js
