@@ -2,7 +2,6 @@ import * as T from 'three'
 import { subway } from './subway.ts'
 import { opening, inTunnel } from '../shared/subway.ts'
 import {
-  groves,
   avenues,
   buildings,
   circuit,
@@ -591,11 +590,6 @@ function scenery(scene: T.Scene) {
       bushes.push({ x, z, y: 0, scale: 0.5 + rng() * 0.65 })
   }
   instances(scene, b, bushes)
-  const pine = new Model()
-  pine.cyl('#815841', 0, 2, 0, 0.39, 4)
-  pine.cyl('#358766', 0, 4, 0, 2.9, 5.3, 0, 0, 7, 0.14)
-  pine.cyl('#52a354', 0, 6, 0, 2.23, 5.4, 0, 0, 7, 0)
-  for (const grove of groves) instances(scene, pine, grove, false)
   const clouds = new Model()
   for (let i = 0; i < 30; i++) {
     const x = Math.sin(i * 2.36) * 340,

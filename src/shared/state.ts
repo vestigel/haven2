@@ -1,6 +1,6 @@
 import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
 import { nearSubway, tunnel } from './subway.ts'
-import { buildings, parts, stairSteps, surface, nearby, nearbyPines, storey, type Crater } from './map.ts'
+import { buildings, parts, stairSteps, surface, nearby, storey, type Crater } from './map.ts'
 
 export function displayName(name: string) {
   return (
@@ -113,7 +113,18 @@ export function parseInput(data: unknown): Input | null {
   }
 }
 export type Kind =
-  'player' | 'npc' | 'boss' | 'tank' | 'car' | 'pad' | 'block' | 'train' | 'drone' | 'bomb' | 'rocket'
+  | 'player'
+  | 'npc'
+  | 'boss'
+  | 'tank'
+  | 'car'
+  | 'pad'
+  | 'block'
+  | 'train'
+  | 'drone'
+  | 'bomb'
+  | 'rocket'
+  | 'ball'
 export type Body = Box & {
   id: number
   kind: Kind
@@ -130,7 +141,9 @@ export type Body = Box & {
   until: number
   owner: number
   source: number
+  // A player holds a single body. A gravity ball holds its ordered cargo in turn.
   holder: number
+  pieces?: number[]
   held: number
   ladder: number
   ride: number
@@ -215,6 +228,13 @@ export type SceneState = {
   removed: Map<number, number>
   craters: Crater[]
 }
+// Individual members ride inside one collision shape.
+export function ballHolding(scene: SceneState, b: Body) {
+  if (!b.holder) return
+  const holder = scene.bodies.get(b.holder)
+  if (holder?.pieces) return holder
+}
+
 export function hitbox(b: Body): Box {
   if (!isVehicle(b) && b.kind !== 'train') return b
   const c = Math.abs(Math.cos(b.yaw)),
@@ -238,6 +258,7 @@ function cameraObstacles(state: SceneState, p: Body, target: Body, reach: number
   }
   for (const b of state.bodies.values()) {
     if (b.id === p.id || b.id === p.ride || b.ride || b.kind === 'bomb' || b.kind === 'rocket') continue
+    if (ballHolding(state, b)) continue
     const range = reach + Math.max(b.w, b.d) * 0.7
     if (Math.abs(b.x - x) > range || Math.abs(b.z - z) > range || Math.abs(b.y - y) > reach + b.h / 2)
       continue
@@ -287,15 +308,7 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
     const steps = Math.ceil((fraction * (distance + lift + side)) / 0.18)
     for (let i = 1; i <= steps; i++) {
       const pt = add(target, offset, (fraction * i) / steps)
-      if (
-        pt.y < surface(pt.x, pt.z, state.craters, target.y) + 0.18 ||
-        nearbyPines(pt.x, pt.z).some(
-          (tree) =>
-            Math.abs(tree.x - pt.x) < tree.w / 2 + 0.17 &&
-            Math.abs(tree.z - pt.z) < tree.d / 2 + 0.17 &&
-            Math.abs(tree.y - pt.y) < tree.h / 2 + 0.17,
-        )
-      ) {
+      if (pt.y < surface(pt.x, pt.z, state.craters, target.y) + 0.18) {
         fraction *= (i - 1) / steps
         break
       }

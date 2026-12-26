@@ -20,6 +20,7 @@ Open **Online** or **Solo** in the top bar to see everyone’s name and kill cou
 | Sprint | Shift | Push stick to the edge |
 | Aim | Move mouse or use arrows | Swipe on the world |
 | Fire, grab or launch | Left click or F | Crosshair button, drag to aim |
+| Gather a gravity ball in slot 4 | Hold left click or F | Hold the crosshair button |
 | Get in, get out, board, pick up a trampoline or set down an object | E | Hand button |
 | Grab or release a ladder | E | Hand button |
 | Climb up or down | W or S | Left stick up or down |
@@ -49,9 +50,13 @@ Slot 3 throws a sticky pipe bomb. It stops when it hits the ground or a wall and
 
 Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 162 seconds.
 
+**Hold fire in slot 4** to pull nearby wall panels, trees, vehicles, pedestrians and other objects into a ball. Sweep your aim to gather more. At five pieces the field turns green. Release fire to send it rolling in the direction you face. Below five, the ball stays suspended until you gather more. Press **E** or tap the hand button to drop the pieces.
+
+A rolling ball tears through buildings, wrecks vehicles, derails the train and kills any player it touches, including the shooter. It grows as it picks up objects and sheds a piece every 0.9 seconds. Shoot it to knock a piece loose or use an explosion to scatter several. The ball breaks apart when it runs out of pieces or reaches the edge of the island.
+
 Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 
-Everyone spawns with all five weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+Everyone spawns with all five weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Central Station
 
@@ -101,6 +106,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
 | Structural support, falling panels and ladder access | `src/shared/structures.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
+| Gravity ball collection, rolling contacts, growth and shedding | `src/shared/gravity.ts`, `src/render/gravity.ts` |
 | Train schedule, carriages, riding, collisions and derailment | `src/shared/train.ts` |
 | Underground track, stairs, platform and tunnel | `src/shared/subway.ts`, `src/render/subway.ts` |
 | Sticky bomb contacts and moving targets | `src/shared/bombs.ts`, `src/shared/physics.ts` |
@@ -112,7 +118,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `clouds.ts`, `nuke.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/game.test.ts`, `test/gameplay.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/gravity.test.ts`, `test/game.test.ts`, `test/gameplay.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 

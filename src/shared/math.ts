@@ -35,3 +35,21 @@ export function rayBox(o: Point, v: Point, b: Box, limit: number) {
 
 export const position = ({ x, y, z }: Point) => ({ x, y, z })
 export const facing = (a: Point, b: Point) => Math.atan2(b.x - a.x, a.z - b.z)
+
+// As with rayBox, a ray starting inside the shape hits it immediately.
+export function raySphere(o: Point, direction: Point, sphere: Box) {
+  const x = sphere.x - o.x,
+    y = sphere.y - o.y,
+    z = sphere.z - o.z
+  const along = x * direction.x + y * direction.y + z * direction.z
+  const delta = along ** 2 + (sphere.w / 2) ** 2 - x * x - y * y - z * z
+  if (delta < 0 || along + Math.sqrt(delta) < 0) return Infinity
+  return Math.max(0, along - Math.sqrt(delta))
+}
+
+export function touchesSphere(sphere: Box, box: Box) {
+  const dx = Math.max(0, Math.abs(sphere.x - box.x) - box.w / 2)
+  const dy = Math.max(0, Math.abs(sphere.y - box.y) - box.h / 2)
+  const dz = Math.max(0, Math.abs(sphere.z - box.z) - box.d / 2)
+  return dx * dx + dy * dy + dz * dz <= (sphere.w / 2) ** 2
+}

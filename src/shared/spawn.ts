@@ -1,4 +1,4 @@
-import { avenues, city, ground, nearby, nearbyPines, streets, wedges } from './map.ts'
+import { avenues, city, ground, nearby, streets, wedges } from './map.ts'
 import { dist, type Point } from './math.ts'
 import { nearSubway, opening } from './subway.ts'
 import type { SceneState } from './state.ts'
@@ -6,7 +6,6 @@ import type { SceneState } from './state.ts'
 export function clear(s: SceneState, p: Point, radius: number) {
   if (opening(p.x, p.z) || nearSubway(p.x, p.z, radius).some((w) => w.y + w.h / 2 > 0)) return false
   if (nearby(p.x, p.z, radius, p.y, radius).size) return false
-  if (nearbyPines(p.x, p.z).some((t) => Math.hypot(t.x - p.x, t.z - p.z) < radius + t.w)) return false
   if (wedges.some((r) => Math.abs(p.x - r.x) < r.w / 2 + radius && Math.abs(p.z - r.z) < r.d / 2 + radius))
     return false
   if (s.craters.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.radius + radius)) return false

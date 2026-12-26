@@ -80,7 +80,8 @@ export function architecture(scene: T.Scene, low: boolean) {
     const m = instances(
       blocks[part.building]?.building ?? scene,
       model,
-      group.map((p) => ({ ...p, rot: (p.side * pi) / 2 })),
+      group.map((p) => ({ ...p, rot: (p.side * pi) / 2, scale: p.kind === 'pine' ? p.h / part.h : 1 })),
+      part.kind !== 'pine',
     )
     if (part.kind === 'wall' || part.kind === 'palm' || part.kind === 'roof') {
       // Use full bounds for both levels. Only geometry changes, so the same
@@ -272,6 +273,12 @@ export function partModel(p: Part, distant = false) {
     }
   }
   if (p.kind === 'palm') palm(m, s, distant)
+  if (p.kind === 'pine') {
+    const scale = p.h / 4
+    m.cyl('#815841', 0, 0, 0, 0.39 * scale, p.h)
+    m.cyl('#358766', 0, 2 * scale, 0, 2.9 * scale, 5.3 * scale, 0, 0, 7, 0.14)
+    m.cyl('#52a354', 0, 4 * scale, 0, 2.23 * scale, 5.4 * scale, 0, 0, 7, 0)
+  }
   if (p.kind === 'signal' || p.kind === 'light') {
     const signal = p.kind === 'signal',
       grey = '#344552'

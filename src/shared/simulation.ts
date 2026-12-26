@@ -8,8 +8,20 @@ import { collapse, dropPanels, climb } from './structures.ts'
 import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
-import { armedBombs, hold, release, shoot, moveHeld } from './weapons.ts'
-import { add, dist, facing, forward, mix, overlap, position, random, type Point } from './math.ts'
+import { rollBall, shed } from './gravity.ts'
+import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
+import {
+  add,
+  dist,
+  facing,
+  forward,
+  mix,
+  overlap,
+  position,
+  random,
+  touchesSphere,
+  type Point,
+} from './math.ts'
 import {
   ground,
   surface,
@@ -29,6 +41,7 @@ import {
   type Part,
 } from './map.ts'
 import {
+  ballHolding,
   body,
   hitbox,
   idle,
@@ -312,7 +325,7 @@ export class Simulation implements SceneState {
       removed: [...this.removed],
       craters: this.craters,
       bodies: [...this.bodies.values()]
-        .filter((b) => b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'bomb')
+        .filter((b) => b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'bomb' && b.kind !== 'ball')
         .map((b) => ({ ...b, holder: 0, ride: 0, owner: 0, boosting: false })),
     }
   }
@@ -419,10 +432,11 @@ export class Simulation implements SceneState {
     b: Body,
     amount: number,
     owner: number,
-    cause: 'train' | 'blast' | 'crush' | 'normal' = 'normal',
+    cause: 'train' | 'blast' | 'crush' | 'ball' | 'normal' = 'normal',
     protectedCar = 0,
   ) {
-    const force = cause === 'train'
+    if (amount <= 0) return
+    if (b.pieces) return shed(this, b, cause === 'blast' ? 3 : 1)
     if (b.kind === 'block' && parts[b.source]?.building >= 0) {
       if (cause === 'normal') return
       amount = b.hp
@@ -432,10 +446,9 @@ export class Simulation implements SceneState {
       b.kind === 'train' ||
       b.hp <= 0 ||
       b.kind === 'pad' ||
-      (b.kind === 'player' && (owner === b.id || (!force && b.immune > 0)))
+      (b.kind === 'player' && cause !== 'ball' && (owner === b.id || (cause !== 'train' && b.immune > 0)))
     )
       return
-    if (amount <= 0) return
     if (b.kind === 'npc' || b.kind === 'player' || b.kind === 'boss') {
       const attacker = this.bodies.get(owner)
       if (attacker?.kind === 'player' || attacker?.kind === 'boss') alertWitnesses(this, attacker, b)
@@ -443,13 +456,10 @@ export class Simulation implements SceneState {
     b.hp = b.kind === 'npc' ? 0 : b.hp - amount
     if (b.hp > 0) return
     b.hp = 0
-    if (b.holder) {
-      const p = this.bodies.get(b.holder)
-      if (p) release(this, p, false)
-    }
+    if (b.holder) detachHeld(this, b)
     if (b.kind === 'player') {
       const killer = this.bodies.get(owner)
-      if (killer?.kind === 'player') {
+      if (killer?.kind === 'player' && killer !== b) {
         killer.kills++
         this.eliminations.push({ killer: owner, victim: b.id, killerName: killer.name, victimName: b.name })
       }
@@ -520,17 +530,19 @@ export class Simulation implements SceneState {
     for (const p of nearby(at.x, at.z, radius))
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
     this.resolveSupport()
-    for (const b of [...this.bodies.values()]) {
-      if (
-        b.kind === 'train' ||
-        b.id === protectedCar ||
-        b === at ||
-        !this.bodies.has(b.id) ||
-        (b.holder && b.kind !== 'block')
-      )
-        continue
+    // Resolve each ball once. A panel ejected by this blast must not take a
+    // second hit just because it was added to the world after its parent.
+    const targets = [...this.bodies.values()].filter(
+      (b) => !b.holder || b.pieces || (b.kind === 'block' && !ballHolding(this, b)),
+    )
+    for (const b of targets) {
+      if (b.kind === 'train' || b.id === protectedCar || b === at || !this.bodies.has(b.id)) continue
       if (b.kind === 'bomb' && followBomb(b, this)) continue
       const d = dist(at, b)
+      if (b.pieces) {
+        if (d < radius + b.w / 2) this.hurt(b, 1, owner, 'blast')
+        continue
+      }
       if (d >= radius) continue
       const power = 1 - d / radius
       if (source === 'car' && b.kind === 'player') continue
@@ -573,10 +585,7 @@ export class Simulation implements SceneState {
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
       if (b.kind === 'block' && b.until <= this.now) {
-        if (b.holder) {
-          const p = this.bodies.get(b.holder)
-          if (p) release(this, p, false)
-        }
+        if (b.holder) detachHeld(this, b)
         this.bodies.delete(b.id)
       }
       if (b.hp > 0 || b.until > this.now) continue
@@ -595,8 +604,7 @@ export class Simulation implements SceneState {
     })
   }
   replace(b: Body) {
-    const holder = this.bodies.get(b.holder)
-    if (holder) release(this, holder, false)
+    if (b.holder) detachHeld(this, b)
     for (const bomb of this.bodies.values()) if (bomb.kind === 'bomb' && bomb.target === b.id) detach(bomb)
     const attempts = b.kind === 'npc' ? routes.length : 100
     const start = Math.floor(this.rng() * attempts)
@@ -693,10 +701,7 @@ export class Simulation implements SceneState {
       if (i.jump && p.grounded) p.vy = 8.8
       if (integrate(p, this, dt, () => false)) this.fx('bounce', p)
     }
-    const fired = this.queuedFire.delete(p.id)
-    if ((fired || (i.fire && p.weapon !== 5)) && p.cooldown <= 0) shoot(this, p, i)
-    const held = this.bodies.get(p.held)
-    if (held) moveHeld(this, held, p, i)
+    updateWeapon(this, p, i, dt)
     i.use = i.jump = i.drop = i.respawn = false
   }
   step(dt = STEP, now = this.now + dt * 1000) {
@@ -712,7 +717,7 @@ export class Simulation implements SceneState {
     const cars: Body[] = []
     for (const b of this.bodies.values()) {
       if (b.holder || b.kind === 'train' || b.kind === 'player') continue
-      if (b.kind === 'bomb') continue
+      if (b.kind === 'bomb' || b.kind === 'ball') continue
       if (b.kind === 'drone') {
         flyDrone(this, b, dt)
         continue
@@ -733,7 +738,8 @@ export class Simulation implements SceneState {
                 v.id !== b.owner &&
                 v !== b &&
                 v.id !== this.bodies.get(b.owner)?.ride &&
-                overlap(b, hitbox(v)),
+                !ballHolding(this, v) &&
+                (v.pieces ? touchesSphere(v, b) : overlap(b, hitbox(v))),
             )
           ) {
             this.hurt(b, 999, b.owner)
@@ -860,6 +866,8 @@ export class Simulation implements SceneState {
           } else b.vy = impact * 0.47
         }
       }
+    for (const b of this.bodies.values()) if (b.pieces && !b.holder) rollBall(this, b, dt)
+    this.resolveSupport()
     // Resolve mounts after all hosts have moved, even for a later-joining player.
     for (const b of this.bodies.values()) {
       if (b.kind === 'bomb' && !b.holder && integrate(b, this, dt, () => false)) this.fx('bounce', b)

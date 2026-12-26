@@ -1,4 +1,5 @@
 import { entrance } from '../shared/subway.ts'
+import { LAUNCH_PIECES } from '../shared/gravity.ts'
 import { droneTarget } from '../shared/drones.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
@@ -6,6 +7,7 @@ import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
 import { ladderNear } from '../shared/structures.ts'
 import { usable } from '../shared/simulation.ts'
 import {
+  ballHolding,
   isVehicle,
   colors,
   isSpeedCar,
@@ -62,6 +64,18 @@ const hints = [
     ['W/S', 'Pitch'],
     ['A/D', 'Turn'],
     ['E', 'Exit'],
+  ]),
+  tips([
+    ['Tap F', 'Grab'],
+    ['Hold F', 'Gather'],
+  ]),
+  tips([
+    ['Hold F', 'Gather'],
+    ['E', 'Drop'],
+  ]),
+  tips([
+    ['Release F', 'Roll'],
+    ['E', 'Drop'],
   ]),
 ]
 export class Hud {
@@ -201,7 +215,9 @@ export class Hud {
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
+        `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to drop it. Rolling balls kill on contact and derail trains. Shoot one to knock pieces off.</p>` +
+        '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -278,7 +294,15 @@ export class Hud {
     ctx.lineWidth = 1.4
     ctx.strokeStyle = '#131f31'
     for (const b of s.bodies.values()) {
-      if (b === p) continue
+      if (b === p || ballHolding(s, b)) continue
+      if (b.pieces) {
+        ctx.fillStyle = b.holder ? '#56faff' : '#ff952e'
+        ctx.beginPath()
+        ctx.arc(b.x, b.z, Math.max(b.w / 2, full ? 4 : 2), 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+        continue
+      }
       if (b.hp && (isSpeedCar(b) || isRocketCar(b))) {
         ctx.save()
         ctx.translate(b.x, b.z)
@@ -439,7 +463,11 @@ export class Hud {
       this.lastHeading = i.yaw
     }
     const jet = isRocketCar(ride)
-    const hint = p.held ? 2 : jet ? 4 : ride ? (isVehicle(ride) ? 1 : 3) : 0
+    const pieces = s.bodies.get(p.held)?.pieces?.length ?? 0
+    const ready = pieces >= LAUNCH_PIECES
+    let hint = i.weapon === 4 ? 5 : 0
+    if (ride) hint = jet ? 4 : isVehicle(ride) ? 1 : 3
+    if (p.held) hint = pieces ? (ready ? 7 : 6) : 2
     if (this.hint !== hint) {
       this.hint = hint
       $('#tips').innerHTML = hints[hint]
@@ -449,6 +477,7 @@ export class Hud {
     const weapon = tank ? -2 : i.weapon
     if (this.lastWeapon !== weapon) {
       this.lastWeapon = weapon
+      if (weapon === 4 && touch) this.notify('Hold fire to gather a ball')
       $('#slots').hidden = tank
       Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j + 1 === i.weapon))
       $('#weapon span').textContent = tank ? 'Tank rocket' : weapons[i.weapon - 1]
@@ -457,6 +486,10 @@ export class Hud {
     $('#remote').hidden = tank || !count || !p.hp
     if (count) label('#remote b', String(count))
     if (weapon === 3) label('#weapon span', count >= MAX_BOMBS ? 'Remote full' : 'Pipe bomb')
+    if (weapon === 4) {
+      const charge = ready ? pieces + ' · Release to roll' : pieces + '/' + LAUNCH_PIECES + ' · Hold fire'
+      label('#weapon span', pieces ? charge : 'Gravity gun')
+    }
     const lock = weapon === 5 ? droneTarget(s, p, i.yaw, i.pitch) : undefined
     if (weapon === 5) {
       const active = [...s.bodies.values()].some((b) => b.kind === 'drone' && b.owner === p.id)
@@ -488,13 +521,15 @@ export class Hud {
           : 'W / S to climb'
         : ladder
           ? 'Climb ladder'
-          : p.held && !ride
-            ? 'Place'
-            : near?.kind === 'train'
-              ? 'Ride train'
-              : near?.kind === 'pad'
-                ? 'Pick up trampoline'
-                : ''
+          : pieces
+            ? 'Drop ball'
+            : p.held && !ride
+              ? 'Place'
+              : near?.kind === 'train'
+                ? 'Ride train'
+                : near?.kind === 'pad'
+                  ? 'Pick up trampoline'
+                  : ''
     const ctx = $('#context')
     ctx.hidden = !prompt
     if (near && prompt && p.hp) {

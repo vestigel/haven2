@@ -112,7 +112,7 @@ export function district(p: Point) {
 
 export type Part = Box & {
   id: number
-  kind: 'wall' | 'entry' | 'floor' | 'stairs' | 'roof' | 'palm' | 'light' | 'crate' | 'signal'
+  kind: 'wall' | 'entry' | 'floor' | 'stairs' | 'roof' | 'palm' | 'pine' | 'light' | 'crate' | 'signal'
   side: number
   style: number
   level: number
@@ -456,17 +456,8 @@ for (let i = 0; i < 60; i++) {
   if (grove.length) groves.push(grove)
 }
 
-const pineGrid = new Map<number, Box[]>()
+// Append trunks after all legacy panel IDs. Their collision shape, removal
+// deadline and loose model now follow the same path as city palms.
 for (const grove of groves)
-  for (const { x, y, z, scale } of grove) {
-    const trunk = { x, y: y + scale * 2, z, w: 0.78 * scale, h: 4 * scale, d: 0.78 * scale }
-    for (let a = Math.floor((x - 1) / 10); a <= Math.floor((x + 1) / 10); a++)
-      for (let b = Math.floor((z - 1) / 10); b <= Math.floor((z + 1) / 10); b++) {
-        const key = a * 1000 + b
-        if (!pineGrid.has(key)) pineGrid.set(key, [])
-        pineGrid.get(key)!.push(trunk)
-      }
-  }
-export function nearbyPines(x: number, z: number) {
-  return pineGrid.get(Math.floor(x / 10) * 1000 + Math.floor(z / 10)) ?? []
-}
+  for (const { x, y, z, scale } of grove)
+    part('pine', x, y + scale * 2, z, 0.78 * scale, 4 * scale, 0.78 * scale)

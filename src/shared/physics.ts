@@ -1,8 +1,9 @@
 import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { nearSubway, onStairs, onTrack } from './subway.ts'
-import { bounds, nearbyPines, nearby, surface, wedges, stairSteps } from './map.ts'
+import { bounds, nearby, surface, wedges, stairSteps } from './map.ts'
 import {
+  ballHolding,
   crushed,
   isRocketCar,
   isSpeedCar,
@@ -119,8 +120,10 @@ export function contain(b: Body) {
   const z = clamp(b.z, bounds.north + d / 2 + 0.18, bounds.south - d / 2 - 0.18)
   if ((b.x - x) * b.vx > 0) b.vx *= -0.28
   if ((b.z - z) * b.vz > 0) b.vz *= -0.28
+  const clipped = b.x !== x || b.z !== z
   b.x = x
   b.z = z
+  return clipped
 }
 
 // Sweep the leading edge across each vertical face, before sampling wheel heights.
@@ -232,7 +235,6 @@ function integrateSlice(
       } else if (stickFace(b, p, p.id)) return false
     }
     for (const wall of nearSubway(b.x, b.z, r)) if (stickFace(b, wall)) return false
-    for (const tree of nearbyPines(b.x, b.z)) if (stickFace(b, tree)) return false
     const owner = s.bodies.get(b.owner)
     for (const host of s.bodies.values()) {
       if (
@@ -241,6 +243,7 @@ function integrateSlice(
         host.ride ||
         host.kind === 'bomb' ||
         host.kind === 'rocket' ||
+        ballHolding(s, host) ||
         Math.abs(host.x - b.x) > 8 ||
         Math.abs(host.z - b.z) > 8
       )

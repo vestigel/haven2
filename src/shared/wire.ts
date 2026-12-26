@@ -1,4 +1,5 @@
-import { body, type Elimination, type Body, type Effect, type SceneState } from './state.ts'
+import { arrangePieces } from './gravity.ts'
+import { ballHolding, body, type Elimination, type Body, type Effect, type SceneState } from './state.ts'
 import type { Crater } from './map.ts'
 import type { Simulation } from './simulation.ts'
 
@@ -33,6 +34,7 @@ function row(b: Body) {
   if (b.kind === 'player') values.push(b.kills)
   if (b.kind === 'npc') values.push(b.aggressor, round(b.swing))
   if (b.kind === 'car') values.push(b.h)
+  if (b.pieces) values.push(b.w, ...b.pieces)
   return values
 }
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
@@ -77,8 +79,11 @@ export class Encoder {
       packet.falling = Array.from(sim.falling, ([id, d]) => [id, round(d)])
     this.wasFalling = sim.falling.size > 0
     for (const b of sim.bodies.values()) {
-      const r = row(b),
-        key = r.join('/')
+      const r = row(b)
+      // Cargo follows its parent. Avoid sending a second stream of transforms
+      // for every piece on every tick.
+      if (ballHolding(sim, b)) r[1] = r[2] = r[3] = 0
+      const key = r.join('/')
       if (full || !this.cache.has(b.id))
         packet.create.push([b.id, b.kind, b.w, b.h, b.d, b.style, b.source, b.name])
       if (full || this.cache.get(b.id) !== key) packet.update.push(r)
@@ -116,9 +121,14 @@ export function decode(s: SceneState, packet: Packet) {
         b.swing = row[extra + 1]
       }
       if (b.kind === 'car') b.h = row[extra]
+      if (b.kind === 'ball') {
+        b.w = b.h = b.d = row[extra]
+        b.pieces = row.slice(extra + 1)
+      }
     }
   }
   for (const id of packet.gone) s.bodies.delete(id)
+  for (const b of s.bodies.values()) if (b.pieces) arrangePieces(s, b)
   s.nuke = packet.nuke
   s.marshalNuke = packet.marshalNuke
   if (packet.clouds) s.clouds = packet.clouds

@@ -1,7 +1,7 @@
 import { nearSubway } from './subway.ts'
-import { dist, facing, forward, overlap } from './math.ts'
+import { dist, facing, forward, overlap, touchesSphere } from './math.ts'
 import { nearby, surface } from './map.ts'
-import { hitbox, type Body, type SceneState } from './state.ts'
+import { ballHolding, hitbox, type Body, type SceneState } from './state.ts'
 import type { Simulation } from './simulation.ts'
 
 // Identical selection on the HUD and server. The client cannot submit a victim ID.
@@ -51,8 +51,10 @@ export function flyDrone(sim: Simulation, d: Body, dt: number) {
     [...sim.bodies.values()].some(
       (b) =>
         b.id !== sim.bodies.get(d.owner)?.ride &&
-        ['car', 'tank', 'boss', 'train', 'block'].includes(b.kind) &&
-        overlap(d, hitbox(b)),
+        !ballHolding(sim, b) &&
+        (b.pieces
+          ? touchesSphere(b, d)
+          : ['car', 'tank', 'boss', 'train', 'block'].includes(b.kind) && overlap(d, hitbox(b))),
     )
   if (impact) sim.hurt(d, 999, d.owner)
 }

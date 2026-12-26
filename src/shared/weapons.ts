@@ -1,9 +1,10 @@
 import { alertWitnesses } from './pedestrians.ts'
+import { aimBall, gather, GRAB_RANGE, LAUNCH_PIECES, pullPart, releaseBall, unlinkPiece } from './gravity.ts'
 import { detach } from './bombs.ts'
 import { nearSubway } from './subway.ts'
 import { deployDrone } from './drones.ts'
 import type { Simulation } from './simulation.ts'
-import { add, facing, forward, position, rayBox, type Box, type Point } from './math.ts'
+import { add, facing, forward, position, rayBox, raySphere, type Box, type Point } from './math.ts'
 import { nearby, surface, stairSteps, parts, type Part } from './map.ts'
 import { camera, hitbox, isTank, MAX_BOMBS, type Body, type Input, type SceneState } from './state.ts'
 import { impulse } from './physics.ts'
@@ -20,8 +21,9 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
     distance = Math.min(distance, rayBox(eye, front, wall, distance))
   const exclude = sim.bodies.get(p.held)
   for (const b of sim.bodies.values()) {
-    if (b === p || b.id === p.ride || b === exclude || b.holder || b.kind === 'rocket') continue
-    const t = rayBox(eye, front, hitbox(b), distance)
+    if (b === p || b.id === p.ride || b === exclude || (b.holder && !b.pieces) || b.kind === 'rocket')
+      continue
+    const t = b.pieces ? raySphere(eye, front, b) : rayBox(eye, front, hitbox(b), distance)
     if (t < distance) {
       distance = t
       object = b
@@ -116,10 +118,17 @@ export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
     }
   }
 }
+export function detachHeld(sim: Simulation, b: Body) {
+  const holder = sim.bodies.get(b.holder)
+  if (holder?.pieces) unlinkPiece(sim, holder, b)
+  else if (holder) release(sim, holder, false)
+}
+
 export function release(sim: Simulation, p: Body, launch: boolean) {
   const b = sim.bodies.get(p.held)
   p.held = 0
   if (!b) return
+  if (b.pieces) return releaseBall(sim, b, launch)
   b.holder = 0
   b.vx = b.vy = b.vz = 0
   if (launch) {
@@ -173,6 +182,7 @@ export function hold(sim: Simulation, p: Body, b: Body) {
     b.kind === 'player' ||
     b.kind === 'boss' ||
     b.kind === 'drone' ||
+    b.kind === 'ball' ||
     b.holder ||
     [...sim.players()].some((q) => q.ride === b.id)
   )
@@ -205,6 +215,38 @@ export function armedBombs(scene: SceneState, owner: number) {
 export function bulletDamage(object: Body, damage: number) {
   return damage * (isTank(object) ? 0.05 : object.kind === 'car' ? 0.1 : 1)
 }
+// Distinguish a held trigger from a second tap, including taps that arrive
+// entirely between ticks. Placing or throwing consumes the rest of that press.
+const gravityPress = new WeakMap<Body, 'gather' | 'wait'>()
+export function updateWeapon(sim: Simulation, p: Body, i: Input, dt: number) {
+  const fired = sim.queuedFire.delete(p.id)
+  const held = sim.bodies.get(p.held)
+  if (p.weapon !== 4 || fired) gravityPress.delete(p)
+  if (p.weapon !== 4) {
+    if (held?.pieces) release(sim, p, false)
+    if ((fired || (i.fire && p.weapon !== 5)) && p.cooldown <= 0) shoot(sim, p, i)
+  } else if (i.use || i.drop || i.respawn) gravityPress.set(p, 'wait')
+  else if ((fired || i.fire) && p.cooldown <= 0) {
+    const press = gravityPress.get(p)
+    if (press === 'gather' || held?.pieces) {
+      gather(sim, p)
+      p.cooldown = 0.2
+    } else if (!press) {
+      gravityPress.set(p, held ? 'wait' : 'gather')
+      shoot(sim, p, i)
+    }
+  }
+  const carried = sim.bodies.get(p.held)
+  if (carried?.pieces) {
+    aimBall(sim, carried, p, dt)
+    if (!i.fire && carried.pieces.length >= LAUNCH_PIECES) {
+      release(sim, p, true)
+      p.cooldown = 0.32
+    }
+  } else if (carried) moveHeld(sim, carried, p, i)
+  if (!i.fire) gravityPress.delete(p)
+}
+
 export function shoot(sim: Simulation, p: Body, i: Input) {
   const ride = sim.bodies.get(p.ride)
   const tank = isTank(ride)
@@ -219,16 +261,10 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     return
   }
   if (weapon === 3 && armedBombs(sim, p.id).length >= MAX_BOMBS) return
-  const { point, object, part } = focus(sim, p, i, weapon === 4 ? 28 : 130)
+  const { point, object, part } = focus(sim, p, i, weapon === 4 ? GRAB_RANGE : 130)
   if (weapon === 4) {
     if (object) hold(sim, p, object)
-    else if (part) {
-      sim.breakPart(part, 'grab', p.id)
-      const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
-      b.source = part.id
-      b.until = sim.removed.get(part.id)!
-      hold(sim, p, b)
-    }
+    else if (part) hold(sim, p, pullPart(sim, part, p.id))
     return
   }
   if (weapon === 1 || weapon === 2) alertWitnesses(sim, p)

@@ -49,6 +49,14 @@ export function bounceOntoRoof(p: Body, car: Body, now: number) {
   }
 }
 
+export function derail(sim: Simulation, carriage: Body) {
+  if (sim.derailed || carriage.holder) return
+  sim.derailed = sim.now + 23000
+  sim.manualSpeed = undefined
+  sim.train[0].yaw += 0.56
+  sim.fx('derail', carriage)
+}
+
 export function moveTrain(sim: Simulation, dt: number) {
   const engine = sim.train[0]
   if (engine.holder) return
@@ -129,17 +137,14 @@ export function moveTrain(sim: Simulation, dt: number) {
       if (
         obj.kind === 'train' ||
         obj.kind === 'bomb' ||
+        obj.kind === 'ball' ||
         obj.ride ||
         obj.holder ||
         Math.abs(obj.x - b.x) > 11 ||
         !overlap(box, hitbox(obj))
       )
         continue
-      if (obj.kind === 'pad' && !sim.derailed) {
-        sim.derailed = sim.now + 23000
-        engine.yaw += 0.56
-        sim.fx('derail', b)
-      }
+      if (obj.kind === 'pad') derail(sim, b)
       if (obj.kind === 'player') {
         if (!obj.hp) continue
         const roof = b.y + b.h / 2
