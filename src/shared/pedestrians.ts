@@ -1,6 +1,8 @@
 import { ground, originalStreets, westStreets, originalAvenues, northAvenues, streets } from './map.ts'
 import { body, MOVE_SCALE, type Body } from './state.ts'
-import { facing } from './math.ts'
+import { dist, facing, forward } from './math.ts'
+import type { Simulation } from './simulation.ts'
+import { trace } from './weapons.ts'
 
 // Short pedestrian routes keep each district populated even in a long-lived room.
 type Route = { x: number; z: number; dx: number; dz: number }
@@ -49,10 +51,61 @@ export function pedestrian(id: number, index: number, offset = (((index * 17) % 
   n.cooldown = 1
   return n
 }
-export function walk(n: Body, dt: number) {
+function sees(sim: Simulation, n: Body, target: Body) {
+  const d = dist(n, target)
+  if (!d) return true
+  const direction = { x: target.x - n.x, y: target.y - n.y, z: target.z - n.z }
+  const front = forward(n.yaw)
+  if (front.x * direction.x + front.z * direction.z < 0) return false
+  const ray = { x: direction.x / d, y: direction.y / d, z: direction.z / d }
+  return trace(sim, n, n, ray, d + 0.1).object === target
+}
+
+// A subset of pedestrians will confront a nearby shooter or a visible attacker.
+// Route direction stays in target so they can resume the walk after the pursuit.
+export function alertWitnesses(sim: Simulation, attacker: Body, victim?: Body) {
+  for (const n of sim.bodies.values()) {
+    if (n.kind !== 'npc' || !n.hp || n.holder || n.stun || n.id % 3 !== 0 || n === victim) continue
+    if (Math.abs(n.x - attacker.x) > 26 || dist(n, attacker) > (victim ? 26 : 13)) continue
+    if (victim && (dist(n, victim) > 20 || !sees(sim, n, victim))) continue
+    if (n.aggressor !== attacker.id) n.cooldown = 0.42
+    n.aggressor = attacker.id
+    n.until = sim.now + 9000
+  }
+}
+
+function fight(sim: Simulation, n: Body) {
+  const target = sim.bodies.get(n.aggressor)
+  if (!target?.hp || sim.now >= n.until || dist(n, target) > 32) {
+    n.aggressor = n.swing = 0
+    return false
+  }
+  n.yaw = facing(n, target)
+  const reach = 1.7 + (target.kind === 'boss' ? 2 : 0)
+  const distance = Math.hypot(n.x - target.x, n.z - target.z)
+  const speed = distance > reach - 0.35 ? 5.8 : 0
+  n.vx = Math.sin(n.yaw) * speed
+  n.vz = -Math.cos(n.yaw) * speed
+  if (
+    distance <= reach &&
+    n.cooldown <= 0 &&
+    Math.abs(n.y - (target.y - target.h / 2 + 1)) < 1.4 &&
+    sees(sim, n, target)
+  ) {
+    n.cooldown = 1.05
+    n.swing = 0.38
+    sim.fx('hit', target, 1, undefined, 'flesh_hit')
+    sim.hurt(target, 16, n.id)
+  }
+  return true
+}
+
+export function walk(n: Body, dt: number, sim?: Simulation) {
+  n.swing = Math.max(0, n.swing - dt)
   n.stun = Math.max(0, n.stun - dt)
   if (n.stun || !n.hp) return
   n.cooldown -= dt
+  if (sim && n.aggressor && fight(sim, n)) return
   const r = routes[n.source]
   if (r) {
     const target = () => ({ x: r.x + n.target * r.dx, z: r.z + n.target * r.dz, y: n.y })

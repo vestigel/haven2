@@ -1,18 +1,33 @@
 import { Simulation } from '../shared/simulation.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, type Packet } from '../shared/wire.ts'
-import { STEP, skinTones, type SceneState, type Effect, type Input } from '../shared/state.ts'
+import {
+  displayName,
+  STEP,
+  NUKE_BLAST,
+  skinTones,
+  type Elimination,
+  type SceneState,
+  type Effect,
+  type Input,
+} from '../shared/state.ts'
 
 const empty = (): SceneState => ({ bodies: new Map(), craters: [], removed: new Map() })
 const url = new URL(location.href)
 export const room = url.searchParams.get('room')?.match(/^[a-z0-9-]{1,32}$/)?.[0] || 'ocean'
-export const nickname = localStorage.getItem('name') || 'Player ' + Math.floor(100 + Math.random() * 900)
+export let nickname = localStorage.getItem('name') || ''
+export function saveNickname(name: string) {
+  nickname = displayName(name)
+  localStorage.setItem('name', nickname)
+}
 
 const tone = Number(localStorage.getItem('tone') ?? Math.floor(Math.random() * skinTones.length))
 export class Connection {
   target = empty()
   scene = empty()
   effects: Effect[] = []
+  eliminations: Elimination[] = []
+  clockOffset = 0
   socket?: WebSocket
   local?: Simulation
   id = 0
@@ -23,6 +38,7 @@ export class Connection {
   elapsed = 0
   lastPacket = 0
   start() {
+    if (!nickname) nickname = 'Guest'
     if (room === 'solo') this.offline()
     else this.connect()
   }
@@ -61,7 +77,12 @@ export class Connection {
       }
       decode(this.target, data)
       this.lastPacket = performance.now()
-      if (!document.hidden && this.effects.length < 150) this.effects.push(...data.effects)
+      this.clockOffset = data.now - Date.now()
+      if (!document.hidden) {
+        this.eliminations.push(...data.eliminations)
+        for (const e of data.effects)
+          if (this.effects.length < 150 || e.scale === NUKE_BLAST) this.effects.push(e)
+      }
       this.derailed = data.derailed
     }
     ws.onclose = (e) => {
@@ -109,6 +130,7 @@ export class Connection {
       }
       this.derailed = !!this.local.derailed
       this.effects.push(...this.local.effects.splice(0))
+      this.eliminations.push(...this.local.eliminations.splice(0))
     } else {
       // Direction changes should reach the next physics tick. Keep ordinary
       // look updates at the existing cadence and below the room message limit.
@@ -118,12 +140,15 @@ export class Connection {
         i.move !== last.move ||
         i.strafe !== last.strafe ||
         i.brake !== last.brake ||
-        i.sprint !== last.sprint
+        i.sprint !== last.sprint ||
+        i.weapon !== last.weapon
       if (performance.now() - this.lastSend >= (steering ? STEP * 1000 : 60)) this.send(i)
     }
     const scene = this.scene,
       src = this.target
     scene.nuke = src.nuke
+    scene.marshalNuke = src.marshalNuke
+    scene.clouds = src.clouds
     scene.removed = src.removed
     scene.falling = src.falling
     scene.craters = src.craters

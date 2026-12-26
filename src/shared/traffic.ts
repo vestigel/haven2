@@ -1,6 +1,6 @@
 import { clamp, facing, forward, mix, type Point } from './math.ts'
 import { drive, velocity } from './physics.ts'
-import { isVehicle, body, type Body, type SceneState } from './state.ts'
+import { CAR_HEIGHT, crushed, isVehicle, body, type Body, type SceneState } from './state.ts'
 
 // Clockwise loops keep opposing traffic on the right. Avoid the open cut,
 // the level crossing and the ramps that span an entire lane.
@@ -35,7 +35,7 @@ export function trafficCar(id: number, route: number, leg: number, fraction: num
     0.74,
     mix(start.z, end.z, fraction),
     2,
-    1.48,
+    CAR_HEIGHT,
     4.45,
     style,
   )
@@ -67,7 +67,15 @@ export function cruise(car: Body, s: SceneState, dt: number) {
   const dir = forward(car.yaw)
   let speed = distance(end) < 14 || Math.abs(steer) > 0.6 ? 7 : 11
   for (const b of s.bodies.values()) {
-    if (b === car || b.ride || b.holder || Math.abs(car.y - b.y) > 2 || Math.abs(car.x - b.x) > 14) continue
+    if (
+      b === car ||
+      crushed(b) ||
+      b.ride ||
+      b.holder ||
+      Math.abs(car.y - b.y) > 2 ||
+      Math.abs(car.x - b.x) > 14
+    )
+      continue
     if (!isVehicle(b) && b.kind !== 'boss' && b.kind !== 'block' && b.kind !== 'player' && b.kind !== 'npc')
       continue
     const dx = b.x - car.x,

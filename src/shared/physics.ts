@@ -2,7 +2,7 @@ import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { nearSubway, onStairs, onTrack } from './subway.ts'
 import { bounds, nearbyPines, nearby, surface, wedges, stairSteps } from './map.ts'
-import { isVehicle, hitbox, MOVE_SCALE, type Body, type SceneState } from './state.ts'
+import { crushed, isVehicle, hitbox, MOVE_SCALE, type Body, type SceneState } from './state.ts'
 
 export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
@@ -66,7 +66,8 @@ export function wheelHeight(b: Body, s: SceneState) {
     r = forward(b.yaw + Math.PI / 2)
   function wheel(u: number, v: number, mask: number) {
     return (
-      surface(b.x + f.x * u + r.x * v, b.z + f.z * u + r.z * v, s.craters, b.y) - (b.tires & mask ? 0.15 : 0)
+      surface(b.x + f.x * u + r.x * v, b.z + f.z * u + r.z * v, s.craters, b.y) -
+      (b.tires & mask && !crushed(b) ? 0.15 : 0)
     )
   }
   const front = (wheel(1.35, -0.8, 1) + wheel(1.35, 0.8, 2)) * 0.5

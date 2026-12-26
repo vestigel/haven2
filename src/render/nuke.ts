@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Nuke } from '../shared/state.ts'
+import { NUKE_BLAST, type Nuke } from '../shared/state.ts'
 import type { Point } from '../shared/math.ts'
 import { Model } from './shapes.ts'
 
@@ -38,11 +38,17 @@ function warhead() {
 
 export class NuclearEffects {
   token = pickup()
+  drop = this.token.clone()
   bomb = warhead()
+  private fireball = new T.Mesh(
+    new T.IcosahedronGeometry(1, 2),
+    new T.MeshBasicMaterial({ color: '#fff7ba', transparent: true, fog: false, depthWrite: false }),
+  )
   private ring = new T.Mesh(
     new T.RingGeometry(0.94, 1, 64),
     new T.MeshBasicMaterial({
       color: '#ffde71',
+      fog: false,
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
@@ -51,27 +57,39 @@ export class NuclearEffects {
   private age = Infinity
   constructor(scene: T.Scene) {
     this.ring.rotation.x = -Math.PI / 2
-    scene.add(this.token, this.bomb, this.ring)
+    scene.add(this.token, this.drop, this.bomb, this.ring, this.fireball)
   }
   blast(p: Point) {
     this.age = 0
     this.ring.position.copy(p)
+    this.fireball.position.copy(p)
   }
-  draw(dt: number, n?: Nuke) {
-    this.token.visible = !!n && !n.target
-    this.bomb.visible = !!n?.target
-    if (n) {
-      if (n.target) this.bomb.position.set(n.x, n.y + n.remaining * 0.04, n.z)
-      else {
-        this.token.rotation.y += dt * 1.5
-        this.token.position.set(n.x, n.y + 0.14 * Math.sin(this.token.rotation.y * 2), n.z)
+  draw(dt: number, hidden?: Nuke, dropped?: Nuke) {
+    this.bomb.visible = false
+    for (const [token, n] of [
+      [this.token, hidden],
+      [this.drop, dropped],
+    ] as const) {
+      token.visible = !!n && !n.target
+      if (!n) continue
+      if (n.target) {
+        this.bomb.visible = true
+        this.bomb.position.set(n.x, n.y + n.remaining * 0.04, n.z)
+      } else {
+        token.rotation.y += dt * 1.5
+        token.position.set(n.x, n.y + 0.14 * Math.sin(token.rotation.y * 2), n.z)
       }
     }
     this.age += dt
-    this.ring.visible = this.age < 1
-    if (this.ring.visible) {
-      this.ring.scale.setScalar(1 + 50 * this.age)
-      this.ring.material.opacity = 1 - this.age
+    const t = this.age / 2.4
+    this.ring.visible = this.fireball.visible = t < 1
+    if (t < 1) {
+      this.ring.scale.setScalar(1 + NUKE_BLAST * 2.1 * Math.sqrt(t))
+      this.ring.material.opacity = 1 - t
+      this.fireball.scale.setScalar(NUKE_BLAST * (1 - Math.exp(-t * 6)))
+      this.fireball.position.y = this.ring.position.y + t * 41
+      this.fireball.material.color.setRGB(1, 0.93 - 0.85 * t, 0.46 * (1 - t))
+      this.fireball.material.opacity = 1 - t ** 2
     }
   }
 }

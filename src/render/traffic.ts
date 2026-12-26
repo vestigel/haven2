@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { colors, skinTones, type Body } from '../shared/state.ts'
+import { CAR_HEIGHT, colors, skinTones, type Body } from '../shared/state.ts'
 import { shirts } from './people.ts'
 
 // Render distant pedestrians and traffic together. All boxes share one geometry,
@@ -27,11 +27,13 @@ export class Traffic {
   }
   add(b: Body, distance: number, low: boolean) {
     if (this.mesh.count + 12 > this.mesh.instanceMatrix.count) return false
-    const person = b.kind === 'npc' && b.hp && !b.stun && !b.holder && distance > (low ? 17 : 29)
+    const person =
+      b.kind === 'npc' && b.hp && !b.aggressor && !b.stun && !b.holder && distance > (low ? 17 : 29)
     const car = b.kind === 'car' && distance > (low ? 25 : 42)
     const train = b.kind === 'train' && distance > (low ? 55 : 95)
     if (!person && !car && !train) return false
     this.root.position.copy(b)
+    this.root.scale.y = car ? b.h / CAR_HEIGHT : 1
     this.root.rotation.set(b.pitch, -b.yaw, b.roll, 'YXZ')
     this.root.updateMatrix()
     if (person) {

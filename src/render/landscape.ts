@@ -542,7 +542,7 @@ function scenery(scene: T.Scene) {
       r = Math.hypot(mapWidth, mapDepth) / 2 + 120 + rng() * 110,
       h = 28 + rng() * 114
     const x = Math.sin(a) * r + (bounds.west + bounds.east) / 2,
-      z = Math.cos(a) * r
+      z = Math.cos(a) * r + (bounds.north + bounds.south) / 2
     islands.cyl(i % 2 ? '#559189' : '#669998', x, h * 0.4 - 13, z, 85, h, 0, 0, 7, 0.21)
   }
   islands.mesh(scene, false)

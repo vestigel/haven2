@@ -19,12 +19,12 @@ export const originalStreets = [-159, -106, -53, 0],
   originalAvenues = [-84, -25, 32, 87],
   northAvenues = [-255, -198, -141],
   avenues = [...northAvenues, ...originalAvenues]
-export const bounds = { west: -652, east: 52, north: -512, south: 512 }
+export const bounds = { west: -524, east: 52, north: -400, south: 240 }
 export const mapWidth = bounds.east - bounds.west,
   mapDepth = bounds.south - bounds.north
 export const coast = bounds.east
 // Ocean Drive forms the eastern leg of a circuit through the outer fields.
-export const circuit = { west: -566, north: -422, east: 0, south: 422, radius: 44 }
+export const circuit = { west: -468, north: -342, east: 0, south: 184, radius: 44 }
 export const city = { west: streets[0], east: streets.at(-1)!, north: avenues[0], south: avenues.at(-1)! }
 export const ramps = [
   { x: 3, z: -10, w: 4.8, d: 9, h: 2.1 },
@@ -328,6 +328,40 @@ for (const [row, z] of northAvenues.entries()) {
   }
 }
 for (let i = firstNorth; i < buildings.length; i++) interior(i)
+// Cut the hatch from the existing roof tiles in place. The original tile only
+// shrinks, so its grid cells still cover it. Append all new IDs after the old map.
+const roofs = parts.filter((p) => p.kind === 'roof')
+const lastFlights = parts.filter((p) => p.kind === 'stairs' && p.level === buildings[p.building].floors - 2)
+for (const flight of lastFlights) {
+  const { x, z, w, d, style, building } = flight
+  const level = flight.level + 1
+  const height = storey + 0.34
+  part('stairs', x, level * storey + height / 2, z, w, height, d, style, level, 0, building)
+  for (const tile of roofs) {
+    if (tile.building !== building) continue
+    const left = tile.x - 2,
+      right = tile.x + 2,
+      top = tile.z - 2,
+      bottom = tile.z + 2
+    const x0 = Math.max(left, x - w / 2),
+      x1 = Math.min(right, x + w / 2)
+    const z0 = Math.max(top, z - d / 2),
+      z1 = Math.min(bottom, z + d / 2)
+    if (x0 >= x1 || z0 >= z1) continue
+    let first = true
+    function keep(a: number, b: number, c: number, e: number) {
+      if (b - a < 0.001 || e - c < 0.001) return
+      const piece = { x: (a + b) / 2, z: (c + e) / 2, w: b - a, d: e - c }
+      if (first) Object.assign(tile, piece)
+      else part('roof', piece.x, tile.y, piece.z, piece.w, tile.h, piece.d, style, tile.level, 0, building)
+      first = false
+    }
+    keep(left, x0, top, bottom)
+    keep(x1, right, top, bottom)
+    keep(x0, x1, top, z0)
+    keep(x0, x1, z1, bottom)
+  }
+}
 export const buildingParts = buildings.map(() => [] as Part[])
 for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)
 
@@ -405,7 +439,7 @@ export function railPose(distance: number, span = 1) {
 const treeRandom = random(470)
 export const groves: (Point & { scale: number })[][] = []
 // Scattered groves keep the fields open and let distant trees be culled together.
-for (let i = 0; i < 136; i++) {
+for (let i = 0; i < 60; i++) {
   const cx = bounds.west + 26 + treeRandom() * (mapWidth - 76)
   const cz = bounds.north + 26 + treeRandom() * (mapDepth - 52)
   const grove = []

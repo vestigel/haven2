@@ -1,13 +1,63 @@
 import type { Simulation } from './simulation.ts'
 import { clamp, add, angle, facing, forward, overlap, position } from './math.ts'
 import { parts, ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
-import { hitbox, TRAIN_SPEED } from './state.ts'
+import { hitbox, TRAIN_SPEED, type Body } from './state.ts'
 import { integrate, impulse } from './physics.ts'
+
+// A one-metre sample spacing is smaller than the capture width of the rails.
+// Compare wheel height too, or a train on the street could snap into the subway.
+const rail = Array.from({ length: Math.ceil(loop) }, (_, d) => railPose(d))
+const spacing = 12.1
+function trackContact(sim: Simulation) {
+  // Give a trampoline time to lift the cars clear of their original track.
+  if (sim.derailed - sim.now > 22500 && !sim.thrownTrain) return
+  for (const car of sim.train) {
+    if (sim.thrownTrain && car.vy > 1) continue
+    const offset = car.style * spacing
+    if (!sim.thrownTrain && offset) {
+      const original = railPose(sim.distance - offset)
+      if (Math.hypot(car.x - original.x, car.z - original.z) < 3) continue
+    }
+    let best = 2.25 ** 2,
+      match: number | undefined
+    for (let d = 0; d < rail.length; d++) {
+      const r = rail[d]
+      if (Math.abs(car.x - r.x) > 2.25 || Math.abs(car.y - car.h / 2 - r.y) > 1.25) continue
+      const distance = (car.x - r.x) ** 2 + (car.z - r.z) ** 2
+      if (distance < best) {
+        best = distance
+        match = d
+      }
+    }
+    if (match !== undefined) return (match + offset) % loop
+  }
+}
+
+const boarding = new WeakMap<Body, { start: number; rise: number; dx: number; dz: number }>()
+export function bounceOntoRoof(p: Body, car: Body, now: number) {
+  const jump = boarding.get(p)
+  if (!jump) return
+  const t = clamp((now - jump.start) / 850, 0, 1)
+  const slide = Math.max(0, 1 - 2 * t) ** 2
+  p.x += jump.dx * slide
+  p.z += jump.dz * slide
+  p.y += 7 * t * (1 - t) - jump.rise * slide
+  p.vy += (7 * (1 - 2 * t) + 4 * jump.rise * Math.max(0, 1 - 2 * t)) / 0.85
+  if (t === 1) {
+    boarding.delete(p)
+    p.vy = car.vy
+  }
+}
 
 export function moveTrain(sim: Simulation, dt: number) {
   const engine = sim.train[0]
   if (engine.holder) return
-  const rejoining = sim.derailed && sim.now >= sim.derailed
+  const contact = sim.derailed ? trackContact(sim) : undefined
+  const rejoining = sim.derailed && (contact !== undefined || sim.now >= sim.derailed)
+  if (contact !== undefined) {
+    sim.distance = contact
+    sim.stationUntil = 0
+  }
   if (rejoining) {
     sim.derailed = 0
     sim.thrownTrain = false
@@ -43,9 +93,9 @@ export function moveTrain(sim: Simulation, dt: number) {
   for (const b of sim.train) {
     const prev = position(b)
     if (sim.thrownTrain) {
-      integrate(b, sim, dt, (id) => id >= 0 && sim.breakPart(parts[id], 'train'))
+      integrate(b, sim, dt, (id) => id >= 0 && sim.breakPart(parts[id], 'train', b.owner))
     } else if (!sim.derailed || enclosed) {
-      const r = railPose(sim.distance - b.style * 12.1, 9)
+      const r = railPose(sim.distance - b.style * spacing, 9)
       Object.assign(b, r)
       b.y += 2
       if (enclosed) {
@@ -90,17 +140,29 @@ export function moveTrain(sim: Simulation, dt: number) {
         engine.yaw += 0.56
         sim.fx('derail', b)
       }
-      if (obj.kind === 'player' && obj.y >= b.y + b.h / 2 + 0.32 && obj.vy <= 0) {
+      if (obj.kind === 'player') {
+        if (!obj.hp) continue
+        const roof = b.y + b.h / 2
+        if (obj.y > roof + 0.32 && obj.vy > 0) continue
+        obj.ladder = 0
         obj.ride = b.id
+        if (obj.y < roof + 0.32) {
+          boarding.set(obj, {
+            start: sim.now,
+            rise: roof + obj.h / 2 - obj.y,
+            dx: obj.x - b.x,
+            dz: obj.z - b.z,
+          })
+          sim.fx('bounce', obj)
+        }
         continue
       }
-      if (obj.kind === 'player' && Math.hypot(b.vx, b.vy, b.vz) < 1) continue
       const side = (obj.x - b.x) * Math.cos(b.yaw) + (obj.z - b.z) * Math.sin(b.yaw)
       const dir = b.yaw + ((side > 0 ? 1 : -1) * Math.PI) / 2
       impulse(obj, dir, 28, 11)
       Object.assign(obj, add(obj, forward(dir), 2))
       sim.hurt(obj, 9999, b.id, 'train')
     }
-    for (const p of nearby(b.x, b.z, 7)) if (overlap(box, p)) sim.breakPart(p, 'train')
+    for (const p of nearby(b.x, b.z, 7)) if (overlap(box, p)) sim.breakPart(p, 'train', b.owner)
   }
 }

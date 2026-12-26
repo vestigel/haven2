@@ -37,7 +37,7 @@ try {
   const peer = b.scene.bodies.get(a.id)!
   assert.equal(peer.name, 'One')
   assert.equal(peer.style, 6)
-  // Random starts may be out in the hills. Find a sidewalk next to a wall
+  // Find a sidewalk next to a wall
   // and turn to pull it clear, using only the view replicated to the second client.
   const other = b.scene.bodies.get(b.id)!
   const grab = { ...idle(), weapon: 4, yaw: Math.PI / 2, pitch: -0.05 }

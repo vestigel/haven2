@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
-import { idle, isTank, STEP, type SceneState } from '../src/shared/state.ts'
+import { NUKE_BLAST, idle, isTank, STEP, type SceneState } from '../src/shared/state.ts'
 import { dist, position } from '../src/shared/math.ts'
 import { ground, buildings, nearby } from '../src/shared/map.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
@@ -72,7 +72,7 @@ test('the tank overrides every weapon and remote, with normal fire restored on e
   assert.equal(p.ride, tank.id)
   const bomb = s.create('bomb', 20, 1, 20, 0.2, 0.2, 0.2)
   bomb.owner = p.id
-  for (let weapon = 0; weapon < 6; weapon++) {
+  for (let weapon = 1; weapon <= 5; weapon++) {
     p.cooldown = 0
     s.player(p, { ...idle(), weapon, fire: true, detonate: true, pitch: 0 }, STEP)
     const rocket = [...s.bodies.values()].find((b) => b.kind === 'rocket')!
@@ -107,7 +107,7 @@ test('hidden pickup waits for a rival, warns the room, and follows one moving op
   const b = s.bodies.get(s.join('Two'))!
   Object.assign(b, { x: 31, y: 0.94, z: 16, immune: 0 })
   const c = s.bodies.get(s.join('Three'))!
-  Object.assign(c, { x: -600, y: 35, z: 450 })
+  Object.assign(c, { x: -510, y: 35, z: pickup.z < -80 ? 230 : -390 })
   const encoder = new Encoder()
   const view: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
   const start = s.now
@@ -125,7 +125,7 @@ test('hidden pickup waits for a rival, warns the room, and follows one moving op
   const packet = encoder.snapshot(s, false)
   decode(view, packet)
   assert.equal(view.nuke, undefined)
-  assert.ok(packet.effects.some((e) => e.type === 'blast' && e.scale === 36 && e.z === b.z))
+  assert.ok(packet.effects.some((e) => e.type === 'blast' && e.scale === NUKE_BLAST && e.z === b.z))
   assert.equal(b.hp, 0)
   assert.equal(a.hp, 100)
   assert.equal(c.hp, 100)
@@ -163,7 +163,7 @@ test('a room uses every nuke hideout before repeating, including across saves', 
     const spot = position(s.nuke!)
     seen.add(JSON.stringify(spot))
     Object.assign(owner, spot)
-    Object.assign(rival, { x: -600, y: 35, z: 450 })
+    Object.assign(rival, { x: -510, y: 35, z: 230 })
     s.step()
     s.step(STEP, s.now + 3000)
     assert.equal(s.nuke, undefined)

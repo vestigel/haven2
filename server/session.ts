@@ -1,6 +1,6 @@
 import { Simulation, type Save } from '../src/shared/simulation.ts'
 import { Encoder } from '../src/shared/wire.ts'
-import { MAX_PLAYERS, parseInput, STEP } from '../src/shared/state.ts'
+import { displayName, MAX_PLAYERS, parseInput, STEP } from '../src/shared/state.ts'
 
 export interface Peer {
   send(value: string): void
@@ -27,11 +27,7 @@ export class Session {
       socket.close(4001, 'Room full')
       return
     }
-    const name =
-      (url.searchParams.get('name') || 'Guest')
-        .replace(/[^A-Za-z0-9 _-]/g, '')
-        .trim()
-        .slice(0, 16) || 'Guest'
+    const name = displayName(url.searchParams.get('name') ?? '')
     const id = this.sim.join(name, Number(url.searchParams.get('tone') ?? -1))
     this.peers.set(socket, { id, last: Date.now(), count: 0 })
     this.sim.now = Date.now()

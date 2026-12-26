@@ -26,6 +26,8 @@ const load = async (touch = false) => {
   const res = await page.goto(origin + '?room=' + room)
   assert.equal(res.status(), 200)
   log('document loaded')
+  await page.locator('#name').fill(touch ? 'Río' : 'Kai')
+  await page.locator('#play').click()
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   return page
 }
@@ -35,10 +37,25 @@ try {
   const second = await load(true)
   log('second loaded')
   await first.getByText('2 Online').waitFor()
+  await first.locator('#online').click()
+  await first.waitForFunction(() =>
+    ['Río · 0 kills', 'Kai · 0 kills'].every((name) =>
+      document.querySelector('#roster').textContent.includes(name),
+    ),
+  )
+  await first.locator('#close').click()
   log('two joined')
-  await second.getByRole('button', { name: 'Gravity gun' }).tap()
+  const session = await second.context().newCDPSession(second)
+  const touch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const stick = await second.locator('#stick').boundingBox()
+  const slot = await second.getByRole('button', { name: 'Gravity gun' }).boundingBox()
+  const thumb = { x: stick.x + stick.width / 2, y: stick.y + 12, id: 1 }
+  await touch('touchStart', [thumb])
+  await touch('touchStart', [thumb, { x: slot.x + slot.width / 2, y: slot.y + slot.height / 2, id: 2 }])
   await second.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Gravity gun')
-  log('touch weapon switched')
+  assert.notEqual(await second.locator('#stick b').evaluate((b) => b.style.transform), 'translate(0px, 0px)')
+  await touch('touchEnd', [])
+  log('touch weapon switched while the stick stayed engaged')
   await second.getByRole('button', { name: 'Pipe bomb' }).tap()
   await second.locator('#fire').tap()
   await second.waitForSelector('#remote')
@@ -72,7 +89,6 @@ try {
     }
   }
   await checkViewport(390, 844)
-  const session = await second.context().newCDPSession(second)
   const fire = second.locator('#fire')
   const original = await fire.boundingBox()
   await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 })
@@ -106,7 +122,7 @@ try {
   await second.locator('#online').tap()
   assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
   log('skin tone persisted through rejoin')
-  await first.keyboard.press('3')
+  await first.keyboard.press('2')
   await first.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Launcher')
   await first.keyboard.press('f')
   log('launcher fired')

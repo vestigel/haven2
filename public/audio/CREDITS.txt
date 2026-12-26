@@ -55,7 +55,6 @@ Unmodified recordings from Freesound, released under CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
 Original sources and authors from Port Haven's CREDITS.md follow.
 
-| `pistol` | [9mm pistol shot](https://freesound.org/people/michorvath/sounds/427592/) | michorvath |
 | `rifle` | [An automatic rifle being shot once // punchy sounding](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855654/) | serøutōnin--deprivəd |
 | `rocket` | [Rocket Launch](https://freesound.org/people/Jarusca/sounds/521377/) | Jarusca |
 | `explosion` | [Explosion_01.wav](https://freesound.org/people/tommccann/sounds/235968/) | tommccann |

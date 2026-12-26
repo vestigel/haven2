@@ -25,7 +25,7 @@ const voices = [
 const steps = ['footstep_concrete_000', 'footstep_concrete_001'] as const
 const samples = {
   blast: 'explosion',
-  shot: 'pistol',
+  shot: 'rifle',
   hit: 'ricochet',
   debris: 'rubble',
   horn: 'alarm',
@@ -45,7 +45,6 @@ const files = [
   'door',
   'screech.wav',
   'horn.wav',
-  'rifle',
   'flesh_hit',
   'collapse',
 ] as const
@@ -213,7 +212,7 @@ export class Audio {
   }
   update(scene: SceneState, p: Body, yaw: number, paused: boolean) {
     if (!this.ctx) return
-    this.warning(scene.nuke?.remaining ?? 0)
+    this.warning(scene.nuke?.remaining || scene.marshalNuke?.remaining || 0)
     const ride = scene.bodies.get(p.ride)
     const silent = paused || this.muted || document.hidden || p.hp <= 0
     this.motor(!silent && isVehicle(ride) ? ride : undefined)

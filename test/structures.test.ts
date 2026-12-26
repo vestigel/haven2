@@ -34,12 +34,12 @@ test('each entrance, flight and exterior ladder can be used in both directions',
   for (const [id, b] of buildings.entries()) {
     assert.deepEqual(unsupported(id, s.removed), [])
     const flights = buildingParts[id].filter((v) => v.kind === 'stairs')
-    assert.equal(flights.length, b.floors - 1)
+    assert.equal(flights.length, b.floors)
     for (const stair of flights) {
       const h = stair.level * storey
-      walk(stair.x - 4.5, stair.z, h, Math.PI / 2, 54)
-      assert.ok(p.x > stair.x + 4 && Math.abs(p.y - p.h / 2 - h - storey) < 0.02, 'up ' + id)
-      walk(stair.x + 4.5, stair.z, h + storey, -Math.PI / 2, 54)
+      walk(stair.x - 4.5, stair.z, h, Math.PI / 2, 35)
+      assert.ok(p.x > stair.x + 4 && Math.abs(p.y - p.h / 2 - h - stair.h) < 0.02, 'up ' + id)
+      walk(stair.x + 4.5, stair.z, h + stair.h, -Math.PI / 2, 54)
       assert.ok(p.x < stair.x - 4 && Math.abs(p.y - p.h / 2 - h) < 0.1, 'down ' + id)
     }
     const door = buildingParts[id].find((q) => q.kind === 'entry')!
