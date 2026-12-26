@@ -2,7 +2,20 @@ import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
 import { nearSubway, tunnel } from './subway.ts'
 import { buildings, parts, stairSteps, surface, nearby, nearbyPines, storey, type Crater } from './map.ts'
 
-export const weapons = ['Pistol', 'Assault rifle', 'Launcher', 'Pipe bomb', 'Gravity gun', 'Attack drone']
+export function displayName(name: string) {
+  return (
+    Array.from(
+      name
+        .normalize()
+        .replace(/[^\p{L}\p{M}\p{N} _.'-]/gu, '')
+        .trim(),
+    )
+      .slice(0, 16)
+      .join('') || 'Guest'
+  )
+}
+
+export const weapons = ['Assault rifle', 'Launcher', 'Pipe bomb', 'Gravity gun', 'Attack drone']
 export const skinTones = [
   '#ffe0c2',
   '#a9603e',
@@ -33,8 +46,12 @@ export const TANK_HP = 100_000
 export const BOSS_HP = 2400
 export const BUILDING_RESET = 600_000
 export const TANK_BLAST = 17
-export const NUKE_BLAST = 36
+export const NUKE_BLAST = 52
+export const NUKE_DUST_MS = 60_000
+export const COLLAPSE_DUST_MS = 10_000
 export const NUKE_RESPAWN = 300_000
+export const CAR_HEIGHT = 1.48
+export const crushed = (b: Body) => b.kind === 'car' && !b.hp && b.h < 0.5
 export const isTank = (b?: Body) => b?.kind === 'tank'
 export const isVehicle = (b?: Body): b is Body & { kind: 'tank' | 'car' } =>
   b?.kind === 'car' || b?.kind === 'tank'
@@ -84,7 +101,7 @@ export function parseInput(data: unknown): Input | null {
     strafe: n(i.strafe),
     yaw: n(i.yaw, 1e5),
     pitch: clamp(n(i.pitch, 1.45), -1.45, 1.35),
-    weapon: clamp(Math.floor(n(i.weapon, weapons.length - 1)), 0, weapons.length - 1),
+    weapon: clamp(Math.floor(n(i.weapon, weapons.length)), 1, weapons.length),
     fire: !!i.fire,
     detonate: i.detonate === true,
     jump: !!i.jump,
@@ -120,6 +137,9 @@ export type Body = Box & {
   weapon: number
   tires: number
   name: string
+  kills: number
+  aggressor: number
+  swing: number
   cooldown: number
   target: number
   stun: number
@@ -166,6 +186,9 @@ export function body(
     weapon: 1,
     tires: 0,
     name: '',
+    kills: 0,
+    aggressor: 0,
+    swing: 0,
     cooldown: 0,
     target: 0,
     stun: 0,
@@ -181,7 +204,11 @@ export type Effect = Point & {
   scale: number
 }
 export type Nuke = Point & { owner: number; target: number; remaining: number }
+export type Elimination = { killer: number; victim: number; killerName: string; victimName: string }
+export type Cloud = Point & { building: number; radius: number; height: number; start: number }
 export type SceneState = {
+  clouds?: Cloud[]
+  marshalNuke?: Nuke
   nuke?: Nuke
   falling?: Map<number, number>
   bodies: Map<number, Body>

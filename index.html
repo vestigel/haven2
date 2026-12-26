@@ -17,6 +17,7 @@
       <small role="status">Loading Haven…</small>
       <a href="?room=solo" hidden>Play solo</a>
     </div>
+    <div id="dust" hidden></div>
     <div id="hud">
       <div id="place">
         <div class="logo">HAVEN<span>2</span></div>
@@ -35,8 +36,10 @@
       <div id="reticle"><div></div></div>
       <div id="raid" role="alert" hidden><small></small><strong></strong></div>
       <div id="notice" hidden></div>
+      <div id="eliminations" role="status"></div>
       <div id="context" hidden></div>
       <aside>
+        <div id="kills">0 kills</div>
         <button id="map" title="City map (M)"><canvas width="364" height="364"></canvas></button>
         <div id="health">
           <i data-icon="heart"></i>
@@ -61,6 +64,7 @@
       </button>
       <div id="hurt"></div>
     </div>
+    <div id="flash"></div>
     <dialog id="panel">
       <header>
         <h1></h1>

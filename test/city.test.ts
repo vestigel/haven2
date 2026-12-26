@@ -38,8 +38,8 @@ function setup() {
   return { s, p, input, ticks, bomb }
 }
 
-test('the street grid doubles northward while the island and existing panels stay fixed', () => {
-  assert.deepEqual([mapWidth, mapDepth], [704, 1024])
+test('the street grid doubles northward on a smaller island with stable panel IDs', () => {
+  assert.deepEqual([mapWidth, mapDepth], [576, 640])
   assert.equal((city.east - city.west) * (city.south - city.north), 2 * 318 * 171)
   assert.ok(buildings.filter((b) => b.z < -100).length >= 18)
   assert.equal(parts[6807].building, 34)

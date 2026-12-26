@@ -1,3 +1,4 @@
+import { alertWitnesses } from './pedestrians.ts'
 import { detach } from './bombs.ts'
 import { nearSubway } from './subway.ts'
 import { deployDrone } from './drones.ts'
@@ -185,6 +186,7 @@ export function hold(sim: Simulation, p: Body, b: Body) {
       Object.assign(car, { holder: p.id, owner: 0, grounded: false, vx: 0, vy: 0, vz: 0 })
   }
   if (b.kind === 'bomb') detach(b)
+  if (b.kind === 'npc' && b.hp) alertWitnesses(sim, p, b)
   b.holder = p.id
   p.held = b.id
   b.grounded = false
@@ -207,7 +209,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
   const ride = sim.bodies.get(p.ride)
   const tank = isTank(ride)
   const weapon = tank ? 2 : i.weapon
-  p.cooldown = tank ? 1.25 : [0.27, 0.105, 0.88, 0.66, 0.32, 0.6][weapon]
+  p.cooldown = tank ? 1.25 : [0.105, 0.88, 0.66, 0.32, 0.6][weapon - 1]
   if (p.held) {
     release(sim, p, !tank)
     return
@@ -221,7 +223,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
   if (weapon === 4) {
     if (object) hold(sim, p, object)
     else if (part) {
-      sim.breakPart(part, 'grab')
+      sim.breakPart(part, 'grab', p.id)
       const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
       b.source = part.id
       b.until = sim.removed.get(part.id)!
@@ -229,6 +231,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     }
     return
   }
+  if (weapon === 1 || weapon === 2) alertWitnesses(sim, p)
   const from =
     tank && ride
       ? add({ ...position(ride), y: ride.y + 0.95 }, forward(i.yaw, i.pitch), 1.4)
@@ -260,8 +263,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
         const rear = (point.z - object.z) * Math.cos(object.yaw) - (point.x - object.x) * Math.sin(object.yaw)
         object.tires |= (side > 0 ? 2 : 1) * (rear > 0 ? 4 : 1)
       }
-      const damage = weapon === 0 ? 42 : 24
-      sim.hurt(object, bulletDamage(object, damage), p.id)
+      sim.hurt(object, bulletDamage(object, 24), p.id)
       if (object.kind === 'npc') impulse(object, yaw, 6, 3)
     }
     if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part, 'bullet')

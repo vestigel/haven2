@@ -27,14 +27,12 @@ function gun(parent: T.Object3D, i: number) {
     for (const x of [-0.15, 0.15]) m.box('#ff9f23', x, 0.05, -0.42, 0.062, 0.15, 0.36)
   } else {
     m.box('#172030', 0, 0, 0, 0.099, 0.19, 0.121, -0.2)
-    m.box('#374053', 0, 0.115, -0.12, 0.123, 0.13, i ? 0.57 : 0.38)
-    if (i) {
-      m.box('#181d27', 0, 0.086, -0.41, 0.116, 0.145, 0.39)
-      m.box('#161c25', 0, 0.055, 0.28, 0.137, 0.19, 0.31)
-      m.box('#242733', 0, -0.02, -0.17, 0.078, 0.31, 0.108, -0.25)
-      m.cyl('#151a23', 0, 0.11, -0.72, 0.039, 0.31, Math.PI / 2)
-      m.box('#111827', 0, 0.207, -0.048, 0.084, 0.075, 0.109)
-    }
+    m.box('#374053', 0, 0.115, -0.12, 0.123, 0.13, 0.57)
+    m.box('#181d27', 0, 0.086, -0.41, 0.116, 0.145, 0.39)
+    m.box('#161c25', 0, 0.055, 0.28, 0.137, 0.19, 0.31)
+    m.box('#242733', 0, -0.02, -0.17, 0.078, 0.31, 0.108, -0.25)
+    m.cyl('#151a23', 0, 0.11, -0.72, 0.039, 0.31, Math.PI / 2)
+    m.box('#111827', 0, 0.207, -0.048, 0.084, 0.075, 0.109)
   }
   m.mesh(parent)
 }
@@ -119,6 +117,17 @@ export function person(parent: T.Group, b: Body) {
   const weapon = new T.Group()
   parent.add(weapon)
   if (player) gun(weapon, b.weapon)
+  else {
+    // Pivot the bat at the right hand, with a wrapped grip and a flared barrel.
+    segments[4].add(weapon)
+    weapon.position.set(0, -0.57, 0)
+    const bat = new Model()
+    bat.cyl('#432c27', 0, 0.05, 0, 0.038, 0.3)
+    bat.cyl('#d9893b', 0, 0.36, 0, 0.04, 0.33, 0, 0, 8, 1.85)
+    bat.cyl('#f7bd69', 0, 0.72, 0, 0.074, 0.41)
+    bat.cyl('#ab432e', 0, 0.83, 0, 0.076, 0.055)
+    bat.mesh(weapon)
+  }
   let phase = 0,
     rag: Ragdoll | undefined
   const base = segments.map((s) => s.position.clone())
@@ -136,7 +145,7 @@ export function person(parent: T.Group, b: Body) {
         s.rotation.set(0, 0, 0)
       })
     }
-    weapon.visible = !p.ladder
+    weapon.visible = player ? !p.ladder : !!p.aggressor
     const speed = p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
     phase += dt * Math.min(14, speed * 3.3)
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
@@ -159,6 +168,15 @@ export function person(parent: T.Group, b: Body) {
           : swing * -k
       arm.rotation.order = 'YXZ'
       arm.rotation.y = player && !p.ladder ? (i ? 0.05 : -0.87) : 0
+    }
+    if (!player) {
+      if (p.aggressor) {
+        const swing = Math.sin((p.swing / 0.38) * Math.PI)
+        segments[4].rotation.x = 1.2 + 0.45 * swing
+        segments[4].rotation.y = -0.65 + 1.65 * swing
+        weapon.rotation.x = -1.65 - 1.45 * swing
+      }
+      return
     }
     weapon.position.set(0.43, 0.37 + 0.57 * Math.sin(p.pitch), -0.49 * Math.cos(p.pitch))
     weapon.rotation.x = p.pitch - 0.15

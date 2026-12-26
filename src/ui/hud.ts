@@ -19,9 +19,10 @@ import {
   type SceneState,
 } from '../shared/state.ts'
 import { armedBombs } from '../shared/weapons.ts'
+import { obscured } from '../render/clouds.ts'
 import { streetTexture } from '../render/landscape.ts'
 import { touch, type Controls } from '../client/input.ts'
-import { nickname, room, type Connection } from '../client/connection.ts'
+import { nickname, saveNickname, room, type Connection } from '../client/connection.ts'
 import { icon, weaponIcon } from './icons.ts'
 
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
@@ -29,6 +30,7 @@ function label(selector: string, text: string) {
   const element = $(selector)
   if (element.textContent !== text) element.textContent = text
 }
+const score = (kills: number) => kills + (kills === 1 ? ' kill' : ' kills')
 const buttons = (labels: string[]) =>
   labels.map((l, i) => '<button id="option' + i + '">' + l + '</button>').join('')
 const tips = (list: string[][]) => list.map(([k, t]) => '<span><kbd>' + k + '</kbd>' + t + '</span>').join('')
@@ -94,9 +96,18 @@ export class Hud {
           '</button>',
       )
       .join('')
-    document
-      .querySelectorAll<HTMLButtonElement>('#slots button')
-      .forEach((b, i) => (b.onclick = () => (controls.state.weapon = i)))
+    document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((b, i) => {
+      const select = () => {
+        if (!controls.inTank && !controls.paused) controls.state.weapon = i + 1
+      }
+      // A second touch on a slot won't generate a click while the stick is captured.
+      b.onpointerdown = (e) => {
+        if (e.button === 0) select()
+      }
+      b.onclick = (e) => {
+        if (!e.detail) select()
+      }
+    })
     $('#menu').onclick = () => this.menu('pause')
     $('#online').onclick = () => this.menu('room')
     $('#map').onclick = () => this.menu('map')
@@ -124,6 +135,11 @@ export class Hud {
   menu(tab: string) {
     const dialog = $<HTMLDialogElement>('#panel'),
       body = $('#content')
+    if (this.tab === 'join') {
+      saveNickname($<HTMLInputElement>('#name').value)
+      this.server.start()
+      tab = ''
+    }
     if (this.tab === tab || !tab || (tab === 'pause' && this.tab)) {
       this.tab = ''
       this.controls.paused = false
@@ -136,10 +152,21 @@ export class Hud {
     this.tab = tab
     if (!dialog.open) dialog.showModal()
     $('h1').textContent = (
-      { room: 'Multiplayer', map: 'City map', help: 'Controls', pause: 'Haven 2' } as Record<string, string>
+      { join: 'Haven 2', room: 'Multiplayer', map: 'City map', help: 'Controls', pause: 'Haven 2' } as Record<
+        string,
+        string
+      >
     )[tab]
     const option = (i: number, cb: () => void) => ($('#option' + i).onclick = cb)
-    if (tab === 'pause') {
+    if (tab === 'join') {
+      body.innerHTML =
+        '<label for="name">Display name</label><input id="name" maxlength="16" autocomplete="nickname" placeholder="Guest"><button id="play" class="primary">Play</button>'
+      if (!touch) $('#name').focus()
+      $('#play').onclick = () => this.menu('')
+      $('#name').onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing) this.menu('')
+      }
+    } else if (tab === 'pause') {
       body.innerHTML = buttons(['Resume', 'Controls', 'Multiplayer', 'City map', 'Respawn somewhere new'])
       option(0, () => this.menu(''))
       option(1, () => this.menu('help'))
@@ -154,6 +181,7 @@ export class Hud {
         ? [
             ['Move / drive', 'Left stick'],
             ['Look / aim', 'Swipe the world'],
+            ['Switch weapons', 'Tap a slot'],
             ['Shoot / grab / launch', 'Crosshair'],
             ['Trigger pipe bombs', 'Detonate'],
             ['Enter / exit / place / ladder', 'Hand'],
@@ -168,12 +196,12 @@ export class Hud {
             ['Enter / exit / place / ladder', 'E'],
             ['Jump / brake / jet boost', 'Space'],
             ['Sprint', 'Shift'],
-            ['Weapons', '1–6 or scroll'],
+            ['Weapons', '1–5 or scroll'],
             ['Map', 'M'],
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -215,8 +243,11 @@ export class Hud {
       })
       option(1, () => (location.search = '?room=' + crypto.getRandomValues(new Uint32Array(2)).join('-')))
       option(2, () => (location.search = room === 'solo' ? '' : '?room=solo'))
+      name.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing) $('#rename').click()
+      }
       $('#rename').onclick = () => {
-        localStorage.setItem('name', name.value.trim().slice(0, 16))
+        saveNickname(name.value)
         localStorage.setItem('tone', String(selected))
         location.reload()
       }
@@ -373,11 +404,20 @@ export class Hud {
       ride = s.bodies.get(p.ride)
     $('#loading').hidden = true
     const players = [...s.bodies.values()].filter((b) => b.kind === 'player')
-    if (this.tab === 'room') label('#roster', players.map((b) => b.name).join(' · '))
     label('#online span', this.server.status === 'Online' ? players.length + ' Online' : this.server.status)
     label('#district span', district(p))
     const tank = isTank(ride)
-    const nuke = s.nuke
+    label('#kills', score(p.kills))
+    if (this.tab === 'room') label('#roster', players.map((b) => b.name + ' · ' + score(b.kills)).join('\n'))
+    for (const event of this.server.eliminations.splice(0)) {
+      if (p.id !== event.killer && p.id !== event.victim) continue
+      const notice = document.createElement('div')
+      notice.textContent =
+        p.id === event.killer ? 'You killed ' + event.victimName : 'Killed by ' + event.killerName
+      $('#eliminations').appendChild(notice)
+      setTimeout(() => notice.remove(), 3600)
+    }
+    const nuke = s.marshalNuke?.target ? s.marshalNuke : s.nuke
     const raid = !!nuke?.target
     $('#raid').hidden = !raid
     if (raid) {
@@ -386,7 +426,7 @@ export class Hud {
       label('#raid strong', 'Nuke launch in ' + Math.ceil(nuke.remaining / 1000) + '...')
     }
     $('#notice').hidden = raid || this.noticeUntil < now
-    if (nuke && !raid && dist(p, nuke) < 3 && players.length === 1)
+    if (!raid && players.length === 1 && [s.nuke, s.marshalNuke].some((n) => n && dist(p, n) < 3))
       this.notify('Nuke · Needs another player', 400)
     if (now >= this.nextMap) {
       this.nextMap = now + 85
@@ -410,8 +450,8 @@ export class Hud {
     if (this.lastWeapon !== weapon) {
       this.lastWeapon = weapon
       $('#slots').hidden = tank
-      Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j === i.weapon))
-      $('#weapon span').textContent = tank ? 'Tank rocket' : weapons[i.weapon]
+      Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j + 1 === i.weapon))
+      $('#weapon span').textContent = tank ? 'Tank rocket' : weapons[i.weapon - 1]
     }
     const count = armedBombs(s, p.id).length
     $('#remote').hidden = tank || !count || !p.hp
@@ -439,7 +479,7 @@ export class Hud {
       $('#health span').textContent = '' + Math.ceil(p.hp)
     }
     const ladder = ladderNear(s, p)
-    const near = ladder || p.ladder ? undefined : usable(s, p)
+    const near = ladder || p.ladder || ride || p.held ? undefined : usable(s, p)
     const prompt = !p.hp
       ? 'Respawning…'
       : p.ladder
@@ -448,28 +488,16 @@ export class Hud {
           : 'W / S to climb'
         : ladder
           ? 'Climb ladder'
-          : p.held
+          : p.held && !ride
             ? 'Place'
-            : ride
-              ? touch
-                ? 'Exit'
-                : ''
-              : near
-                ? near.kind === 'train'
-                  ? 'Ride train'
-                  : near.kind === 'pad'
-                    ? 'Pick up trampoline'
-                    : isTank(near)
-                      ? 'Drive tank'
-                      : isSpeedCar(near)
-                        ? 'Drive Comet'
-                        : isRocketCar(near)
-                          ? 'Drive Jetstream'
-                          : 'Drive'
+            : near?.kind === 'train'
+              ? 'Ride train'
+              : near?.kind === 'pad'
+                ? 'Pick up trampoline'
                 : ''
     const ctx = $('#context')
     ctx.hidden = !prompt
-    if (near && prompt && p.hp && !ride && !p.held) {
+    if (near && prompt && p.hp) {
       const v = new T.Vector3(near.x, near.y + near.h * 0.5 + 0.31, near.z).project(view)
       const visible = v.z < 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.5
       ctx.style.left = visible ? (1 + v.x) * 50 + '%' : ''
@@ -484,8 +512,9 @@ export class Hud {
     const labels = $('#labels'),
       used = new Set<string>()
     for (const b of s.bodies.values()) {
-      if (b === p || !b.hp || (b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'boss')) continue
-      if (dist(p, b) >= (b.kind === 'drone' ? 50 : 75)) continue
+      if (!b.hp || (b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'boss')) continue
+      if (b === p && (isVehicle(ride) || dist(view.position, p) < 2.35)) continue
+      if (dist(p, b) >= (b.kind === 'drone' ? 50 : 95) || obscured(s.clouds, view.position, b)) continue
       const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
       if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
       const id = 'tag' + b.id
@@ -501,7 +530,15 @@ export class Hud {
       tag.style.left = (1 + v.x) * 50 + '%'
       tag.style.top = (1 - v.y) * 50 + '%'
       tag.classList.toggle('target', b === lock)
-      const text = b.kind === 'drone' ? (b.target === p.id ? '⚠ INCOMING' : 'DRONE') : b.name
+      tag.classList.toggle('self', b === p)
+      const text =
+        b.kind === 'drone'
+          ? b.target === p.id
+            ? '⚠ INCOMING'
+            : 'DRONE'
+          : b.kind === 'player' && b !== p
+            ? b.name + ' · ' + score(b.kills)
+            : b.name
       if (tag.firstChild!.nodeValue !== text) tag.firstChild!.nodeValue = text
       const bar = tag.lastElementChild as HTMLElement
       const width = (b.kind === 'boss' ? (b.hp * 100) / BOSS_HP : b.hp) + '%'

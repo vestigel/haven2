@@ -1,4 +1,4 @@
-import { body, type Body, type Effect, type SceneState } from './state.ts'
+import { body, type Elimination, type Body, type Effect, type SceneState } from './state.ts'
 import type { Crater } from './map.ts'
 import type { Simulation } from './simulation.ts'
 
@@ -29,12 +29,20 @@ const fields = [
 const round = (n: number) => Math.round(n * 100) / 100
 type Row = ReturnType<typeof row>
 function row(b: Body) {
-  return [b.id, ...fields.map((k) => round(Number(b[k])))]
+  const values = [b.id, ...fields.map((k) => round(Number(b[k])))]
+  if (b.kind === 'player') values.push(b.kills)
+  if (b.kind === 'npc') values.push(b.aggressor, round(b.swing))
+  if (b.kind === 'car') values.push(b.h)
+  return values
 }
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
 export type Packet = {
   you?: number
   nuke?: SceneState['nuke']
+  marshalNuke?: SceneState['marshalNuke']
+  clouds?: SceneState['clouds']
+  now: number
+  eliminations: Elimination[]
   create: Schema[]
   update: Row[]
   gone: number[]
@@ -48,16 +56,23 @@ export type Packet = {
 export class Encoder {
   cache = new Map<number, string>()
   terrain = ''
+  cloudKey = ''
   wasFalling = false
   snapshot(sim: Simulation, full: boolean): Packet {
     const packet: Packet = {
       create: [],
+      now: sim.now,
+      eliminations: sim.eliminations.splice(0),
+      marshalNuke: sim.marshalNuke && { ...sim.marshalNuke },
       nuke: sim.nuke && { ...sim.nuke },
       update: [],
       gone: [],
       effects: sim.effects.splice(0, 128),
       derailed: !!sim.derailed,
     }
+    const cloudKey = sim.clouds.map((c) => c.building + '/' + c.start).join(',')
+    if (full || cloudKey !== this.cloudKey) packet.clouds = sim.clouds.slice()
+    this.cloudKey = cloudKey
     if (sim.falling.size || this.wasFalling || full)
       packet.falling = Array.from(sim.falling, ([id, d]) => [id, round(d)])
     this.wasFalling = sim.falling.size > 0
@@ -89,14 +104,24 @@ export function decode(s: SceneState, packet: Packet) {
   }
   for (const row of packet.update) {
     const b = s.bodies.get(row[0])
-    if (b)
+    if (b) {
       fields.forEach((k, j) => {
         if (k === 'grounded' || k === 'boosting') b[k] = !!row[j + 1]
         else b[k] = row[j + 1]
       })
+      const extra = fields.length + 1
+      if (b.kind === 'player') b.kills = row[extra]
+      if (b.kind === 'npc') {
+        b.aggressor = row[extra]
+        b.swing = row[extra + 1]
+      }
+      if (b.kind === 'car') b.h = row[extra]
+    }
   }
   for (const id of packet.gone) s.bodies.delete(id)
   s.nuke = packet.nuke
+  s.marshalNuke = packet.marshalNuke
+  if (packet.clouds) s.clouds = packet.clouds
   if (packet.falling) s.falling = new Map(packet.falling)
   if (packet.removed) s.removed = new Map(packet.removed.map((v) => [v, 1]))
   if (packet.craters) s.craters = packet.craters

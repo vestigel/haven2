@@ -18,7 +18,6 @@ export const icon = (s: string) =>
   icons[s] +
   '</svg>'
 const guns = [
-  'M13 9h4V7h3v2h27V7h2v2h2v7h-3v3H33l-3 6h-7l-1 8H12l4-14-4-2z M24 19l-1 4h6l2-4h-3v3l-3-3z',
   'M1 16h10l6-3h6v-2h3V8h9v4h-4v1h11v-2h2v2h5v-3h2v5h7v-1h5v4h-6v-1h-9v2H36l-1 2h-2l4 8-6 2-4-10h-3l-1 3h-3l-2 6h-5l3-10-5-1-9 6H1z',
   'M2 10h4v2h13v-2h2v2h9V9h6v4h9v-2h6l11 5-11 5h-6v-2H35v8h-4l-1-7h-5v3h-4l-1 6h-5l2-10H6v2H2z',
   'M17 16h3v-2h22v2h3v12h-3v2H20v-2h-3z M22 17v10h2V17z M38 17v10h2V17z M45 20v3c9 0 9-12 2-13-4 0-8 2-8-3h-3c0 8 8 6 11 6 4 1 4 7-2 7z',

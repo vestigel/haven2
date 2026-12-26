@@ -2,7 +2,7 @@ import { nearby, wedges } from './map.ts'
 import { nearSubway } from './subway.ts'
 import { add, clamp, facing, forward, mix, overlap, rayBox, type Box, type Point } from './math.ts'
 import { drive, velocity } from './physics.ts'
-import { isVehicle, hitbox, body, type Body, type SceneState } from './state.ts'
+import { CAR_HEIGHT, crushed, isVehicle, hitbox, body, type Body, type SceneState } from './state.ts'
 
 // Clockwise loops keep opposing traffic on the right. Avoid the open cut,
 // the level crossing and the ramps that span an entire lane.
@@ -37,7 +37,7 @@ export function trafficCar(id: number, route: number, leg: number, fraction: num
     0.74,
     mix(start.z, end.z, fraction),
     2,
-    1.48,
+    CAR_HEIGHT,
     4.45,
     style,
   )
@@ -88,7 +88,7 @@ function obstacles(car: Body, s: SceneState) {
   for (const part of nearby(car.x, car.z, 16, car.y, 0.6)) if (!s.removed.has(part.id)) boxes.push(part)
   for (const r of wedges) boxes.push({ ...r, y: r.base + r.height / 2, h: r.height })
   for (const b of s.bodies.values()) {
-    if (b === car || b.ride || b.holder || Math.abs(b.x - car.x) > 20 || Math.abs(b.z - car.z) > 20) continue
+    if (b === car || crushed(b) || b.ride || b.holder || Math.abs(b.x - car.x) > 20 || Math.abs(b.z - car.z) > 20) continue
     if (
       isVehicle(b) ||
       b.kind === 'block' ||
@@ -180,7 +180,7 @@ export function cruise(car: Body, s: SceneState, dt: number) {
     desired = 24
   } else if (!d.pass) {
     for (const b of s.bodies.values()) {
-      if (b === car || b.ride || b.holder || Math.abs(car.y - b.y) > 2 || Math.abs(car.x - b.x) > 14) continue
+      if (b === car || crushed(b) || b.ride || b.holder || Math.abs(car.y - b.y) > 2 || Math.abs(car.x - b.x) > 14) continue
       if (!isVehicle(b) && b.kind !== 'boss' && b.kind !== 'block' && b.kind !== 'player' && b.kind !== 'npc')
         continue
       const dx = b.x - car.x,

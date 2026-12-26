@@ -1,6 +1,6 @@
 # Haven 2
 
-[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. You start at a random spot on a city sidewalk or along the island’s outer roads. The menu’s respawn option and returning after death also give you a new location. There is no download or account sign-in.
+[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. Enter a display name the first time you play. You start on a random city sidewalk and respawn inside the street grid after death or a manual reset. There is no download or account sign-in.
 
 ![A player standing on Ocean Drive near a yellow coupe, a ramp and the passing train](docs/ocean-drive.png)
 
@@ -12,7 +12,7 @@ Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, ve
 
 ## Play together
 
-Open **Online** or **Solo** in the top bar to see the player list. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. The player list updates as people join and leave. If the connection drops or the room is full, the game retries that room automatically. Choose **Play solo** on the retry screen to start a separate local city.
+Open **Online** or **Solo** in the top bar to see everyone’s name and kill count. Names appear above characters. When you kill another player, you each see the other’s name. Your total counts player kills since joining and survives respawns. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. The player list updates as people join and leave. If the connection drops or the room is full, the game retries that room automatically. Choose **Play solo** on the retry screen to start a separate local city.
 
 | Action | Computer | Phone |
 | --- | --- | --- |
@@ -26,36 +26,36 @@ Open **Online** or **Solo** in the top bar to see the player list. Pick a name a
 | Jump, jump off a ladder or handbrake | Space | Up arrow |
 | Launch and boost the Jetstream | Hold Space | Hold Boost |
 | Climb, dive or steer in flight | W/S and A/D | Left stick |
-| Select weapon | 1–6, scroll or click a slot | Tap a slot |
+| Select weapon | 1–5, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
-Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot from a car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel until the ground repairs after 15 minutes.
+Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons while moving. In a car, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel until the ground repairs after 15 minutes.
 
 Two diamonds on the map track special cars that start on southern Ocean Drive. The lime **Comet** has a black wing and can exceed 360 km/h. The cyan **Jetstream** has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down.
 
-Gold squares on the map mark three tanks. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
+Gold squares on the map mark three tanks. Drive over cars or wrecks to flatten them. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
 
-A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. Each room cycles through the available hiding spots before reusing them.
+A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. Each room cycles through the available hiding spots before reusing them. Defeating the Marshal drops an extra token with the same countdown. A strike flashes every screen, levels buildings touching the 52-meter blast radius and raises a mushroom cloud visible across the island. The dust settles over a minute.
 
-Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. The camera moves closer when walls, floors or stairs block your view. Walk into the yellow ladder on the east wall to climb to the roof at 9.6 meters per second. You can also grab it at the roof edge to climb down.
+Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. The last flight opens onto the roof. The camera moves closer when walls, floors or stairs block your view. Walk into the yellow ladder on the east wall to climb to the roof at 9.6 meters per second. You can also grab it at the roof edge to climb down.
 
-Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. The building repairs as a unit 10 minutes after the last damage.
+Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. Dust blocks the view around a collapse for ten seconds. The building repairs as a unit 10 minutes after the last damage.
 
-Ocean Drive continues into a loop through the rolling fields. The playable island spans 704 by 1,024 meters. The 318 by 342 meter street grid includes the North Quarter and runs west past Central Station. Open the map to see the roads back into town.
+Ocean Drive continues into a loop through the rolling fields. The playable island spans 576 by 640 meters. The 318 by 342 meter street grid includes the North Quarter and runs west past Central Station. Open the map to see the roads back into town.
 
-Slot 4 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
+Slot 3 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
 
-Slot 5 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 162 seconds.
+Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 162 seconds.
 
-Slot 6 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
+Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 
-Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Pedestrians stay peaceful. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players, the train and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+Everyone spawns with all five weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage do not cost health. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Central Station
 
-Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The first rider can use **W** and **S** to change speed. The gravity gun can lift and throw an empty train.
+Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The first rider can use **W** and **S** to change speed. The gravity gun can lift and throw an empty train. When a derailed carriage meets the track, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
 
 ## Development
 
@@ -106,13 +106,13 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Sticky bomb contacts and moving targets | `src/shared/bombs.ts`, `src/shared/physics.ts` |
 | Authoritative tick order, damage, explosions, spawn and reset timers | `src/shared/simulation.ts` |
 | Body fields, camera, input validation, tuning constants | `src/shared/state.ts` |
-| Pedestrian routes, starting locations and walking | `src/shared/pedestrians.ts` |
+| Pedestrian routes, starting locations and bat attacks | `src/shared/pedestrians.ts` |
 | Drone selection, flight and collision | `src/shared/drones.ts` |
 | Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
-| World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `traffic.ts` |
+| World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `clouds.ts`, `nuke.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/game.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/game.test.ts`, `test/gameplay.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 

@@ -1,6 +1,7 @@
 import { body, type Body } from './state.ts'
 import type { Simulation } from './simulation.ts'
 import { add, forward, dist, position, facing } from './math.ts'
+import { alertWitnesses } from './pedestrians.ts'
 import { trace, bulletDamage } from './weapons.ts'
 
 export function marshal(id: number) {
@@ -45,6 +46,7 @@ export function hunt(sim: Simulation, boss: Body, dt: number) {
   const spread = () => (sim.rng() - 0.5) * 0.038
   const direction = forward(aim + spread(), boss.pitch + spread())
   const { point, object } = trace(sim, boss, pivot, direction, 50)
+  alertWitnesses(sim, boss)
   sim.gunshot(add(pivot, direction, Math.min(4.5, dist(pivot, point))), point, true)
   if (object) {
     sim.hurt(object, bulletDamage(object, 4), boss.id)

@@ -1,9 +1,10 @@
 import './ui/styles.css'
 import { World } from './render/world.ts'
 import { Controls, touch } from './client/input.ts'
-import { Connection } from './client/connection.ts'
+import { Connection, nickname } from './client/connection.ts'
 import { Audio } from './client/audio.ts'
 import { Hud } from './ui/hud.ts'
+import { NUKE_BLAST } from './shared/state.ts'
 import { dist } from './shared/math.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -48,7 +49,8 @@ const world = new World(canvas, touch)
 const server = new Connection()
 const hud = new Hud(controls, server, () => sound.toggle(), sound.muted)
 // Build the map texture before starting the multiplayer connection timeout.
-server.start()
+if (nickname) server.start()
+else hud.menu('join')
 let last = performance.now()
 window.addEventListener('blur', () => server.send(controls.state))
 document.addEventListener('visibilitychange', () => {
@@ -72,12 +74,19 @@ function run(now: number) {
   else {
     for (const e of server.effects.splice(0)) {
       world.effect(e)
+      if (e.type === 'blast' && e.scale === NUKE_BLAST) {
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+        document.querySelector('#flash')!.animate([{ opacity: reduced ? 0.3 : 1 }, { opacity: 0 }], {
+          duration: 1100,
+          easing: 'ease-out',
+        })
+      }
       sound.effect(e, p, i.yaw)
       if (e.type === 'horn' && dist(e, p) < 2) hud.notify('Incoming attack drone')
       if (e.type === 'derail') hud.notify('Train derailed!')
     }
     sound.update(server.scene, p, i.yaw, controls.paused)
-    world.draw(dt, server.scene, p, i)
+    world.draw(dt, server.scene, p, i, Date.now() + server.clockOffset)
     hud.draw(p, world.view)
   }
   requestAnimationFrame(run)

@@ -91,8 +91,8 @@ export function architecture(scene: T.Scene, low: boolean) {
     group.forEach((p, i) => {
       const pose = new T.Matrix4()
       m.getMatrixAt(i, pose)
-      if (p.kind === 'floor') {
-        pose.scale(new T.Vector3(p.w / part.w, 1, p.d / part.d))
+      if (p.kind === 'floor' || p.kind === 'roof' || p.kind === 'stairs') {
+        pose.scale(new T.Vector3(p.w / part.w, p.h / part.h, p.d / part.d))
         m.setMatrixAt(i, pose)
       }
       entries[p.id] = { m, i, pose }
@@ -214,8 +214,8 @@ export function partModel(p: Part, distant = false) {
     m.box('#ffab35', 0, 0.96, z, Math.hypot(p.w, p.h), 0.09, 0.1, 0, 0, Math.atan2(p.h, p.w))
   }
   if (p.kind === 'roof') {
-    m.box('#e6d8c8', 0, 0, 0, 4, 0.34, 4)
-    if (!distant) m.box('#c4b9b0', 0, 0.176, 0, 3.96, 0.02, 3.96)
+    m.box('#e6d8c8', 0, 0, 0, p.w, 0.34, p.d)
+    if (!distant) m.box('#c4b9b0', 0, 0.176, 0, p.w - 0.04, 0.02, p.d - 0.04)
   }
   if (p.kind === 'wall') {
     const trim = accents[s],

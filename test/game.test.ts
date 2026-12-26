@@ -200,9 +200,10 @@ test('cars lift off the ramp and can fire while airborne', () => {
   ticks(1)
   assert.ok(s.effects.some((v) => v.type === 'shot'))
 })
-test('NPCs stay passive after gunfire, damage and grabbing, and can still ragdoll', () => {
+test('dead NPCs cannot fight and can still ragdoll', () => {
   const { s, p, input, ticks } = game()
   p.immune = 0
+  for (const other of s.bodies.values()) if (other.kind === 'npc') s.bodies.delete(other.id)
   const n = s.create('npc', p.x, 0.87, p.z - 1, 0.68, 1.74, 0.68)
   n.yaw = Math.PI
   s.hurt(n, 1, p.id)
@@ -386,8 +387,8 @@ test('cars keep tire contact on a gradual descent along the western road', () =>
 test('a car on a natural hill crest separates from the ground at speed', () => {
   const { s, p, ticks, input } = game()
   const car = s.bodies.get(1)!
-  const x = -245,
-    z = -435
+  const x = -385,
+    z = -319
   Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -42, grounded: true })
   input.move = 1
   p.ride = car.id
@@ -413,7 +414,7 @@ test('a pipe bomb waits for the remote, makes a crater and spares its thrower', 
   p.immune = 0
   p.x = bomb.x
   p.z = bomb.z
-  input.weapon = 0
+  input.weapon = 1
   input.detonate = true
   ticks(1)
   assert.equal(input.detonate, false)

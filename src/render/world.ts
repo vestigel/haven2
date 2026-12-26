@@ -1,10 +1,11 @@
 import * as T from 'three'
 import { tunnel } from '../shared/subway.ts'
-import { ground, parts, type Crater } from '../shared/map.ts'
+import { ground, mapWidth, mapDepth, parts, type Crater } from '../shared/map.ts'
 import { dist, type Point } from '../shared/math.ts'
 import {
   NUKE_BLAST,
   isVehicle,
+  CAR_HEIGHT,
   camera,
   type Body,
   type Effect,
@@ -13,6 +14,7 @@ import {
 } from '../shared/state.ts'
 import { architecture, partModel } from './architecture.ts'
 import { landscape } from './landscape.ts'
+import { Clouds } from './clouds.ts'
 import { NuclearEffects } from './nuke.ts'
 import { tank, car, train, prop } from './vehicles.ts'
 import { person } from './people.ts'
@@ -44,7 +46,8 @@ export class World {
   renderer: T.WebGLRenderer
   scene = new T.Scene()
   nuclear = new NuclearEffects(this.scene)
-  view = new T.PerspectiveCamera(60, 1, 0.075, 850)
+  clouds = new Clouds()
+  view = new T.PerspectiveCamera(60, 1, 0.075, Math.hypot(mapWidth, mapDepth) + 240)
   sun = new T.DirectionalLight('#fff0d9', 2.34)
   actors = new Map<number, Actor>()
   buildings: ReturnType<typeof architecture>
@@ -100,7 +103,7 @@ export class World {
     #include <colorspace_fragment>
    }`,
     })
-    this.sky = new T.Mesh(new T.SphereGeometry(630, 32, 18), sky)
+    this.sky = new T.Mesh(new T.SphereGeometry(this.view.far - 20, 32, 18), sky)
     // Let opaque geometry reject covered sky pixels before running the sky shader.
     this.sky.renderOrder = 10
     this.scene.add(this.sky)
@@ -202,14 +205,7 @@ export class World {
     if (e.from) this.trail(e.from, e, '#ffed9a', 0.095)
     const nuclear = e.type === 'blast' && e.scale === NUKE_BLAST
     const size = e.type === 'blast' ? Math.max(1, e.scale / 9) : 1
-    if (nuclear) {
-      this.nuclear.blast(e)
-      if (this.view.position.distanceTo(vec(e)) < NUKE_BLAST * 2)
-        this.renderer.domElement.animate([{ filter: 'brightness(2.4)' }, { filter: 'none' }], {
-          duration: 650,
-          easing: 'ease-out',
-        })
-    }
+    if (nuclear) this.nuclear.blast(e)
     const fire = e.type === 'blast' || e.type === 'derail'
     if (fire)
       this.shake = Math.max(this.shake, 0.21 - Math.min(0.21, this.view.position.distanceTo(vec(e)) * 0.004))
@@ -266,7 +262,7 @@ export class World {
     this.sparks.instanceMatrix.needsUpdate = true
     if (this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate = true
   }
-  draw(dt: number, s: SceneState, p: Body, input: Input) {
+  draw(dt: number, s: SceneState, p: Body, input: Input, now: number) {
     // Scale down only the 3D buffer under sustained load. HUD text stays native.
     const shadowMap = this.renderer.shadowMap
     if (this.resolution.update(dt)) this.resize()
@@ -304,7 +300,8 @@ export class World {
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
     )
-    this.nuclear.draw(dt, s.nuke)
+    this.nuclear.draw(dt, s.nuke, s.marshalNuke)
+    this.clouds.draw(this.scene, s.clouds, eye, now)
     this.traffic.mesh.count = 0
     let shadows = 0
     const o = new T.Object3D()
@@ -335,6 +332,7 @@ export class World {
       g.visible = !(b.ride && isVehicle(s.bodies.get(b.ride)))
       if (!g.visible) continue
       g.position.copy(b)
+      if (b.kind === 'car') g.scale.y = b.h / CAR_HEIGHT
       const yaw = b.ladder ? -Math.PI / 2 : b === p ? input.yaw : b.yaw
       g.rotation.set(
         b.kind === 'player' || b.kind === 'boss' ? 0 : b.pitch,

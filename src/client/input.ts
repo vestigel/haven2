@@ -24,7 +24,7 @@ export class Controls {
         this.firstFire = true
       }
       if (!this.inTank && /^Digit[1-9]$/.test(code) && Number(code.at(-1)) <= weapons.length)
-        i.weapon = Number(code.at(-1)) - 1
+        i.weapon = Number(code.at(-1))
     }
     const aim = (dx: number, dy: number) => {
       i.yaw += dx * 0.0042
@@ -38,7 +38,7 @@ export class Controls {
       p.x = e.clientX
       p.y = e.clientY
     }
-    const cycle = (n: number) => (i.weapon = (i.weapon + n + weapons.length) % weapons.length)
+    const cycle = (n: number) => (i.weapon = 1 + ((i.weapon - 1 + n + weapons.length) % weapons.length))
     document.addEventListener('keydown', (e) => {
       if (e.repeat) return
       if (e.code === 'Escape') {
@@ -70,7 +70,7 @@ export class Controls {
       if (e.code === 'KeyF') i.fire = false
     })
     window.addEventListener('blur', () => this.reset())
-    canvas.addEventListener('wheel', (e) => {
+    document.addEventListener('wheel', (e) => {
       if (!this.paused && !this.inTank) cycle(Math.sign(e.deltaY))
     })
     canvas.addEventListener('contextmenu', (e) => e.preventDefault())

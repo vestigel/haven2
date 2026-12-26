@@ -73,10 +73,14 @@ export function unsupported(id: number, removed: Map<number, number>) {
 // meshes, so a collapse doesn't create hundreds of independently networked bodies.
 export function collapse(sim: Simulation, id: number) {
   const loose = unsupported(id, sim.removed)
-  if (loose.length > 3) sim.fx('debris', loose[0], 2, undefined, 'collapse')
+  if (loose.length > 3) {
+    sim.fx('debris', loose[0], 2, undefined, 'collapse')
+    sim.collapseDust(id)
+  }
   for (const p of loose) {
     sim.removed.set(p.id, sim.now + BUILDING_RESET)
     sim.falling.set(p.id, 0)
+    sim.fallOwners.set(p.id, sim.damageOwners.get(id) ?? 0)
   }
   for (const p of loose) {
     let base = ground(p.x, p.z, sim.craters)
@@ -104,12 +108,14 @@ export function dropPanels(sim: Simulation, dt: number) {
           continue
         if (Math.abs(b.x - p.x) > (b.w + p.w) / 2 || Math.abs(b.z - p.z) > (b.d + p.d) / 2) continue
         const top = b.y + b.h / 2
-        if (bottom - drop >= top && bottom - next <= top) sim.hurt(b, Math.min(120, next * 22), 0)
+        if (bottom - drop >= top && bottom - next <= top)
+          sim.hurt(b, Math.min(120, next * 22), sim.fallOwners.get(id) ?? 0)
       }
     if (bottom - next > base) sim.falling.set(id, next)
     else {
       sim.falling.delete(id)
       sim.landing.delete(id)
+      sim.fallOwners.delete(id)
       if (id % 4 === 0 && sim.effects.length < 80) sim.fx('debris', { x: p.x, y: base + 0.2, z: p.z })
     }
   }

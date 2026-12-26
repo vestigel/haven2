@@ -398,6 +398,10 @@ kbd i {
 #context {
   bottom: 18%;
 }
+#context kbd svg {
+  width: 16px;
+  height: 16px;
+}
 #context kbd {
   background: var(--lime);
   color: var(--ink);
@@ -865,4 +869,82 @@ h1 {
     400 clamp(23px, 3vw, 36px)/1.1 Anton,
     sans-serif;
   letter-spacing: 0.04em;
+}
+
+#flash,
+#dust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+#flash {
+  background: #fffce8;
+  z-index: 4;
+}
+#dust {
+  background: radial-gradient(ellipse at 30% 40%, #cfbfa9, #aa9885 55%, #8e7e70);
+  overflow: hidden;
+}
+#dust::before {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  background:
+    radial-gradient(ellipse at 32% 47%, #f8e4c870, transparent 22%),
+    radial-gradient(ellipse at 67% 57%, #e6d2b855, transparent 24%),
+    radial-gradient(ellipse at 46% 71%, #80685355, transparent 32%),
+    radial-gradient(ellipse at 50% 30%, #77645466, transparent 20%);
+  animation: drifting 5s ease-in-out infinite alternate;
+}
+@keyframes drifting {
+  from {
+    transform: translate(-8%, 6%) rotate(-15deg);
+  }
+  to {
+    transform: translate(9%, -6%) rotate(17deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #dust::before {
+    animation: none;
+  }
+}
+#kills {
+  order: 1;
+  background: var(--glass);
+  color: var(--lime);
+  font: 700 15px 'Barlow Condensed';
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+#roster {
+  white-space: pre-line;
+  line-height: 1.5;
+}
+#labels .self {
+  font-size: 12px;
+  padding: 2px 7px;
+  background: #1017229c;
+}
+#labels .self b {
+  display: none;
+}
+#eliminations {
+  position: absolute;
+  top: 29%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-weight: 700;
+}
+#eliminations div {
+  white-space: nowrap;
+  background: var(--glass);
+  border-radius: 7px;
+  border-left: 3px solid var(--lime);
+  padding: 5px 10px;
 }
