@@ -1,7 +1,7 @@
 import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { nearSubway, onStairs, onTrack } from './subway.ts'
-import { bounds, nearbyPines, nearby, surface, wedges, stairSteps } from './map.ts'
+import { bounds, nearby, surface, wedges, stairSteps } from './map.ts'
 import {
   crushed,
   isRocketCar,
@@ -232,7 +232,6 @@ function integrateSlice(
       } else if (stickFace(b, p, p.id)) return false
     }
     for (const wall of nearSubway(b.x, b.z, r)) if (stickFace(b, wall)) return false
-    for (const tree of nearbyPines(b.x, b.z)) if (stickFace(b, tree)) return false
     const owner = s.bodies.get(b.owner)
     for (const host of s.bodies.values()) {
       if (
@@ -274,12 +273,14 @@ function integrateSlice(
       b.y = p.y - p.h / 2 - b.h / 2
       return
     }
-    if (id >= 0 && onImpact(id, velocity(b))) return
     const dx = (shape.w + p.w) * 0.5 - Math.abs(b.x - p.x),
       dz = (shape.d + p.d) * 0.5 - Math.abs(b.z - p.z)
     const axis = dx < dz ? 'x' : 'z',
       v = axis === 'x' ? 'vx' : 'vz'
     const sign = b[axis] >= p[axis] ? 1 : -1
+    // Scraping alongside a wall transfers only the speed into its face.
+    const speed = b.kind === 'car' ? Math.max(0, -b[v] * sign) : velocity(b)
+    if (id >= 0 && onImpact(id, speed)) return
     b[axis] += sign * Math.min(dx, dz)
     if (b[v] * sign < 0) b[v] *= car ? -0.32 : 0
   }

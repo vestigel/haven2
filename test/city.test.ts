@@ -4,6 +4,8 @@ import { Simulation, usable } from '../src/shared/simulation.ts'
 import { camera, STEP, type SceneState } from '../src/shared/state.ts'
 import {
   surface,
+  bounds,
+  nearby,
   mapWidth,
   mapDepth,
   city,
@@ -38,9 +40,14 @@ function setup() {
   return { s, p, input, ticks, bomb }
 }
 
-test('the street grid doubles northward on a smaller island with stable panel IDs', () => {
-  assert.deepEqual([mapWidth, mapDepth], [576, 640])
-  assert.equal((city.east - city.west) * (city.south - city.north), 2 * 318 * 171)
+test('the city grows north and west with fixed green margins and stable panel IDs', () => {
+  assert.deepEqual([mapWidth, mapDepth], [682, 754])
+  assert.deepEqual(
+    [city.west - bounds.west, bounds.east - city.east, city.north - bounds.north, bounds.south - city.south],
+    [206, 52, 145, 153],
+  )
+  assert.ok(buildings.some((b) => b.x < -318 && b.z < -255))
+  assert.equal(parts[13290].building, 58)
   assert.ok(buildings.filter((b) => b.z < -100).length >= 18)
   assert.equal(parts[6807].building, 34)
   assert.ok(buildings.filter((b) => b.x < -159).length >= 17)
@@ -120,7 +127,7 @@ test('cars can drive through Central Station in both directions without hitting 
     Object.assign(car, { x: start, z: line.z, yaw: (dir * Math.PI) / 2, grounded: true })
     p.ride = car.id
     input.move = 1
-    for (let i = 0; i < 300 && (exit - car.x) * dir > 0; i++) {
+    for (let i = 0; i < 360 && (exit - car.x) * dir > 0; i++) {
       s.step()
       assert.equal(car.hp, 100, `unexpected damage at x=${car.x}`)
       assert.ok(car.vx * dir > 0)
@@ -235,4 +242,22 @@ test('legacy rooms get the west fleet once and retain old damage and population'
   assert.equal(load.bodies.size, s.bodies.size - 1)
   const again = new Simulation(s.now, load.save())
   assert.equal(again.bodies.size, load.bodies.size)
+})
+
+test('a pine blocks movement, breaks on a fast car impact and grows back', () => {
+  const { s, p } = setup()
+  const tree = groves[0][0]
+  const trunk = [...nearby(tree.x, tree.z, 0.1)].find((q) => q.kind === 'pine')!
+  Object.assign(p, { x: tree.x - 0.8, y: tree.y + 1.5, z: tree.z, vx: 9 })
+  integrate(p, s, STEP, () => false)
+  assert.ok(p.x <= tree.x - (p.w + trunk.w) / 2 + 1e-6)
+  Object.assign(p, { x: 0, z: 12 })
+  const car = s.bodies.get(1)!
+  Object.assign(car, { x: tree.x - 3, y: tree.y + 1.2, z: tree.z, vx: 24, yaw: Math.PI / 2 })
+  s.step()
+  assert.ok(s.removed.has(trunk.id))
+  assert.ok(car.hp > 90)
+  s.now = s.removed.get(trunk.id)!
+  s.restore()
+  assert.ok(!s.removed.has(trunk.id))
 })

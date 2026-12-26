@@ -1,3 +1,4 @@
+import { nearCrater } from '../shared/map.ts'
 import { Simulation } from '../shared/simulation.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, type Packet } from '../shared/wire.ts'
@@ -152,6 +153,13 @@ export class Connection {
     scene.clouds = src.clouds
     scene.removed = src.removed
     scene.falling = src.falling
+    // Snap lifted bodies on the frame that shows repaired terrain. Blending
+    // from the previous position would briefly draw them underground.
+    const filled =
+      scene.craters !== src.craters &&
+      scene.craters.filter(
+        (c) => !src.craters.some((other) => other.until === c.until && other.x === c.x && other.z === c.z),
+      )
     scene.craters = src.craters
     // Advance between fixed simulation ticks as well as between network packets.
     const lead = this.local ? this.elapsed : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
@@ -159,7 +167,11 @@ export class Connection {
     const remoteBlend = 1 - Math.exp(-dt * 20)
     for (const [id, b] of src.bodies) {
       const old = scene.bodies.get(id)
-      if (!old || dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07) {
+      if (
+        !old ||
+        (filled && old.y < b.y && nearCrater(b, filled)) ||
+        dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07
+      ) {
         scene.bodies.set(id, { ...b })
         continue
       }

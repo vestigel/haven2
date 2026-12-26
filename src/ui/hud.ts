@@ -509,12 +509,14 @@ export class Hud {
       ctx.dataset.prompt = prompt
       ctx.innerHTML = (p.hp ? '<kbd>' + (touch ? icon('hand') : 'E') + '</kbd>' : '') + prompt
     }
+    const roomTime = Date.now() + this.server.clockOffset
     const labels = $('#labels'),
       used = new Set<string>()
     for (const b of s.bodies.values()) {
       if (!b.hp || (b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'boss')) continue
       if (b === p && (isVehicle(ride) || dist(view.position, p) < 2.35)) continue
-      if (dist(p, b) >= (b.kind === 'drone' ? 50 : 95) || obscured(s.clouds, view.position, b)) continue
+      if (dist(p, b) >= (b.kind === 'drone' ? 50 : 95) || obscured(s.clouds, view.position, b, roomTime))
+        continue
       const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
       if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
       const id = 'tag' + b.id

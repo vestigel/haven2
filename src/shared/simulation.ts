@@ -14,6 +14,7 @@ import {
   ground,
   surface,
   nearby,
+  nearCrater,
   parts,
   buildingParts,
   buildings,
@@ -58,7 +59,7 @@ import {
   type Effect,
   type SceneState,
 } from './state.ts'
-import { contain, drive, flyCar, impulse, integrate, velocity } from './physics.ts'
+import { contain, drive, flyCar, impulse, integrate, velocity, wheelHeight } from './physics.ts'
 
 const placements = [
   [5.45, 7.3, 0, -0.22],
@@ -382,17 +383,24 @@ export class Simulation implements SceneState {
     this.damaged.clear()
     this.damageOwners.clear()
   }
-  collapseDust(id: number) {
+  collapseDust(id: number, loose?: Part[]) {
     const b = buildings[id]
+    let y = 0,
+      delay = 0
+    if (loose) {
+      y = Math.min(...loose.map((p) => this.landing.get(p.id)!))
+      const drops = loose.map((p) => p.y - p.h / 2 - this.landing.get(p.id)!).filter((d) => d > 0.4)
+      if (drops.length) delay = 1000 * Math.sqrt((2 * Math.min(...drops)) / 19)
+    }
     this.clouds = this.clouds.filter((c) => c.building !== id)
     this.clouds.push({
       x: b.x,
-      y: 0,
+      y,
       z: b.z,
       radius: Math.hypot(b.w, b.d) / 2 + 3,
-      height: b.floors * storey + 3,
+      height: b.floors * storey + 3 - y,
       building: id,
-      start: this.now,
+      start: this.now + delay,
     })
   }
   breakPart(p: Part, cause: 'crush' | 'blast' | 'train' | 'grab' | 'impact' | 'bullet', owner = 0) {
@@ -419,7 +427,7 @@ export class Simulation implements SceneState {
     b: Body,
     amount: number,
     owner: number,
-    cause: 'train' | 'blast' | 'crush' | 'normal' = 'normal',
+    cause: 'train' | 'blast' | 'crush' | 'impact' | 'normal' = 'normal',
     protectedCar = 0,
   ) {
     const force = cause === 'train'
@@ -435,6 +443,7 @@ export class Simulation implements SceneState {
       (b.kind === 'player' && (owner === b.id || (!force && b.immune > 0)))
     )
       return
+    if (b.kind === 'car' && cause === 'impact') amount *= 0.15
     if (amount <= 0) return
     if (b.kind === 'npc' || b.kind === 'player' || b.kind === 'boss') {
       const attacker = this.bodies.get(owner)
@@ -513,9 +522,9 @@ export class Simulation implements SceneState {
     }
     const below = (at.y < tunnel.ceiling && inTunnel(at.x, at.z)) || opening(at.x, at.z)
     const floor = ground(at.x, at.z, this.craters)
-    if (!below && at.y - floor < radius * 0.6 && radius >= 7) {
+    if (!below && radius >= 7 && (radius === NUKE_BLAST || at.y - floor < radius * 0.6)) {
       this.craters.push({ ...position(at), radius: radius * 0.62, until: this.now + RESET })
-      if (this.craters.length > 48) this.craters.shift()
+      if (this.craters.length > 48) this.fillCraters([this.craters[0]])
     }
     for (const p of nearby(at.x, at.z, radius))
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
@@ -545,7 +554,9 @@ export class Simulation implements SceneState {
       if (jump) impulse(b, facing(at, b), power * 4, 17 + 6 * power)
       else impulse(b, facing(at, b), power * 19, power * 12)
       if (b.hp <= 0) continue
-      const amount = (isVehicle(b) ? 285 : 145) * power * damage
+      // Secondary blasts can finish off damaged vehicles without wiping out a street.
+      const secondary = b.kind === 'car' && radius !== NUKE_BLAST && source !== 'rocket'
+      const amount = (secondary ? 55 : isVehicle(b) ? 285 : 145) * power * damage
       this.hurt(b, amount, owner, 'blast', protectedCar)
     }
   }
@@ -554,6 +565,25 @@ export class Simulation implements SceneState {
       const p = this.bodies.get(id)
       if (p) yield p
     }
+  }
+  // Expiry and eviction both raise the surface. Resolve contacts immediately,
+  // even for sleeping bodies and rooms restored after the deadline.
+  private fillCraters(filled: Crater[]) {
+    this.craters = this.craters.filter((c) => !filled.includes(c))
+    for (const b of this.bodies.values()) {
+      if (b.ride || !nearCrater(b, filled)) continue
+      const floor = isVehicle(b) ? wheelHeight(b, this).height : surface(b.x, b.z, this.craters, b.y)
+      if (b.y - b.h / 2 >= floor) continue
+      b.y = floor + b.h / 2
+      b.vy = Math.max(0, b.vy)
+    }
+    for (const p of this.players()) {
+      const ride = this.bodies.get(p.ride)
+      if (ride && nearCrater(ride, filled)) followRide(p, ride)
+    }
+    for (const token of [this.nuke, this.marshalDrop, this.marshalNuke])
+      if (token && !token.target && nearCrater(token, filled))
+        token.y = Math.max(token.y, surface(token.x, token.z, this.craters, token.y) + 1)
   }
   restore() {
     if (this.clouds.length)
@@ -569,7 +599,7 @@ export class Simulation implements SceneState {
         this.fallOwners.delete(id)
       }
     if (this.craters.some((c) => c.until <= this.now))
-      this.craters = this.craters.filter((c) => c.until > this.now)
+      this.fillCraters(this.craters.filter((c) => c.until <= this.now))
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
       if (b.kind === 'block' && b.until <= this.now) {
@@ -766,7 +796,7 @@ export class Simulation implements SceneState {
           if (!overlap(hitbox(v), b)) continue
           const speed = velocity(b)
           if (b.kind === 'npc') this.hurt(b, speed, b.owner)
-          this.hurt(v, speed * 3, b.owner)
+          this.hurt(v, speed * 3, b.owner, 'impact')
           impulse(v, Math.atan2(b.vx, -b.vz), speed * 0.58, 6)
           b.vx *= -0.23
           b.vz *= -0.23
@@ -774,7 +804,14 @@ export class Simulation implements SceneState {
           break
         }
       }
-      if (b.grounded && velocity(b) < 0.01 && !b.vy && !this.craters.length && b.kind !== 'npc' && b.y < 1)
+      if (
+        b.grounded &&
+        velocity(b) < 0.01 &&
+        !b.vy &&
+        b.kind !== 'npc' &&
+        b.y < 1 &&
+        !nearCrater(b, this.craters)
+      )
         continue
       const hardLanding = b.kind === 'npc' && b.hp > 0 && !!b.owner && (b.vy < -8 || velocity(b) > 9)
       if (
@@ -785,7 +822,7 @@ export class Simulation implements SceneState {
           if (speed > 9 && (isVehicle(b) || b.kind === 'block')) {
             if (isVehicle(b)) {
               this.fx('crash', b, 1, undefined, speed > 18 ? 'crash_heavy' : undefined)
-              this.hurt(b, speed * 1.55, b.owner)
+              this.hurt(b, speed * 1.55, b.owner, 'impact')
             }
             if (speed > 13 && id >= 0 && this.breakPart(parts[id], 'impact')) {
               b.vx *= 0.81
@@ -851,12 +888,12 @@ export class Simulation implements SceneState {
         a.z -= nz * 0.2 * mass
         const impact = b.kind === 'player' ? (toward >= 12 && speed > 0 ? toward : 0) : speed
         if (impact > 6) {
-          this.hurt(b, impact * (mass === 1 ? 2.4 : 6), a.owner)
+          this.hurt(b, impact * (mass === 1 ? 2.4 : 6), a.owner, 'impact')
           if (mass === 1) {
             this.fx('crash', a, 1, void 0, speed > 18 ? 'crash_heavy' : void 0)
             a.spin += Math.sin(yaw - a.yaw) * speed * 0.22
             b.spin -= Math.sin(yaw - b.yaw) * speed * 0.22
-            this.hurt(a, speed * 2.4, b.owner)
+            this.hurt(a, speed * 2.4, b.owner, 'impact')
           } else b.vy = impact * 0.47
         }
       }

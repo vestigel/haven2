@@ -115,11 +115,11 @@ export function sign(
 }
 export function instances(
   parent: T.Object3D,
-  model: Model,
+  model: Model | T.BufferGeometry,
   poses: { x: number; y: number; z: number; rot?: number; scale?: number }[],
   cast = true,
 ) {
-  const m = new T.InstancedMesh(model.geometry(), paint, poses.length)
+  const m = new T.InstancedMesh(model instanceof Model ? model.geometry() : model, paint, poses.length)
   const temp = new T.Object3D()
   poses.forEach(({ x, y, z, rot, scale }, i) => {
     temp.position.set(x, y, z)

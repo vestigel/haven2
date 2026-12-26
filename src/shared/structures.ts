@@ -73,10 +73,7 @@ export function unsupported(id: number, removed: Map<number, number>) {
 // meshes, so a collapse doesn't create hundreds of independently networked bodies.
 export function collapse(sim: Simulation, id: number) {
   const loose = unsupported(id, sim.removed)
-  if (loose.length > 3) {
-    sim.fx('debris', loose[0], 2, undefined, 'collapse')
-    sim.collapseDust(id)
-  }
+  if (loose.length > 3) sim.fx('debris', loose[0], 2, undefined, 'collapse')
   for (const p of loose) {
     sim.removed.set(p.id, sim.now + BUILDING_RESET)
     sim.falling.set(p.id, 0)
@@ -89,6 +86,9 @@ export function collapse(sim: Simulation, id: number) {
         base = Math.max(base, q.y + q.h / 2)
     sim.landing.set(p.id, base)
   }
+  // Dust starts at the landing surface when debris reaches it. Ignore
+  // fragments already resting on a floor when estimating the impact time.
+  if (loose.length > 3) sim.collapseDust(id, loose)
   // Repair together so a timer cannot bring back a roof before its supports.
   let until = 0
   for (const p of buildingParts[id]) until = Math.max(until, sim.removed.get(p.id) ?? 0)
@@ -109,7 +109,7 @@ export function dropPanels(sim: Simulation, dt: number) {
         if (Math.abs(b.x - p.x) > (b.w + p.w) / 2 || Math.abs(b.z - p.z) > (b.d + p.d) / 2) continue
         const top = b.y + b.h / 2
         if (bottom - drop >= top && bottom - next <= top)
-          sim.hurt(b, Math.min(120, next * 22), sim.fallOwners.get(id) ?? 0)
+          sim.hurt(b, Math.min(120, next * 22), sim.fallOwners.get(id) ?? 0, 'impact')
       }
     if (bottom - next > base) sim.falling.set(id, next)
     else {

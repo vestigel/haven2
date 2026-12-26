@@ -29,8 +29,7 @@ type Actor = {
   update?: (dt: number, b: Body, craters: Crater[]) => void
 }
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
-// Antialiasing is fixed when the context is created. Check a small temporary
-// context first so a software renderer doesn't pay for multisampling.
+// Detect software rendering before constructing the scene and its textures.
 function softwareRendering() {
   const probe = document.createElement('canvas')
   probe.width = probe.height = 1
@@ -69,7 +68,7 @@ export class World {
     this.software = softwareRendering()
     this.low = low = low || this.software
     const context = el.getContext('webgl2', {
-      antialias: !low && devicePixelRatio <= 1,
+      antialias: false,
       powerPreference: 'high-performance',
       alpha: false,
     })
@@ -114,7 +113,7 @@ export class World {
     const light = this.sun
     light.castShadow = true
     Object.assign(light.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 })
-    light.shadow.mapSize.setScalar(low ? 768 : 1280)
+    light.shadow.mapSize.setScalar(low ? 768 : 1024)
     light.shadow.bias = -0.00036
     light.shadow.normalBias = 0.027
     this.scene.add(light, light.target)
@@ -146,7 +145,7 @@ export class World {
     // Preserve more peripheral vision on narrow portrait screens.
     this.view.fov = this.view.aspect < 1 ? Math.min(92, 58 / Math.sqrt(this.view.aspect)) : 58
     this.view.updateProjectionMatrix()
-    const pixels = this.software ? 450_000 : this.low ? 950_000 : 1_650_000
+    const pixels = this.software ? 450_000 : this.low ? 950_000 : 1_250_000
     const ratio = Math.min(
       devicePixelRatio,
       this.software ? 0.82 : this.low ? 1.05 : 1.4,
@@ -294,7 +293,8 @@ export class World {
       this.sun.position.set(p.x + 52, p.y + 68, p.z - 29)
       shadowMap.needsUpdate = true
     }
-    if (this.buildings(s.removed, p, s.falling)) shadowMap.needsUpdate = true
+    const reduced = this.low || this.resolution.scale <= 0.875
+    if (this.buildings(s.removed, p, s.falling, reduced)) shadowMap.needsUpdate = true
     if (this.terrain(s.craters, p)) shadowMap.needsUpdate = true
     this.view.updateMatrixWorld()
     this.frustum.setFromProjectionMatrix(
@@ -315,7 +315,7 @@ export class World {
       if (
         distance > (b.kind === 'npc' ? 46 : b.kind === 'train' ? 180 : 95) ||
         (b !== p && !this.frustum.intersectsSphere(this.bounds)) ||
-        this.traffic.add(b, distance, this.low)
+        this.traffic.add(b, distance, reduced)
       ) {
         if (a) a.mesh.visible = false
         continue

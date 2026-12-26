@@ -2,8 +2,8 @@ import { clamp, type Box } from './math.ts'
 
 // The eastbound line enters an open cutting, runs under the street grid,
 // then climbs back to street level. Openings align with the 2 m terrain grid.
-export const line = { west: -378, east: -64, north: -50, south: -42, z: -46, bed: -12 }
-export const tunnel = { west: -334, east: -94, ceiling: -3 }
+export const line = { west: -484, east: -64, north: -50, south: -42, z: -46, bed: -12 }
+export const tunnel = { west: -440, east: -94, ceiling: -3 }
 export const station = { west: -222, east: -150, south: -32, edge: -43.5, platform: -11, stop: -162 }
 export const entrance = { west: -198, east: -174, north: -40, south: -36, z: -38 }
 

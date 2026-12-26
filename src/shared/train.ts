@@ -1,6 +1,6 @@
 import type { Simulation } from './simulation.ts'
 import { clamp, add, angle, facing, forward, overlap, position } from './math.ts'
-import { parts, ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
+import { city, parts, ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
 import { hitbox, TRAIN_SPEED, type Body } from './state.ts'
 import { integrate, impulse } from './physics.ts'
 
@@ -107,7 +107,7 @@ export function moveTrain(sim: Simulation, dt: number) {
       const t = (sim.derailed - sim.now) / 1000
       if (b === engine) {
         b.yaw += dt * (Math.sin(t * 2.1) * 1.95 + Math.cos(t * 4) * 1.1)
-        if (b.x > 24 || b.x < -320 || Math.abs(b.z) > 114)
+        if (b.x > 24 || b.x < city.west - 2 || Math.abs(b.z) > 114)
           b.yaw = angle(b.yaw, facing(b, { x: -80, y: 0, z: 12 }), 0.1)
         Object.assign(b, add(b, forward(b.yaw), dt * 24))
       } else {
@@ -159,9 +159,19 @@ export function moveTrain(sim: Simulation, dt: number) {
       }
       const side = (obj.x - b.x) * Math.cos(b.yaw) + (obj.z - b.z) * Math.sin(b.yaw)
       const dir = b.yaw + ((side > 0 ? 1 : -1) * Math.PI) / 2
+      // A flung car can still overlap on the next tick. Only count closing speed.
+      if (obj.kind === 'car') {
+        const dx = obj.x - b.x,
+          dy = obj.y - b.y,
+          dz = obj.z - b.z
+        const closing =
+          ((b.vx - obj.vx) * dx + (b.vy - obj.vy) * dy + (b.vz - obj.vz) * dz) / (Math.hypot(dx, dy, dz) || 1)
+        if (closing <= 0) continue
+        sim.hurt(obj, closing * 6, b.id, 'impact')
+      }
       impulse(obj, dir, 28, 11)
       Object.assign(obj, add(obj, forward(dir), 2))
-      sim.hurt(obj, 9999, b.id, 'train')
+      if (obj.kind !== 'car') sim.hurt(obj, 9999, b.id, 'train')
     }
     for (const p of nearby(b.x, b.z, 7)) if (overlap(box, p)) sim.breakPart(p, 'train', b.owner)
   }

@@ -1,4 +1,12 @@
-import { ground, originalStreets, westStreets, originalAvenues, northAvenues, streets } from './map.ts'
+import {
+  ground,
+  originalStreets,
+  westStreets,
+  originalAvenues,
+  northAvenues,
+  legacyStreets,
+  city,
+} from './map.ts'
 import { body, MOVE_SCALE, type Body } from './state.ts'
 import { dist, facing, forward } from './math.ts'
 import type { Simulation } from './simulation.ts'
@@ -20,7 +28,7 @@ for (const z of [-164, -104, -64, -13, 16, 55, 98, 151]) {
   routes.push({ x: 38, z, dx: 0, dz: 12 })
 }
 for (const x of [-244, -180, -114, -66, -9]) {
-  routes.push({ x, z: 167, dx: 0, dz: 18 }, { x, z: -305, dx: 0, dz: 20 })
+  routes.push({ x, z: 167, dx: 0, dz: 18 }, { x, z: city.north - 50, dx: 0, dz: 20 })
 }
 for (const z of [-95, -5, 45, 100]) routes.push({ x: -259, z, dx: 10, dz: 0 })
 for (const x of westStreets) {
@@ -29,15 +37,15 @@ for (const x of westStreets) {
   }
   for (const z of originalAvenues) routes.push({ x: x + 26.5, z: z + (z === 87 ? -9.5 : 9.5), dx: 10, dz: 0 })
 }
-for (const z of [-104, 0, 104]) routes.push({ x: -355, z, dx: 12, dz: 0 })
+for (const z of [-104, 0, 104]) routes.push({ x: city.west - 37, z, dx: 12, dz: 0 })
 // Keep route indices from live v3 saves stable before adding the north sidewalks.
 for (const x of [...originalStreets, ...westStreets])
-  for (const z of [-57, -1, 23, 41, 65])
+  for (const z of [-338, -280, 23, 41, 65])
     for (const side of [-1, 1]) routes.push({ x: x + side * 7.85, z, dx: 0, dz: 5 })
 for (const z of [-88, -61, -27, -9, 8, 25, 47, 70, 90])
   routes.push({ x: 16.5, z, dx: 0, dz: 7 }, { x: 34, z, dx: 0, dz: 7 })
 for (const z of northAvenues)
-  for (const x of streets) {
+  for (const x of legacyStreets) {
     for (const side of [-1, 1]) routes.push({ x: x + side * 9.5, z: z + 31, dx: 0, dz: 9 })
     if (x < 0) routes.push({ x: x + 26.5, z: z + 9.5, dx: 10, dz: 0 })
   }

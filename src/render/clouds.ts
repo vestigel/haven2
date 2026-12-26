@@ -67,12 +67,41 @@ function mushroom(mesh: Layer, t: number) {
   finish(mesh, clamp((42 - t) / 12, 0, 1))
 }
 
+// The pressure front spreads along the landing surface before dust lofts.
+// Use the same envelope for the meshes, camera veil and nameplates.
+export function collapseEnvelope(cloud: Cloud, age: number) {
+  const t = Math.max(0, age) / 1000
+  const spread = 1 - Math.exp(-t * 1.8)
+  const rise = 1 - Math.exp(-t * 0.85)
+  const settle = clamp((age - 3000) / (COLLAPSE_DUST_MS - 3000), 0, 1)
+  const fade = clamp((COLLAPSE_DUST_MS + 1000 - age) / 3000, 0, 1)
+  return {
+    r: cloud.radius * (0.18 + 0.82 * spread + 0.12 * settle),
+    h: cloud.height * (0.03 + 0.97 * rise) * (1 - 0.64 * settle),
+    opacity: (1 - Math.exp(-t * 3)) * fade,
+  }
+}
+
 function dust(mesh: Layer, cloud: Cloud, age: number) {
-  const nuke = cloud.building < 0
+  if (cloud.building >= 0) {
+    const envelope = collapseEnvelope(cloud, age)
+    const { r, h, opacity } = envelope
+    for (let i = 0; i < mesh.count; i++) {
+      const t = Math.max(0, age * 0.001 - (i % 6) * 0.095)
+      const growth = 1 - Math.exp(-2.8 * t)
+      const a = i * 2.4 + 0.06 * Math.sin(i + t)
+      const d = r * (0.22 + (i % 4) * 0.2) * growth
+      const size = (0.37 + 0.08 * Math.sin(i * 4 + t)) * growth
+      const y = h * (0.16 + 0.26 * (1 - Math.exp(-t)) + 0.1 * Math.sin(a + t * 0.8))
+      billow(mesh, i, Math.cos(a) * d, y, Math.sin(a) * d, r * size, h * size, tint.set(sand[i % 4]))
+    }
+    finish(mesh, opacity)
+    return envelope
+  }
   const settled = clamp(age / NUKE_DUST_MS, 0, 1)
-  const r = cloud.radius * (nuke ? 0.5 + 0.8 * (1 - Math.exp(-age / 1800)) : 1)
-  const h = cloud.height * (nuke ? 1 - settled * 0.92 : 1)
-  const opacity = nuke ? 0.84 * (1 - settled ** 2) : clamp(1 - (age - COLLAPSE_DUST_MS) / 1000, 0, 1)
+  const r = cloud.radius * (0.5 + 0.8 * (1 - Math.exp(-age / 1800)))
+  const h = cloud.height * (1 - settled * 0.92)
+  const opacity = 0.84 * (1 - settled ** 2)
   for (let i = 0; i < mesh.count; i++) {
     const a = i * 2.4 + age * 0.00006
     const d = i ? r * (0.5 + 0.32 * (i % 2)) : 0
@@ -85,16 +114,16 @@ function dust(mesh: Layer, cloud: Cloud, age: number) {
 }
 
 // Hide projected nameplates behind the dense part of a collapse as well.
-export function obscured(clouds: Cloud[] | undefined, eye: Point, target: Point) {
+export function obscured(clouds: Cloud[] | undefined, eye: Point, target: Point, now: number) {
   return clouds?.some((c) => {
     if (c.building < 0) return false
+    const { r, h, opacity } = collapseEnvelope(c, now - c.start)
+    if (opacity < 0.25) return false
     const dx = target.x - eye.x,
       dz = target.z - eye.z
     const t = clamp(((c.x - eye.x) * dx + (c.z - eye.z) * dz) / (dx * dx + dz * dz || 1), 0, 1)
     const y = eye.y + (target.y - eye.y) * t
-    return (
-      y >= c.y - 2 && y <= c.y + c.height && Math.hypot(c.x - eye.x - dx * t, c.z - eye.z - dz * t) < c.radius
-    )
+    return y >= c.y - 0.5 && y <= c.y + h && Math.hypot(c.x - eye.x - dx * t, c.z - eye.z - dz * t) < r
   })
 }
 

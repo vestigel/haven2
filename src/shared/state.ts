@@ -1,6 +1,6 @@
 import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
 import { nearSubway, tunnel } from './subway.ts'
-import { buildings, parts, stairSteps, surface, nearby, nearbyPines, storey, type Crater } from './map.ts'
+import { buildings, parts, stairSteps, surface, nearby, storey, type Crater } from './map.ts'
 
 export function displayName(name: string) {
   return (
@@ -287,15 +287,7 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
     const steps = Math.ceil((fraction * (distance + lift + side)) / 0.18)
     for (let i = 1; i <= steps; i++) {
       const pt = add(target, offset, (fraction * i) / steps)
-      if (
-        pt.y < surface(pt.x, pt.z, state.craters, target.y) + 0.18 ||
-        nearbyPines(pt.x, pt.z).some(
-          (tree) =>
-            Math.abs(tree.x - pt.x) < tree.w / 2 + 0.17 &&
-            Math.abs(tree.z - pt.z) < tree.d / 2 + 0.17 &&
-            Math.abs(tree.y - pt.y) < tree.h / 2 + 0.17,
-        )
-      ) {
+      if (pt.y < surface(pt.x, pt.z, state.craters, target.y) + 0.18) {
         fraction *= (i - 1) / steps
         break
       }

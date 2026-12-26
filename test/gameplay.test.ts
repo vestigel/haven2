@@ -16,7 +16,7 @@ import {
 import { decode, Encoder } from '../src/shared/wire.ts'
 import { alertWitnesses, walk } from '../src/shared/pedestrians.ts'
 import { moveTrain } from '../src/shared/train.ts'
-import { obscured } from '../src/render/clouds.ts'
+import { collapseEnvelope, obscured } from '../src/render/clouds.ts'
 
 function room() {
   const s = new Simulation(1000)
@@ -115,16 +115,23 @@ test('building dust blocks sight for ten seconds and clears after settling', () 
   const { s, scene, sync } = room()
   for (const p of buildingParts[0]) if (!p.level && p.kind === 'wall') s.breakPart(p, 'blast')
   s.resolveSupport()
-  s.now += 9999
+  const cloud = s.clouds[0]
+  assert.ok(cloud.start > s.now)
+  assert.equal(collapseEnvelope(cloud, 0).opacity, 0)
+  const initial = collapseEnvelope(cloud, 150)
+  const full = collapseEnvelope(cloud, 3000)
+  assert.ok(initial.r < full.r && initial.h < full.h && initial.opacity < full.opacity)
+  assert.ok(collapseEnvelope(cloud, 9999).h < full.h)
+  s.now = cloud.start + 9999
   s.restore()
   sync(true)
   const from = { x: -50, y: 2, z: 3 },
     to = { x: 10, y: 2, z: 3 }
-  assert.ok(obscured(scene.clouds, from, to))
+  assert.ok(obscured(scene.clouds, from, to, s.now))
   s.now += 1001
   s.restore()
   sync()
-  assert.ok(!obscured(scene.clouds, from, to))
+  assert.ok(!obscured(scene.clouds, from, to, s.now))
 })
 
 test('the Marshal drops a persistent second token with the same countdown and damage', () => {
@@ -171,7 +178,8 @@ test('a downward rocket launches the car and protects its driver even in a chain
   s.input(p.id, idle())
   for (let i = 0; i < 10; i++) s.step()
   assert.ok(car.y > 5 && p.y > car.y)
-  s.explode(position(car), 8, player('Other').id)
+  const rocket = s.create('rocket', car.x, car.y, car.z, 0.2, 0.2, 0.2)
+  s.hurt(rocket, 999, player('Other').id)
   assert.equal(car.hp, 0)
 })
 
@@ -256,4 +264,72 @@ test('some witnesses attack gunfire and visible violence, respect walls, then re
   Object.assign(p, { x: 17, z: 24 })
   alertWitnesses(s, p, peaceful)
   assert.equal(fighter.aggressor, p.id)
+})
+
+test('crater depth triples and a single nuclear strike reaches the cap, including on hills', () => {
+  const { s, scene, sync } = room()
+  s.bodies.clear()
+  const flat = { x: -106, y: 0, z: -141 }
+  s.explode(flat, 8, 0)
+  assert.ok(Math.abs(ground(flat.x, flat.z, s.craters) + 8 * 0.62 * 0.32 * 3) < 1e-6)
+  const hill = { x: -574, y: 65, z: 35 }
+  s.explode(hill, NUKE_BLAST, 0)
+  sync(true)
+  assert.equal(ground(hill.x, hill.z) - ground(hill.x, hill.z, scene.craters), 24)
+  s.explode(flat, NUKE_BLAST, 0)
+  assert.equal(ground(flat.x, flat.z, s.craters), -24)
+})
+
+test('repairs lift sleeping cars, riders, pads and pickups without filling a remaining crater', () => {
+  const { s, player, scene, sync } = room()
+  const p = player('Pilot')
+  const x = -106,
+    z = -141
+  const car = s.bodies.get(1)!
+  const pad = s.create('pad', x, -10, z + 4, 2, 0.4, 2)
+  Object.assign(car, { x, z, y: -17, grounded: true })
+  Object.assign(p, { x, z, y: -16, ride: car.id })
+  s.marshalDrop = { x, z, y: -16, owner: 0, target: 0, remaining: 0 }
+  s.marshalNuke = { ...s.marshalDrop }
+  s.craters = [
+    { x, z, y: 0, radius: 32, until: s.now },
+    { x, z, y: 0, radius: 5, until: s.now + 100 },
+  ]
+  s.restore()
+  assert.ok(car.y < -2 && car.y > -4)
+  assert.ok(p.y > car.y && pad.y > -1)
+  const loaded = new Simulation(s.now + 100, s.save())
+  assert.equal(loaded.bodies.get(car.id)!.y, car.h / 2)
+  s.now += 100
+  s.restore()
+  sync(true)
+  assert.equal(scene.bodies.get(car.id)!.y, car.h / 2)
+  assert.equal(pad.y, pad.h / 2)
+  assert.equal(scene.marshalNuke!.y, 1)
+  assert.ok(p.y > car.y)
+})
+
+test('a hard head-on collision and a nearby wreck leave healthy cars drivable', () => {
+  const { s } = room()
+  const a = s.create('car', -106, 0.74, -139, 2, CAR_HEIGHT, 4.45)
+  const b = s.create('car', -106, 0.74, -145, 2, CAR_HEIGHT, 4.45)
+  Object.assign(a, { vz: -36, grounded: true })
+  Object.assign(b, { vz: 36, yaw: Math.PI, grounded: true })
+  s.step()
+  assert.ok(a.hp > 70 && a.hp < 100)
+  assert.equal(a.hp, b.hp)
+  s.hurt(a, a.hp, 0)
+  assert.ok(b.hp > 0)
+})
+
+test('evicting the oldest crater lifts loose objects and leaves the subway below the street', () => {
+  const { s } = room()
+  const pit = { x: -106, y: 0, z: -72, radius: 32, until: s.now + 1 }
+  s.craters = [pit, ...Array.from({ length: 47 }, (_, i) => ({ ...pit, x: -212, until: s.now + 2 + i }))]
+  const block = s.create('block', pit.x, -15, pit.z, 1, 1, 1)
+  const subway = s.create('car', pit.x, -11.26, -46, 2, CAR_HEIGHT, 4.45)
+  s.explode({ x: -80, y: 0, z: 80 }, 8, 0)
+  assert.equal(s.craters.length, 48)
+  assert.equal(block.y, 0.5)
+  assert.equal(subway.y, -11.26)
 })

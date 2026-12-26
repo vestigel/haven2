@@ -1,5 +1,14 @@
 import * as T from 'three'
-import { parts, buildings, storey, steps, ladderPanels, ladders, type Part } from '../shared/map.ts'
+import {
+  parts,
+  buildingParts,
+  buildings,
+  storey,
+  steps,
+  ladderPanels,
+  ladders,
+  type Part,
+} from '../shared/map.ts'
 import { random, type Point } from '../shared/math.ts'
 import { Model, instances, sign } from './shapes.ts'
 const pi = Math.PI
@@ -55,6 +64,20 @@ function exteriorLadder(height: number) {
 export function architecture(scene: T.Scene, low: boolean) {
   const templates = new Map<string, Part[]>(),
     entries: { m: T.InstancedMesh; i: number; pose: T.Matrix4 }[] = []
+  // Spatial batches need separate transforms but can reuse the same vertex buffers.
+  const geometry = new Map<string, T.BufferGeometry>()
+  function shared(p: Part, distant = false) {
+    const reverse = p.kind === 'stairs' && buildings[p.building].z > 90
+    const key = [p.kind, p.style, !!p.level, ladderPanels.has(p.id), p.w, p.h, p.d, reverse, distant].join(
+      '/',
+    )
+    let g = geometry.get(key)
+    if (!g) {
+      g = partModel(p, distant).geometry()
+      geometry.set(key, g)
+    }
+    return g
+  }
   const extras = new Map<number, T.Object3D>()
   const blocks = buildings.map((b, id) => {
     const building = new T.Group()
@@ -66,9 +89,10 @@ export function architecture(scene: T.Scene, low: boolean) {
     ladder.position.set(l.x - 0.31, 0, l.z)
     return { building, far, ladder }
   })
+  const props: T.InstancedMesh[] = []
   const details: { mesh: T.InstancedMesh; full: T.BufferGeometry; simple: T.BufferGeometry }[] = []
   for (const p of parts) {
-    const area = p.building >= 0 ? p.building : Math.floor(p.x / 40) + ',' + Math.floor(p.z / 45)
+    const area = p.building >= 0 ? p.building : Math.floor(p.x / 72) + ',' + Math.floor(p.z / 72)
     const key =
       area + '/' + p.kind + p.style + (p.level ? 'u' : 'g') + (ladderPanels.has(p.id) ? 'ladder' : '')
     if (!templates.has(key)) templates.set(key, [])
@@ -76,17 +100,22 @@ export function architecture(scene: T.Scene, low: boolean) {
   }
   for (const group of templates.values()) {
     const part = group[0]
-    const model = partModel(part)
+    const model = shared(part)
     const m = instances(
       blocks[part.building]?.building ?? scene,
       model,
-      group.map((p) => ({ ...p, rot: (p.side * pi) / 2 })),
+      group.map((p) => ({ ...p, rot: (p.side * pi) / 2, scale: p.kind === 'pine' ? p.h / part.h : 1 })),
+      part.kind !== 'pine',
     )
-    if (part.kind === 'wall' || part.kind === 'palm' || part.kind === 'roof') {
+    if (part.building < 0) {
+      m.computeBoundingSphere()
+      props.push(m)
+    }
+    if (['wall', 'palm', 'roof', 'light', 'signal'].includes(part.kind)) {
       // Use full bounds for both levels. Only geometry changes, so the same
       // per-panel transforms still hide destroyed parts at either distance.
-      m.computeBoundingSphere()
-      details.push({ mesh: m, full: m.geometry, simple: partModel(part, true).geometry() })
+      if (!m.boundingSphere) m.computeBoundingSphere()
+      details.push({ mesh: m, full: m.geometry, simple: shared(part, true) })
     }
     group.forEach((p, i) => {
       const pose = new T.Matrix4()
@@ -109,27 +138,51 @@ export function architecture(scene: T.Scene, low: boolean) {
   m.mesh(motel)
   sign(motel, 'MOTEL', '#e94836', '#fff2ce', -11.96, 8.7, -6.81, 1.82, 9, 0, true)
   extras.set(parts.find((p) => p.building === 0 && p.side === 1 && p.level === 2 && p.z === -9)!.id, motel)
+  // Static world transforms never change. Falling and hidden panels only
+  // modify instance matrices, so skip recomputing the entire city each frame.
+  for (const { building, far } of blocks) {
+    building.updateMatrixWorld(true)
+    building.traverse((o) => (o.matrixAutoUpdate = false))
+    far.updateMatrixWorld(true)
+    far.matrixAutoUpdate = false
+  }
+  for (const mesh of props) mesh.matrixAutoUpdate = false
   const zero = new T.Matrix4().makeScale(0, 0, 0)
   let old = new Set<number>()
   const fallingPose = new T.Matrix4()
+  const missing = new Uint32Array(buildings.length)
   const damaged = new Set<number>()
   const dropping = new Set<number>()
-  return (removed: Map<number, number>, player: Point, falling?: Map<number, number>) => {
+  return (removed: Map<number, number>, player: Point, falling?: Map<number, number>, reduced = low) => {
+    // A levelled building can have hundreds of hidden instances. Skip the
+    // entire group once its last falling panel has landed.
+    missing.fill(0)
     damaged.clear()
-    for (const id of removed.keys()) damaged.add(parts[id].building)
+    for (const id of removed.keys()) {
+      const index = parts[id].building
+      if (index < 0) continue
+      damaged.add(index)
+      if (!falling?.has(id)) missing[index]++
+    }
     blocks.forEach(({ building, far, ladder }, i) => {
       const b = buildings[i]
       const distanceSq = (player.x - b.x) ** 2 + (player.z - b.z) ** 2
-      const detailed = distanceSq < (low ? 74 : 110) ** 2 || damaged.has(i)
-      building.visible = detailed
-      far.visible = !detailed
+      const detailed = distanceSq < (reduced ? 74 : 85) ** 2 || damaged.has(i)
+      building.visible = detailed && distanceSq < 420 ** 2 && missing[i] < buildingParts[i].length
+      far.visible = !detailed && distanceSq < 420 ** 2
       ladder.visible = !ladders[i].anchors.some((id) => removed.has(id))
     })
+    // Skip small props behind the distance fog, including their shadow pass.
+    for (const mesh of props) {
+      const { center, radius } = mesh.boundingSphere!
+      mesh.visible = (player.x - center.x) ** 2 + (player.z - center.z) ** 2 < (radius + 175) ** 2
+    }
     for (const { mesh, full, simple } of details) {
+      if (!mesh.visible || !mesh.parent?.visible) continue
       const { center, radius } = mesh.boundingSphere!
       const dx = center.x - player.x,
         dz = center.z - player.z
-      const range = radius + (low ? 18 : 40) + (mesh.geometry === full ? 5 : 0)
+      const range = radius + (reduced ? 18 : 28) + (mesh.geometry === full ? 5 : 0)
       mesh.geometry = dx * dx + dz * dz < range * range ? full : simple
     }
     let changed = false
@@ -271,10 +324,23 @@ export function partModel(p: Part, distant = false) {
       }
     }
   }
+  if (p.kind === 'pine') {
+    const scale = p.h / 4
+    m.cyl('#815841', 0, 0, 0, p.w / 2, p.h)
+    m.cyl('#358766', 0, 2 * scale, 0, 2.9 * scale, 5.3 * scale, 0, 0, 7, 0.14)
+    m.cyl('#52a354', 0, 4 * scale, 0, 2.23 * scale, 5.4 * scale, 0, 0, 7, 0)
+  }
   if (p.kind === 'palm') palm(m, s, distant)
   if (p.kind === 'signal' || p.kind === 'light') {
-    const signal = p.kind === 'signal',
-      grey = '#344552'
+    const signal = p.kind === 'signal'
+    if (distant) {
+      m.box('#455368', 0, 0, 0, 0.22, p.h, 0.22)
+      m.box('#455368', signal ? 3.5 : -1, p.h / 2, 0, signal ? 7 : 2, 0.16, 0.16)
+      if (signal) for (const x of [0.22, 3.1, 6.45]) m.box('#e4a439', x, 2.13, 0, 0.61, 1.55, 0.38)
+      else m.box('#fff5ce', -2.2, 3.3, 0, 1.22, 0.2, 0.47)
+      return m
+    }
+    const grey = '#344552'
     m.cyl(grey, 0, 0, 0, 0.11, p.h, 0, 0, 8, 0.76)
     m.cyl('#253340', 0, -p.h / 2 + 0.45, 0, 0.19, 0.9)
     m.cyl('#f6b340', 0, -p.h / 2 + 0.87, 0, 0.194, 0.12)

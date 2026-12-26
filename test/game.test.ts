@@ -83,14 +83,14 @@ test('the road circuit stays inland and the outer fields roll gradually', () => 
   }
   assert.ok(Math.max(...hills) - Math.min(...hills) > 15)
 })
-test('train detonates cars, flings wrecks, resists damage and can be thrown', () => {
+test('a passing train flings a car without detonating it, resists damage and can be thrown', () => {
   const { s, p, ticks } = game(),
     engine = s.train[0],
     car = s.bodies.get(1)!
   car.x = engine.x + 4
   car.z = engine.z
   ticks(2)
-  assert.equal(car.hp, 0)
+  assert.ok(car.hp > 70 && car.hp < 100)
   assert.ok(car.vy > 0)
   assert.equal(engine.hp, 100)
   s.hurt(engine, 999, p.id)
@@ -129,6 +129,7 @@ test('players can board and dismount a moving train', () => {
 test('chain explosions spare the shooter, deform terrain and expire on wall time', () => {
   const { s, p } = game()
   const [a, b, c] = [0, 4, 8].map((d) => s.create('car', p.x + d, 0.74, p.z, 2, 1.48, 4.45))
+  b.hp = c.hp = 25 // Secondary blasts only finish damaged cars.
   s.hurt(a, 101, p.id)
   assert.equal(p.hp, 100)
   assert.equal(b.hp, 0)
@@ -362,7 +363,7 @@ test('brief taps fire once even if both events arrive between ticks', () => {
 test('loading an old room settles parked cars onto the new hills', () => {
   const { s } = game()
   const x = -159,
-    z = -360
+    z = -474
   Object.assign(s.bodies.get(1)!, { x, z, y: 0.74, grounded: true })
   const reloaded = new Simulation(s.now, s.save())
   reloaded.step()
@@ -387,8 +388,8 @@ test('cars keep tire contact on a gradual descent along the western road', () =>
 test('a car on a natural hill crest separates from the ground at speed', () => {
   const { s, p, ticks, input } = game()
   const car = s.bodies.get(1)!
-  const x = -385,
-    z = -319
+  const x = -491,
+    z = -433
   Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -42, grounded: true })
   input.move = 1
   p.ride = car.id

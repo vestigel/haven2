@@ -2,7 +2,6 @@ import * as T from 'three'
 import { subway } from './subway.ts'
 import { opening, inTunnel } from '../shared/subway.ts'
 import {
-  groves,
   avenues,
   buildings,
   circuit,
@@ -215,20 +214,25 @@ function gravelTexture() {
 // vertex along its outside edge so it joins a detailed neighbour without cracks.
 const tileSize = 64
 const cells = tileSize / 2
-export function distantTile(first: number, stride: number) {
+export function distantTile(first: number, stride: number, width = cells, depth = cells) {
   const indices: number[] = []
-  for (let z = 0; z < cells; z += 4) {
-    for (let x = 0; x < cells; x += 4) {
+  // The last row and column on the island are partial tiles. Fold a leftover
+  // cell into its neighbour so each fan still has an interior centre vertex.
+  const span = (remaining: number) => (remaining === 5 ? 5 : Math.min(remaining, 4))
+  for (let z = 0; z < depth; z += span(depth - z)) {
+    for (let x = 0; x < width; x += span(width - x)) {
+      const w = span(width - x),
+        d = span(depth - z)
       const corner = first + z * stride + x
-      const centre = corner + 2 * stride + 2
-      const edge = (start: number, dir: number, boundary: boolean) => {
-        const step = boundary ? 1 : 4
-        for (let t = 0; t < 4; t += step) indices.push(centre, start + t * dir, start + (t + step) * dir)
+      const centre = corner + Math.floor(d / 2) * stride + Math.floor(w / 2)
+      const edge = (start: number, dir: number, length: number, boundary: boolean) => {
+        const step = boundary ? 1 : length
+        for (let t = 0; t < length; t += step) indices.push(centre, start + t * dir, start + (t + step) * dir)
       }
-      edge(corner, stride, x === 0)
-      edge(corner + 4 * stride, 1, z === cells - 4)
-      edge(corner + 4 * stride + 4, -stride, x === cells - 4)
-      edge(corner + 4, -1, z === 0)
+      edge(corner, stride, d, x === 0)
+      edge(corner + d * stride, 1, w, z + d === depth)
+      edge(corner + d * stride + w, -stride, d, x + w === width)
+      edge(corner + w, -1, w, z === 0)
     }
   }
   return new T.Uint32BufferAttribute(indices, 1)
@@ -236,15 +240,15 @@ export function distantTile(first: number, stride: number) {
 export function landscape(scene: T.Scene, low: boolean) {
   const map = new T.CanvasTexture(streetTexture(low ? 2048 : 4096))
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = low ? 1 : 4
+  map.anisotropy = low ? 1 : 2
   const terrain = new T.PlaneGeometry(mapWidth, mapDepth, mapWidth / 2, mapDepth / 2)
   terrain.rotateX(-Math.PI / 2)
   terrain.translate(bounds.west + mapWidth / 2, 0, bounds.north + mapDepth / 2)
   const geometry = terrain
   const pos = geometry.getAttribute('position')
   // Tiles share their vertex buffers but have independent bounds and indices.
-  const columns = mapWidth / tileSize,
-    rows = mapDepth / tileSize
+  const columns = Math.ceil(mapWidth / tileSize),
+    rows = Math.ceil(mapDepth / tileSize)
   const tiles = Array.from({ length: columns * rows }, () => [] as number[])
   const index = geometry.getIndex()!
   for (let i = 0; i < index.count; i += 3) {
@@ -355,17 +359,30 @@ export function landscape(scene: T.Scene, low: boolean) {
       12,
       bounds.north + (row + 0.5) * tileSize,
     )
-    tile.boundingSphere = new T.Sphere(center, 55)
+    tile.boundingSphere = new T.Sphere(center, 60)
     // Always keep the tiles with tunnel entrances at full detail.
-    if (indices.length === cells * cells * 6) {
+    const width = Math.min(cells, mapWidth / 2 - cells * col)
+    const depth = Math.min(cells, mapDepth / 2 - cells * row)
+    if (indices.length === width * depth * 6 && width >= 2 && depth >= 2) {
       const first = cells * (row * stride + col)
-      levels.push({ tile, center, near: tile.index!, far: distantTile(first, stride) })
+      levels.push({ tile, center, near: tile.index!, far: distantTile(first, stride, width, depth) })
     }
     const mesh = new T.Mesh(tile, mat)
     mesh.receiveShadow = true
     scene.add(mesh)
   }
-  const water = new T.Mesh(new T.PlaneGeometry(2600, 2600), new T.MeshBasicMaterial({ color: '#28c4cf' }))
+  // Leave the island out of the ocean mesh. Deep craters extend below sea level.
+  const ocean = new T.Shape()
+  ocean.moveTo(-1500, -1500).lineTo(-1500, 1500).lineTo(1500, 1500).lineTo(1500, -1500).closePath()
+  const island = new T.Path()
+  island
+    .moveTo(bounds.west, -bounds.south)
+    .lineTo(bounds.east, -bounds.south)
+    .lineTo(bounds.east, -bounds.north)
+    .lineTo(bounds.west, -bounds.north)
+    .closePath()
+  ocean.holes.push(island)
+  const water = new T.Mesh(new T.ShapeGeometry(ocean), new T.MeshBasicMaterial({ color: '#28c4cf' }))
   water.rotation.x = -Math.PI / 2
   water.position.set(0, -16, 0)
   cliffs(scene)
@@ -422,7 +439,7 @@ export function landscape(scene: T.Scene, low: boolean) {
   return (craters: Crater[], player: Point) => {
     for (const { tile, center, near, far } of levels) {
       const distanceSq = (center.x - player.x) ** 2 + (center.z - player.z) ** 2
-      tile.index = distanceSq > (low ? 145 : 210) ** 2 ? far : near
+      tile.index = distanceSq > (low ? 145 : 165) ** 2 ? far : near
     }
     if (old.length !== craters.length || craters.some((c, i) => old[i].until !== c.until)) {
       rebuild(craters)
@@ -591,11 +608,6 @@ function scenery(scene: T.Scene) {
       bushes.push({ x, z, y: 0, scale: 0.5 + rng() * 0.65 })
   }
   instances(scene, b, bushes)
-  const pine = new Model()
-  pine.cyl('#815841', 0, 2, 0, 0.39, 4)
-  pine.cyl('#358766', 0, 4, 0, 2.9, 5.3, 0, 0, 7, 0.14)
-  pine.cyl('#52a354', 0, 6, 0, 2.23, 5.4, 0, 0, 7, 0)
-  for (const grove of groves) instances(scene, pine, grove, false)
   const clouds = new Model()
   for (let i = 0; i < 30; i++) {
     const x = Math.sin(i * 2.36) * 340,

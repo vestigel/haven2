@@ -1,4 +1,4 @@
-import { nearby, wedges } from './map.ts'
+import { city, nearby, wedges } from './map.ts'
 import { nearSubway } from './subway.ts'
 import { add, clamp, facing, forward, mix, overlap, rayBox, type Box, type Point } from './math.ts'
 import { drive, velocity } from './physics.ts'
@@ -16,11 +16,11 @@ function circuit(west: number, north: number, east: number, south: number) {
   ]
 }
 export const circuits = [
-  circuit(-318, -255, -159, -141),
-  circuit(-159, -255, 0, -141),
-  circuit(-318, -141, -212, -25),
+  circuit(city.west, city.north, -159, -141),
+  circuit(-159, city.north, 0, -141),
+  circuit(city.west, -141, -212, -25),
   circuit(-212, -84, -106, -25),
-  circuit(-318, -25, -159, 87),
+  circuit(city.west, -25, -159, 87),
   circuit(-159, -25, 0, 32),
   circuit(-159, 32, 0, 87),
 ]
