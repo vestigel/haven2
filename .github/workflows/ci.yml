@@ -1,0 +1,47 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      - name: Install Chromium for Playwright
+        run: |
+          npx playwright-core install --with-deps --no-shell chromium
+          node -p "'CHROMIUM_PATH=' + require('playwright-core').chromium.executablePath()" >> "$GITHUB_ENV"
+
+      - name: Test multiplayer, browser and controls against local Workers
+        shell: bash
+        run: |
+          origin=http://127.0.0.1:8787
+          npm run preview -- --local --ip 127.0.0.1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry-connrefused --retry 30 \
+            --retry-delay 1 --max-time 5 "$origin/" --output /dev/null
+
+          npm run test:room -- "$origin"
+          npm run test:browser -- "$origin/"
+          npm run test:controls -- "$origin/"
