@@ -1,6 +1,6 @@
-import { clamp, forward, add, type Point, type Box } from './math.ts'
+import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
 import { nearSubway, tunnel } from './subway.ts'
-import { buildings, stairSteps, surface, nearby, type Crater } from './map.ts'
+import { buildings, parts, stairSteps, surface, nearby, nearbyPines, storey, type Crater } from './map.ts'
 
 export const weapons = ['Pistol', 'Assault rifle', 'Launcher', 'Pipe bomb', 'Gravity gun', 'Attack drone']
 export const skinTones = [
@@ -13,7 +13,22 @@ export const skinTones = [
   '#d68e59',
   '#53352e',
 ]
-export const colors = ['#ffbd16', '#19bdcf', '#f44033', '#8a72f6', '#fd7650', '#4ab06d', '#eff6fc']
+export const colors = [
+  '#ffbd16',
+  '#19bdcf',
+  '#f44033',
+  '#8a72f6',
+  '#fd7650',
+  '#4ab06d',
+  '#eff6fc',
+  '#adf429',
+  '#10e6ff',
+]
+// Car styles are stable across saved rooms and the wire format.
+export const COMET = 7
+export const JETSTREAM = 8
+export const isRocketCar = (b?: Body) => b?.kind === 'car' && b.style === JETSTREAM
+export const isSpeedCar = (b?: Body) => b?.kind === 'car' && b.style === COMET
 export const TANK_HP = 100_000
 export const BOSS_HP = 2400
 export const BUILDING_RESET = 600_000
@@ -94,6 +109,7 @@ export type Body = Box & {
   hp: number
   style: number
   grounded: boolean
+  boosting: boolean
   until: number
   owner: number
   source: number
@@ -139,6 +155,7 @@ export function body(
     roll: 0,
     hp: kind === 'tank' ? TANK_HP : kind === 'boss' ? BOSS_HP : 100,
     grounded: false,
+    boosting: false,
     until: 0,
     owner: 0,
     source: -1,
@@ -177,47 +194,97 @@ export function hitbox(b: Body): Box {
     s = Math.abs(Math.sin(b.yaw))
   return { x: b.x, y: b.y, z: b.z, w: c * b.w + s * b.d, h: b.h, d: c * b.d + s * b.w }
 }
+function cameraObstacles(state: SceneState, p: Body, target: Body, reach: number) {
+  const { x, y, z } = target
+  const boxes: Box[] = nearSubway(x, z, reach)
+  for (const part of nearby(x, z, reach, y, reach)) {
+    if (state.removed.has(part.id)) continue
+    if (part.kind === 'stairs') boxes.push(...stairSteps(part))
+    else boxes.push(part)
+  }
+  if (state.falling) {
+    for (const [id, drop] of state.falling) {
+      const part = parts[id]
+      if (Math.abs(part.x - x) < reach + part.w && Math.abs(part.z - z) < reach + part.d)
+        boxes.push({ ...part, y: part.y - drop })
+    }
+  }
+  for (const b of state.bodies.values()) {
+    if (b.id === p.id || b.id === p.ride || b.ride || b.kind === 'bomb' || b.kind === 'rocket') continue
+    const range = reach + Math.max(b.w, b.d) * 0.7
+    if (Math.abs(b.x - x) > range || Math.abs(b.z - z) > range || Math.abs(b.y - y) > reach + b.h / 2)
+      continue
+    boxes.push(hitbox(b))
+  }
+  // Allow room for the near plane at the edges of walls and thin floor panels.
+  return boxes.map(({ x, y, z, w, h, d }) => ({ x, y, z, w: w + 0.34, h: h + 0.34, d: d + 0.34 }))
+}
+
 export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
   const ride = state.bodies.get(p.ride)
+  const target = isVehicle(ride) ? ride : p
   const front = forward(yaw, pitch),
     right = forward(yaw + Math.PI / 2)
   const inside =
     !ride &&
     (p.y < tunnel.ceiling ||
       buildings.some(
-        (b) => Math.abs(p.x - b.x) < b.w / 2 + 1 && Math.abs(p.z - b.z) < b.d / 2 + 1 && p.y < b.floors * 3.6,
+        (b) =>
+          Math.abs(p.x - b.x) < b.w / 2 + 1 && Math.abs(p.z - b.z) < b.d / 2 + 1 && p.y < b.floors * storey,
       ))
-  const length = inside ? 3 : isTank(ride) ? 11 : ride?.kind === 'car' ? 8 : ride ? 9 : 5.98
+  const flight = isRocketCar(ride) && !ride?.grounded
+  const length = flight
+    ? 14.5
+    : isSpeedCar(ride)
+      ? 10
+      : inside
+        ? 3
+        : isTank(ride)
+          ? 11
+          : ride?.kind === 'car'
+            ? 8
+            : ride
+              ? 9
+              : 5.8
   const shoulder = ride || p.ladder ? 0 : inside ? 0.67 : 1.05
-  const start = {
-    x: p.x,
-    y: p.y + (inside ? 0.67 : isTank(ride) ? 2.35 : ride?.kind === 'car' ? 1.75 : 1.59),
-    z: p.z,
-  }
-  // Keep the camera between the avatar and walls, including freshly exposed interiors.
-  let eye = start
-  const obstacles: Box[] = nearSubway(p.x, p.z, length + 1)
-  for (const part of nearby(p.x, p.z, length + 1, start.y, Math.abs(front.y) * length + 0.25)) {
-    if (state.removed.has(part.id)) continue
-    if (part.kind === 'stairs') obstacles.push(...stairSteps(part))
-    else obstacles.push(part)
-  }
-  for (let t = 0.2; t <= length + 0.01; t += 0.2) {
-    const pt = add(add(start, front, -t), right, shoulder * Math.min(t / 2, 1))
-    if (pt.y < surface(pt.x, pt.z, state.craters, p.y) + 0.22) break
-    let blocked = false
-    for (const b of obstacles) {
+  const height = flight ? 1.5 : inside ? 0.67 : isTank(ride) ? 3.35 : ride?.kind === 'car' ? 2.14 : 1.59
+  const obstacles = cameraObstacles(state, p, target, length + height + 1)
+
+  // Sweep all the way from the subject, including the vertical and shoulder
+  // offsets. Starting above the head can put the entire sweep on the next floor.
+  function sweep(side: number, lift: number, distance = length) {
+    const delta = add({ x: 0, y: lift, z: 0 }, front, -distance)
+    const offset = add(delta, right, side)
+    let fraction = 1
+    for (const box of obstacles) fraction = Math.min(fraction, rayBox(target, offset, box, fraction))
+    const steps = Math.ceil((fraction * (distance + lift + side)) / 0.18)
+    for (let i = 1; i <= steps; i++) {
+      const pt = add(target, offset, (fraction * i) / steps)
       if (
-        Math.abs(pt.x - b.x) < b.w * 0.5 + 0.18 &&
-        Math.abs(pt.y - b.y) < b.h * 0.5 + 0.18 &&
-        Math.abs(pt.z - b.z) < b.d * 0.5 + 0.18
+        pt.y < surface(pt.x, pt.z, state.craters, target.y) + 0.18 ||
+        nearbyPines(pt.x, pt.z).some(
+          (tree) =>
+            Math.abs(tree.x - pt.x) < tree.w / 2 + 0.17 &&
+            Math.abs(tree.z - pt.z) < tree.d / 2 + 0.17 &&
+            Math.abs(tree.y - pt.y) < tree.h / 2 + 0.17,
+        )
       ) {
-        blocked = true
+        fraction *= (i - 1) / steps
         break
       }
     }
-    if (blocked) break
-    eye = pt
+    return { eye: add(target, offset, fraction), fraction }
   }
-  return { eye, front }
+  let view = sweep(shoulder, height)
+  // Tuck in under a ceiling or around a corner before resorting to a tight zoom.
+  if (view.fraction < 0.85) {
+    const centered = sweep(0, height * 0.42)
+    if (centered.fraction > view.fraction + 0.12) view = centered
+  }
+  // Keep the reticle off the player's back when the wall is directly behind.
+  if (shoulder && view.fraction * length < 1.5) {
+    const close = sweep(0.54, 0.55, view.fraction * length)
+    if (close.fraction > 0.9) view = close
+  }
+  return { eye: view.eye, front }
 }

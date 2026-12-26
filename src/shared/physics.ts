@@ -2,7 +2,15 @@ import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { nearSubway, onStairs, onTrack } from './subway.ts'
 import { bounds, nearbyPines, nearby, surface, wedges, stairSteps } from './map.ts'
-import { isVehicle, hitbox, MOVE_SCALE, type Body, type SceneState } from './state.ts'
+import {
+  isRocketCar,
+  isSpeedCar,
+  isVehicle,
+  hitbox,
+  MOVE_SCALE,
+  type Body,
+  type SceneState,
+} from './state.ts'
 
 export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
@@ -14,7 +22,7 @@ export function impulse(b: Body, yaw: number, speed: number, up: number) {
   b.grounded = false
 }
 // Resolve velocity into a rotating wheel frame. Grip, rolling drag and steering
-// act only through the contact patch. A flat on one side induces steering pull.
+// act only through the contact patch. A flat disables steering. Impacts can still spin the chassis.
 export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: number) {
   if (!b.grounded || b.hp <= 0) return
   if (b.kind === 'tank') {
@@ -29,6 +37,7 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
     b.vz = dir.z * speed
     return
   }
+  if (b.tires) steer = 0
   const f = forward(b.yaw),
     side = forward(b.yaw + Math.PI / 2)
   const flats = [1, 2, 4, 8].map((mask) => Number(!!(b.tires & mask)))
@@ -39,15 +48,16 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
   // acceleration curve scales, including its drag-limited top speed.
   let speed = (b.vx * f.x + b.vz * f.z) / MOVE_SCALE
   const slip = b.vx * side.x + b.vz * side.z
-  const power = speed * gas < 0 ? 27 : gas > 0 ? 16 : 10
+  const fast = isSpeedCar(b)
+  const power = speed * gas < 0 ? 27 : gas > 0 ? (fast ? 46 : 16) : 10
   speed +=
     (power * gas * traction -
       (0.15 + Math.abs(speed) * 0.006 + (1 - traction) * 0.85) * speed -
       10 * Math.sin(b.pitch)) *
     dt
   if (brake) speed *= 1 - 4 * dt
-  speed = clamp(speed, -15, 48)
-  const turn = (steer * 0.54 + (right - left) * 0.032) / (1 + 0.0045 * speed ** 2)
+  speed = clamp(speed, -15, fast ? 80 : 48)
+  const turn = (steer * 0.54) / (1 + 0.0045 * speed ** 2)
   b.yaw += ((speed * Math.tan(turn)) / 2.6) * dt * (brake ? 1.7 : 1)
   b.yaw += b.spin * dt
   b.spin *= Math.exp(-dt * 3.6)
@@ -61,6 +71,33 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
     dt * 6,
   )
 }
+// Space (the touch jump button) launches and sustains thrust. The neutral
+// nozzle angle balances gravity. Pitch changes trade altitude for speed.
+export function flyCar(b: Body, pitch: number, steer: number, boost: boolean, dt: number) {
+  if (!b.hp) return
+  b.boosting = boost
+  if (b.grounded) {
+    drive(b, pitch, steer, false, dt)
+    if (!boost) return
+    b.grounded = false
+    b.vy = 10
+    b.pitch = 0.4
+  }
+  if (b.tires) pitch = steer = 0
+  b.yaw += steer * dt * 2.1
+  b.roll = mix(b.roll, steer * 0.48, dt * 5)
+  const thrust = 52
+  const level = Math.asin(19 / thrust)
+  b.pitch = mix(b.pitch, (boost ? level : 0) + pitch * 0.78, dt * 5)
+  const dir = forward(b.yaw, b.pitch)
+  const power = boost ? thrust : 0
+  const drag = boost ? 0.7 : 0.24
+  b.vx += (dir.x * power - drag * b.vx) * dt
+  b.vz += (dir.z * power - drag * b.vz) * dt
+  // Ease off lift above the skyline. Gravity and collisions run in integrate.
+  b.vy += (Math.min(dir.y * power, thrust * clamp((100 - b.y) / 20, 0, 1)) - b.vy * 1.15) * dt
+}
+
 export function wheelHeight(b: Body, s: SceneState) {
   const f = forward(b.yaw),
     r = forward(b.yaw + Math.PI / 2)
@@ -172,8 +209,10 @@ function integrateSlice(
       const dir = forward(b.yaw)
       landingVy = Math.min(0, (b.vx * dir.x + b.vz * dir.z) * Math.tan(wheels.slope))
     }
-    if (Math.abs(floor - base) < 0.55) b.pitch = mix(b.pitch, clamp(wheels.slope, -0.8, 0.8), dt * 12)
-    else b.pitch = mix(b.pitch, clamp(Math.atan2(b.vy, velocity(b)), -0.75, 0.75), dt * 2)
+    if (!isRocketCar(b) || was || !b.hp) {
+      if (Math.abs(floor - base) < 0.55) b.pitch = mix(b.pitch, clamp(wheels.slope, -0.8, 0.8), dt * 12)
+      else b.pitch = mix(b.pitch, clamp(Math.atan2(b.vy, velocity(b)), -0.75, 0.75), dt * 2)
+    }
   }
   if (floor > base + 1.1 && was && !(car && velocity(b) * dt > 1)) {
     b.x = previous.x

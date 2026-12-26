@@ -1,6 +1,6 @@
 import { hunt, marshal } from './boss.ts'
 import { clear, playerSpawn } from './spawn.ts'
-import { circuits, trafficCar, cruise } from './traffic.ts'
+import { circuits, trafficCar, cruise, scareTraffic, resetDriver } from './traffic.ts'
 import { hideNuke, updateNuke } from './nuke.ts'
 import { detach, followBomb } from './bombs.ts'
 import { inTunnel, onStairs, opening, nearSubway, tunnel } from './subway.ts'
@@ -34,6 +34,9 @@ import {
   RESET,
   RESPAWN,
   isTank,
+  isRocketCar,
+  COMET,
+  JETSTREAM,
   isVehicle,
   BUILDING_RESET,
   TANK_BLAST,
@@ -45,7 +48,7 @@ import {
   type Effect,
   type SceneState,
 } from './state.ts'
-import { contain, drive, impulse, integrate, velocity } from './physics.ts'
+import { contain, drive, flyCar, impulse, integrate, velocity } from './physics.ts'
 
 const placements = [
   [5.45, 7.3, 0, -0.22],
@@ -134,7 +137,7 @@ export class Simulation implements SceneState {
         if (b.kind === 'drone' || b.kind === 'bomb') continue
         // Recheck contact on load. Older rooms can have parked cars or
         // pedestrians below the new elevation of a field.
-        b.grounded = false
+        b.grounded = b.boosting = false
         // Older rooms had free-roaming NPCs with no route. Upgrade them in place.
         // Clear old spawn positions that overlap the shop ladder and a palm.
         if (b.kind === 'pad' && b.x === 16 && b.z === 98) b.x = 20
@@ -160,6 +163,7 @@ export class Simulation implements SceneState {
       }
       if (save.version === 1) this.westCars()
       if (save.version < 4) this.expandFleet()
+      this.specialCars()
       this.populate(count)
       this.restore()
       for (const id of this.removed.keys()) if (parts[id]?.building >= 0) this.damaged.add(parts[id].building)
@@ -191,10 +195,27 @@ export class Simulation implements SceneState {
     }
     this.westCars()
     this.expandFleet()
+    this.specialCars()
     this.nuke = hideNuke(this)
     this.populate(0)
     for (let i = 0; i < 5; i++) this.train.push(this.create('train', 0, 2, 0, 3.65, 4, 11.8, i))
     moveTrain(this, 0)
+  }
+  specialCars() {
+    // Existing rooms may already have moved or wrecked these cars.
+    for (const [style, x, z] of [
+      [COMET, 6, 110],
+      [JETSTREAM, -6, 54],
+    ]) {
+      if ([...this.bodies.values()].some((b) => b.kind === 'car' && b.style === style)) continue
+      for (const spot of [z, 120, 130, 140, 150]) {
+        const y = ground(x, spot, this.craters) + 0.74
+        if (!clear(this, { x, y, z: spot }, 2.3)) continue
+        const b = this.create('car', x, y, spot, 2, 1.48, 4.45, style)
+        b.yaw = Math.PI
+        break
+      }
+    }
   }
   westCars() {
     for (const x of westStreets) {
@@ -264,7 +285,7 @@ export class Simulation implements SceneState {
       craters: this.craters,
       bodies: [...this.bodies.values()]
         .filter((b) => b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'bomb')
-        .map((b) => ({ ...b, holder: 0, ride: 0, owner: 0 })),
+        .map((b) => ({ ...b, holder: 0, ride: 0, owner: 0, boosting: false })),
     }
   }
   create(kind: Body['kind'], x: number, y: number, z: number, w: number, h: number, d: number, style = 0) {
@@ -320,6 +341,10 @@ export class Simulation implements SceneState {
         followBomb(b, this)
         this.explode(b, 8, owner)
       }
+  }
+  gunshot(from: Point, impact: Point, rifle: boolean) {
+    scareTraffic(this, from, impact)
+    this.fx('shot', impact, 1, from, rifle ? 'rifle' : undefined)
   }
   fx(type: Effect['type'], p: Point, scale = 1, from?: Point, sound?: Effect['sound']) {
     this.effects.push({ type, sound, ...position(p), scale, from: from && position(from) })
@@ -386,6 +411,7 @@ export class Simulation implements SceneState {
     }
     if (isVehicle(b)) {
       b.until = this.now + RESPAWN
+      b.boosting = false
       if (b.kind === 'car') b.tires = 15
       for (const p of this.players())
         if (p.ride === b.id) {
@@ -500,6 +526,7 @@ export class Simulation implements SceneState {
         !clear(this, next, b.kind === 'npc' ? 0.65 : next.d / 2)
       )
         continue
+      if (b.kind === 'car') resetDriver(b)
       Object.assign(b, next)
       return
     }
@@ -551,15 +578,11 @@ export class Simulation implements SceneState {
     if (isTank(ride)) p.weapon = 2
     if (ride) {
       if (isVehicle(ride)) {
-        drive(ride, i.move, i.strafe, i.brake || i.jump, dt)
+        if (isRocketCar(ride)) flyCar(ride, i.move, i.strafe, i.brake || i.jump, dt)
+        else drive(ride, i.move, i.strafe, i.brake || i.jump, dt)
         ride.owner = p.id
       }
-      p.x = ride.x
-      p.z = ride.z
-      p.y = ride.y + ride.h / 2 + (isVehicle(ride) ? -0.35 : p.h / 2)
-      p.vx = ride.vx
-      p.vy = ride.vy
-      p.vz = ride.vz
+      followRide(p, ride)
       if (ride.kind === 'train' && i.jump) {
         p.ride = 0
         p.vy = 10
@@ -626,6 +649,7 @@ export class Simulation implements SceneState {
       if (isVehicle(b)) {
         cars.push(b)
         if (!driven.has(b.id)) {
+          b.boosting = false
           if (b.target && circuits[b.source]) cruise(b, this, dt)
           else drive(b, 0, 0, false, dt)
         }
@@ -735,7 +759,20 @@ export class Simulation implements SceneState {
     }
     // Contacts, train pushes, dismounts and gravity-gun targets can all bypass integration.
     for (const b of this.bodies.values()) contain(b)
+    // A fast car can travel several metres between input and the end of a tick.
+    for (const p of this.players()) {
+      const ride = this.bodies.get(p.ride)
+      if (isVehicle(ride)) followRide(p, ride)
+    }
   }
+}
+function followRide(p: Body, ride: Body) {
+  p.x = ride.x
+  p.z = ride.z
+  p.y = ride.y + ride.h / 2 + (isVehicle(ride) ? -0.35 : p.h / 2)
+  p.vx = ride.vx
+  p.vy = ride.vy
+  p.vz = ride.vz
 }
 export function usable(s: SceneState, p: Body) {
   let nearest: Body | undefined,

@@ -45,7 +45,7 @@ export function hunt(sim: Simulation, boss: Body, dt: number) {
   const spread = () => (sim.rng() - 0.5) * 0.038
   const direction = forward(aim + spread(), boss.pitch + spread())
   const { point, object } = trace(sim, boss, pivot, direction, 50)
-  sim.fx('shot', point, 1, add(pivot, direction, Math.min(4.5, dist(pivot, point))), 'rifle')
+  sim.gunshot(add(pivot, direction, Math.min(4.5, dist(pivot, point))), point, true)
   if (object) {
     sim.hurt(object, bulletDamage(object, 4), boss.id)
     sim.fx('hit', point)

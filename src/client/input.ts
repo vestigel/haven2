@@ -1,5 +1,5 @@
 import { angle, clamp } from '../shared/math.ts'
-import { isVehicle, isTank, idle, weapons, type Body } from '../shared/state.ts'
+import { isVehicle, isRocketCar, isTank, idle, weapons, type Body } from '../shared/state.ts'
 export const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
 const motionKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 export class Controls {
@@ -202,7 +202,9 @@ export class Controls {
     }
     if (isVehicle(ride) && performance.now() - this.look > 1550 && !i.fire) {
       i.yaw = angle(i.yaw, ride.yaw, Math.min(1, dt * 6))
-      i.pitch += ((this.inTank ? -0.11 : -0.31) - i.pitch) * dt * 3
+      const flight = isRocketCar(ride) && !ride.grounded
+      const tilt = flight ? Math.atan2(ride.vy, Math.hypot(ride.vx, ride.vz) + 8) * 0.65 : 0
+      i.pitch += ((this.inTank ? -0.11 : -0.31 + tilt) - i.pitch) * dt * 3
     }
     return i
   }

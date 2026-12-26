@@ -68,7 +68,8 @@ function run(now: number) {
     controls.firstFire = false
   } else if (i.use || i.jump || i.drop || i.respawn || i.detonate) server.send(i)
   const p = server.frame(dt, i)
-  if (p) {
+  if (!p) hud.waiting()
+  else {
     for (const e of server.effects.splice(0)) {
       world.effect(e)
       sound.effect(e, p, i.yaw)

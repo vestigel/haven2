@@ -24,6 +24,7 @@ const fields = [
   'owner',
   'ladder',
   'source',
+  'boosting',
 ] as const
 const round = (n: number) => Math.round(n * 100) / 100
 type Row = ReturnType<typeof row>
@@ -90,7 +91,7 @@ export function decode(s: SceneState, packet: Packet) {
     const b = s.bodies.get(row[0])
     if (b)
       fields.forEach((k, j) => {
-        if (k === 'grounded') b[k] = !!row[j + 1]
+        if (k === 'grounded' || k === 'boosting') b[k] = !!row[j + 1]
         else b[k] = row[j + 1]
       })
   }

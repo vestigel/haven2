@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { colors, type Body } from '../shared/state.ts'
+import { colors, isSpeedCar, isRocketCar, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 
 const dark = '#141b26',
@@ -70,6 +70,43 @@ export function car(parent: T.Group, b: Body) {
     }
   }
   if (b.style % 2 === 0) m.box(paint, 0, 0.503, 1.91, 2.023, 0.064, 0.31)
+  if (isSpeedCar(b)) {
+    // Wide carbon wing, vented hood and matching side skirts.
+    for (const k of [-1, 1]) {
+      m.box(black, k * 0.67, 0.48, 1.88, 0.075, 0.42, 0.16, 0.25)
+      m.box(paint, k * 1.06, 0.7, 1.97, 0.052, 0.24, 0.55, -0.15)
+      m.box(dark, k * 0.57, 0.29, -1.42, 0.44, 0.04, 0.73, 0.064)
+      for (let j = 0; j < 4; j++)
+        m.box(steel, k * 0.57, 0.327 - j * 0.011, -1.65 + j * 0.17, 0.41, 0.04, 0.06, -0.25)
+      m.box(black, k * 1.01, -0.24, 0, 0.08, 0.18, 1.7)
+      m.box(paint, k * 1.04, -0.35, 0, 0.09, 0.05, 1.85)
+    }
+    m.box(black, 0, 0.72, 1.97, 2.1, 0.09, 0.46, -0.15)
+    m.box(black, 0, 0.776, 0.21, 1.45, 0.018, 1.2)
+    m.box(black, 0, -0.39, -2.21, 2.2, 0.09, 0.32)
+  }
+  let plume: T.Group | undefined
+  if (isRocketCar(b)) {
+    for (const k of [-1, 1]) {
+      m.box(paint, k * 0.92, 0.52, 1.66, 0.095, 0.74, 0.48, -0.53)
+      m.box(dark, k * 0.92, 0.86, 1.87, 0.11, 0.14, 0.53, -0.53)
+      m.box(dark, k * 1.01, -0.08, 0, 0.07, 0.26, 1.52)
+      for (let j = -1; j <= 1; j++) m.box(paint, k * 1.055, -0.08, 0.38 + j * 0.19, 0.02, 0.21, 0.08, -0.46)
+    }
+    const axis = Math.PI / 2
+    m.cyl(dark, 0, 0.03, 2.24, 0.48, 0.46, axis, 0, 14, 0.77)
+    m.cyl(steel, 0, 0.03, 2.48, 0.36, 0.25, axis, 0, 14, 1.21)
+    m.cyl(black, 0, 0.03, 2.61, 0.38, 0.03, axis, 0, 14)
+    m.cyl(b.hp ? '#ff5719' : dark, 0, 0.03, 2.64, 0.28, 0.04, axis, 0, 14)
+    plume = new T.Group()
+    plume.position.set(0, 0.03, 2.66)
+    parent.add(plume)
+    const jet = new Model()
+    jet.cyl('#ff541b', 0, 0, 0.57, 0.34, 1.14, axis, 0, 12, 0.38)
+    jet.cyl('#ffae20', 0, 0, 1.18, 0.23, 1.36, axis, 0, 10, 0.17)
+    jet.cyl('#fff7aa', 0, 0, 1.7, 0.14, 1.35, axis, 0, 9, 0)
+    jet.mesh(plume, false)
+  }
   if (broken) {
     m.box('#2e2526', 0.41, 0.26, -1.45, 0.76, 0.06, 1.32, 0.11, 0.2, 0.07)
     m.box(black, 0.47, 0.19, 2.14, 0.71, 0.21, 0.19, 0, 0.1, 0.17)
@@ -77,7 +114,13 @@ export function car(parent: T.Group, b: Body) {
     m.box('#524141', -0.37, 0.39, -1.9, 1, 0.12, 0.57, 0.41, 0.15)
   }
   m.mesh(parent)
+  let time = 0
   return (dt: number, v: Body) => {
+    if (plume) {
+      plume.visible = v.boosting && v.hp > 0
+      time += dt
+      plume.scale.z = 1 + Math.sin(time * 41) * 0.15
+    }
     for (const wheel of wheels) wheel.rotation.x -= dt * Math.hypot(v.vx, v.vz) * 2.38
   }
 }

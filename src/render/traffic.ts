@@ -28,7 +28,7 @@ export class Traffic {
   add(b: Body, distance: number, low: boolean) {
     if (this.mesh.count + 12 > this.mesh.instanceMatrix.count) return false
     const person = b.kind === 'npc' && b.hp && !b.stun && !b.holder && distance > (low ? 17 : 29)
-    const car = b.kind === 'car' && distance > (low ? 25 : 42)
+    const car = b.kind === 'car' && !b.boosting && distance > (low ? 25 : 42)
     const train = b.kind === 'train' && distance > (low ? 55 : 95)
     if (!person && !car && !train) return false
     this.root.position.copy(b)
