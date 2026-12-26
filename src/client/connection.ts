@@ -5,7 +5,12 @@ import { STEP, skinTones, type SceneState, type Effect, type Input } from '../sh
 
 const empty = (): SceneState => ({ bodies: new Map(), craters: [], removed: new Map() })
 const url = new URL(location.href)
-export const room = url.searchParams.get('room')?.match(/^[a-z0-9-]{1,32}$/)?.[0] || 'ocean'
+export const room =
+  url.searchParams
+    .get('room')
+    ?.trim()
+    .toLowerCase()
+    .match(/^[a-z0-9-]{1,32}$/)?.[0] || 'ocean'
 export const nickname = localStorage.getItem('name') || 'Player ' + Math.floor(100 + Math.random() * 900)
 
 const tone = Number(localStorage.getItem('tone') ?? Math.floor(Math.random() * skinTones.length))
@@ -45,15 +50,16 @@ export class Connection {
         '&tone=' +
         tone,
     ))
-    const watchdog = setTimeout(() => {
-      if (!this.id) this.offline()
-    }, 5000)
+    // A slow initial snapshot should retry the same room, even on a first visit.
+    // Use a fresh deadline on reconnect, when the previous avatar still exists.
+    const watchdog = setTimeout(() => ws.close(), 12000)
     ws.onmessage = (e) => {
       if (this.local || ws !== this.socket) return
-      clearTimeout(watchdog)
       const data: Packet = JSON.parse(e.data)
       if (data.you) {
+        clearTimeout(watchdog)
         this.id = data.you
+        this.effects.length = 0
         this.lastInput = undefined
         this.target = empty()
         this.scene = empty()
@@ -66,20 +72,15 @@ export class Connection {
     }
     ws.onclose = (e) => {
       clearTimeout(watchdog)
-      if (this.local) return
-      if (!this.id || e.code === 4001) {
-        this.offline()
-        if (e.code === 4001) this.status = 'Room full · Solo'
-        return
-      }
-      this.status = 'Reconnecting'
-      setTimeout(() => this.connect(), 1700)
+      if (this.local || ws !== this.socket) return
+      this.status = e.code === 4001 ? 'Room full' : 'Reconnecting'
+      setTimeout(() => this.connect(), e.code === 4001 ? 5000 : 1700)
     }
   }
   send(i: Input) {
     if (this.local) this.local.input(this.id, { ...i })
     else {
-      if (this.socket?.readyState !== WebSocket.OPEN || !this.id) return
+      if (this.socket?.readyState !== WebSocket.OPEN || this.status !== 'Online') return
       const last = this.lastInput
       const now = performance.now()
       if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.drop && !i.respawn && !i.detonate) {
@@ -133,11 +134,11 @@ export class Connection {
     const remoteBlend = 1 - Math.exp(-dt * 20)
     for (const [id, b] of src.bodies) {
       const old = scene.bodies.get(id)
-      if (!old || dist(b, old) > 7) {
+      if (!old || dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07) {
         scene.bodies.set(id, { ...b })
         continue
       }
-      const f = id === this.id ? localBlend : remoteBlend
+      const f = id === this.id || id === src.bodies.get(this.id)?.ride ? localBlend : remoteBlend
       const x = mix(old.x, b.x + b.vx * lead, f),
         y = mix(old.y, b.y + b.vy * lead, f),
         z = mix(old.z, b.z + b.vz * lead, f)

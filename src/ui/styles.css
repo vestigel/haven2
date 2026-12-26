@@ -91,6 +91,9 @@ svg {
   z-index: 3;
   text-align: center;
 }
+#loading a {
+  color: var(--lime);
+}
 #hud {
   pointer-events: none;
   background: linear-gradient(#0a1d3428, transparent 17%, transparent 72%, #0b132441);

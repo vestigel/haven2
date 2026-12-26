@@ -12,12 +12,19 @@ const errors = []
 const origin = process.argv[2] || 'http://localhost:3000/'
 const start = Date.now()
 const log = (...args) => console.log((Date.now() - start) / 1000, ...args)
-const load = async (touch = false) => {
+const load = async (touch = false, retry = false) => {
   const page = await (touch ? mobile : browser).newPage({
     viewport: touch ? { width: 390, height: 844 } : { width: 960, height: 600 },
     hasTouch: touch,
     isMobile: touch,
   })
+  if (retry) {
+    let attempts = 0
+    await page.routeWebSocket('**/room/**', (socket) => {
+      if (++attempts === 1) return socket.close({ code: 1013 })
+      socket.connectToServer()
+    })
+  }
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
@@ -35,7 +42,14 @@ try {
   const second = await load(true)
   log('second loaded')
   await first.getByText('2 Online').waitFor()
-  log('two joined')
+  await first.locator('#online').click()
+  const third = await load(false, true)
+  await Promise.all([first, second, third].map((page) => page.getByText('3 Online').waitFor()))
+  await first.waitForFunction(() => document.querySelector('#roster').textContent.split(' · ').length === 3)
+  await third.close()
+  await first.waitForFunction(() => document.querySelector('#roster').textContent.split(' · ').length === 2)
+  await first.locator('#close').click()
+  log('third browser rejoined after an initial connection failure, live roster verified')
   await second.getByRole('button', { name: 'Gravity gun' }).tap()
   await second.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Gravity gun')
   log('touch weapon switched')

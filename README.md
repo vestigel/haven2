@@ -12,7 +12,7 @@ Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, ve
 
 ## Play together
 
-Open **Online** or **Solo** in the top bar to see the player list. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. A full room or an unavailable initial WebSocket connection starts a separate solo session.
+Open **Online** or **Solo** in the top bar to see the player list. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. The player list updates as people join and leave. If the connection drops or the room is full, the game retries that room automatically. Choose **Play solo** on the retry screen to start a separate local city.
 
 | Action | Computer | Phone |
 | --- | --- | --- |
@@ -24,18 +24,22 @@ Open **Online** or **Solo** in the top bar to see the player list. Pick a name a
 | Grab or release a ladder | E | Hand button |
 | Climb up or down | W or S | Left stick up or down |
 | Jump, jump off a ladder or handbrake | Space | Up arrow |
+| Launch and boost the Jetstream | Hold Space | Hold Boost |
+| Climb, dive or steer in flight | W/S and A/D | Left stick |
 | Select weapon | 1–6, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
-Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. You can shoot from an ordinary car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel until the ground repairs after 15 minutes.
+Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot from a car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel until the ground repairs after 15 minutes.
+
+Two diamonds on the map track special cars that start on southern Ocean Drive. The lime **Comet** has a black wing and can exceed 360 km/h. The cyan **Jetstream** has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down.
 
 Gold squares on the map mark three tanks. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
 
 A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. Each room cycles through the available hiding spots before reusing them.
 
-Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. Walk into the yellow ladder on the east wall to climb to the roof. You can also grab it at the roof edge to climb down.
+Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. The camera moves closer when walls, floors or stairs block your view. Walk into the yellow ladder on the east wall to climb to the roof at 9.6 meters per second. You can also grab it at the roof edge to climb down.
 
 Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. The building repairs as a unit 10 minutes after the last damage.
 
@@ -62,7 +66,7 @@ npm ci
 npm run dev
 ```
 
-The development server at [localhost:3000](http://localhost:3000/) runs Vite and a Node WebSocket adapter. Open two tabs with the same room URL to play together. Restart the server after editing shared or server modules. Development rooms live in memory.
+The development server at [localhost:3000](http://localhost:3000/) runs Vite and a Node WebSocket adapter. Open the same room URL in each tab to play together. Restart the server after editing shared or server modules. Development rooms live in memory.
 
 ## Build and test
 
@@ -84,7 +88,7 @@ npm run test:browser -- http://localhost:8787/
 npm run test:controls -- http://localhost:8787/
 ```
 
-The controls check verifies pointer capture, camera motion, firing and audio playback. The browser check starts two headless Chromium instances, one with touch emulation. Set `CHROMIUM_PATH` if the executable is outside `/usr/bin/chromium`. The test uses software WebGL so it can run without a GPU. Real-time play benefits from hardware acceleration.
+The controls check verifies pointer capture, camera motion, firing and audio playback. The browser check runs three clients across two headless Chromium instances, one with touch emulation. It forces the third client’s first connection to fail and checks that all three see each other after the retry. Set `CHROMIUM_PATH` if the executable is outside `/usr/bin/chromium`. The test uses software WebGL so it can run without a GPU. Real-time play benefits from hardware acceleration.
 
 ## Where to change things
 
@@ -108,7 +112,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/game.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/game.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 

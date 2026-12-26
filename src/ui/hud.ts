@@ -7,6 +7,9 @@ import { ladderNear } from '../shared/structures.ts'
 import { usable } from '../shared/simulation.ts'
 import {
   isVehicle,
+  colors,
+  isSpeedCar,
+  isRocketCar,
   BOSS_HP,
   isTank,
   weapons,
@@ -51,6 +54,12 @@ const hints = [
     ['E', 'Leave train'],
     ['Space', 'Jump'],
     ['F', 'Fire'],
+  ]),
+  tips([
+    ['Space', 'Hold to boost'],
+    ['W/S', 'Pitch'],
+    ['A/D', 'Turn'],
+    ['E', 'Exit'],
   ]),
 ]
 export class Hud {
@@ -107,6 +116,11 @@ export class Hud {
       if (e.target === $('#panel')) this.menu('')
     }
   }
+  waiting() {
+    const retry = this.server.status !== 'Connecting'
+    label('#loading small', this.server.status + ' · ' + room + (retry ? ' · Retrying…' : ''))
+    $('#loading a').hidden = !retry
+  }
   menu(tab: string) {
     const dialog = $<HTMLDialogElement>('#panel'),
       body = $('#content')
@@ -143,7 +157,7 @@ export class Hud {
             ['Shoot / grab / launch', 'Crosshair'],
             ['Trigger pipe bombs', 'Detonate'],
             ['Enter / exit / place / ladder', 'Hand'],
-            ['Jump / brake', 'Up arrow'],
+            ['Jump / brake / jet boost', 'Up arrow'],
           ]
         : [
             ['Move / drive', 'W A S D'],
@@ -152,14 +166,14 @@ export class Hud {
             ['Shoot / grab / launch', 'Left click or F'],
             ['Trigger pipe bombs', 'R'],
             ['Enter / exit / place / ladder', 'E'],
-            ['Jump / brake', 'Space'],
+            ['Jump / brake / jet boost', 'Space'],
             ['Sprint', 'Shift'],
             ['Weapons', '1–6 or scroll'],
             ['Map', 'M'],
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
+        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 4. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p><p>Use the gravity gun on vehicles, walls or people. Grab a trampoline and set it on the tracks to derail the train.</p><p>Slot 6 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -169,10 +183,6 @@ export class Hud {
         '</b></article><div id="roster"></div><input id="link" readonly aria-label="Room link">' +
         buttons(['Copy invite link', 'New room', room === 'solo' ? 'Join Ocean Drive' : 'Play solo']) +
         '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><p>Skin tone</p><div id="tones" role="group" aria-label="Skin tone"></div><button id="rename">Save and rejoin</button>'
-      $('#roster').textContent = [...this.server.scene.bodies.values()]
-        .filter((b) => b.kind === 'player')
-        .map((b) => b.name)
-        .join(' · ')
       const link = $<HTMLInputElement>('#link'),
         name = $<HTMLInputElement>('#name')
       name.value = nickname
@@ -212,7 +222,7 @@ export class Hud {
       }
     } else {
       body.innerHTML =
-        '<canvas width="740" height="740"></canvas><p>M · Central Station &nbsp; Dashed rail · Subway<br>Pink · Trampolines &nbsp; Orange · Ramps &nbsp; Gold · Tanks</p>'
+        '<canvas width="740" height="740"></canvas><p>M · Central Station &nbsp; Dashed rail · Subway<br>Pink · Trampolines &nbsp; Orange · Ramps &nbsp; Gold · Tanks<br>Lime diamond · Comet &nbsp; Cyan diamond · Jetstream</p>'
       this.nextMap = 0
     }
   }
@@ -238,6 +248,18 @@ export class Hud {
     ctx.strokeStyle = '#131f31'
     for (const b of s.bodies.values()) {
       if (b === p) continue
+      if (b.hp && (isSpeedCar(b) || isRocketCar(b))) {
+        ctx.save()
+        ctx.translate(b.x, b.z)
+        ctx.rotate(yaw + Math.PI / 4)
+        ctx.scale(1 / zoom, 1 / zoom)
+        ctx.fillStyle = colors[b.style]
+        ctx.lineWidth = 2
+        ctx.fillRect(-6, -6, 12, 12)
+        ctx.strokeRect(-6, -6, 12, 12)
+        ctx.restore()
+        continue
+      }
       const c = (
         {
           player: '#a4ff40',
@@ -351,6 +373,7 @@ export class Hud {
       ride = s.bodies.get(p.ride)
     $('#loading').hidden = true
     const players = [...s.bodies.values()].filter((b) => b.kind === 'player')
+    if (this.tab === 'room') label('#roster', players.map((b) => b.name).join(' · '))
     label('#online span', this.server.status === 'Online' ? players.length + ' Online' : this.server.status)
     label('#district span', district(p))
     const tank = isTank(ride)
@@ -375,10 +398,13 @@ export class Hud {
       this.compass(i.yaw)
       this.lastHeading = i.yaw
     }
-    const hint = p.held ? 2 : ride ? (isVehicle(ride) ? 1 : 3) : 0
+    const jet = isRocketCar(ride)
+    const hint = p.held ? 2 : jet ? 4 : ride ? (isVehicle(ride) ? 1 : 3) : 0
     if (this.hint !== hint) {
       this.hint = hint
       $('#tips').innerHTML = hints[hint]
+      $('#jump').setAttribute('aria-label', jet ? 'Hold to boost' : 'Jump')
+      $('#jump').innerHTML = jet ? 'Boost' : '<i>' + icon('jump') + '</i>'
     }
     const weapon = tank ? -2 : i.weapon
     if (this.lastWeapon !== weapon) {
@@ -399,7 +425,10 @@ export class Hud {
         active ? 'Drone in flight' : lock ? 'Target · ' + lock.name : 'Needs another player',
       )
     }
-    label('#speed', ride ? Math.round(Math.hypot(ride.vx, ride.vz) * 3.6) + ' KM/H' : '')
+    const speed = ride ? Math.hypot(ride.vx, ride.vz, jet ? ride.vy : 0) : 0
+    const model = jet ? 'Jetstream' : isSpeedCar(ride) ? 'Comet' : ''
+    const status = ride?.tires ? 'Steering lost' : model
+    label('#speed', ride ? (status ? status + ' · ' : '') + Math.round(speed * 3.6) + ' KM/H' : '')
     if (this.lastHealth !== p.hp) {
       if (this.lastHealth > p.hp) {
         $('#hurt').style.opacity = '1'
@@ -432,7 +461,11 @@ export class Hud {
                     ? 'Pick up trampoline'
                     : isTank(near)
                       ? 'Drive tank'
-                      : 'Drive'
+                      : isSpeedCar(near)
+                        ? 'Drive Comet'
+                        : isRocketCar(near)
+                          ? 'Drive Jetstream'
+                          : 'Drive'
                 : ''
     const ctx = $('#context')
     ctx.hidden = !prompt

@@ -31,9 +31,23 @@ async function join(name: string) {
   return { id, scene, ws }
 }
 const a = await join('One'),
-  b = await join('Two')
+  b = await join('Two'),
+  c = await join('Three')
 try {
-  await until(() => a.scene.bodies.has(b.id), 'second player')
+  const group = [a, b, c]
+  assert.equal(new Set(group.map((v) => v.id)).size, 3)
+  await until(
+    () => group.every(({ scene }) => group.every(({ id }) => scene.bodies.has(id))),
+    'three players in every snapshot',
+  )
+  const start = position(c.scene.bodies.get(c.id)!)
+  c.ws.send(JSON.stringify({ ...idle(), move: 1 }))
+  await until(
+    () => group.every(({ scene }) => dist(start, scene.bodies.get(c.id)!) > 0.5),
+    'third player movement on all clients',
+  )
+  c.ws.close()
+  await until(() => !a.scene.bodies.has(c.id) && !b.scene.bodies.has(c.id), 'third player departure')
   const peer = b.scene.bodies.get(a.id)!
   assert.equal(peer.name, 'One')
   assert.equal(peer.style, 6)
@@ -102,9 +116,10 @@ try {
   assert.ok(reconnect.scene.removed.size > 0)
   reconnect.ws.close()
   console.log(
-    'Verified two players, movement, gravity gun, shared wall damage, remote detonation, targeted drone, clean disconnect and persistence.',
+    'Verified three players, movement, gravity gun, shared wall damage, remote detonation, targeted drone, clean disconnect and persistence.',
   )
 } finally {
+  c.ws.close()
   a.ws.close()
   b.ws.close()
 }

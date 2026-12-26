@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { body, camera, type SceneState } from '../src/shared/state.ts'
+import { buildingParts, stairSteps, storey } from '../src/shared/map.ts'
+import { dist, forward, rayBox } from '../src/shared/math.ts'
+
+function scene() {
+  const p = body(1, 'player', -21, 0.94, 9, 0.72, 1.88, 0.72)
+  const s: SceneState = { bodies: new Map([[1, p]]), craters: [], removed: new Map() }
+  return { p, s }
+}
+
+test('camera stays on the player side of floors, stair treads and walls while aiming', () => {
+  const { p, s } = scene()
+  const obstacles = buildingParts[0].flatMap((b) => (b.kind === 'stairs' ? stairSteps(b) : [b]))
+  for (const [x, y, z] of [
+    [-21, 0.94, 9],
+    [-21, storey + 0.94, 9],
+    [-21, 2.94, 1.75],
+    [-21, 2.4, 9],
+    [-21, 0.94, 16.19],
+  ]) {
+    Object.assign(p, { x, y, z })
+    for (let i = 0; i < 16; i++) {
+      const yaw = (i * Math.PI) / 8
+      for (const pitch of [-1.31, -0.6, -0.15, 0.4, 1.2]) {
+        const { eye, front } = camera(s, p, yaw, pitch)
+        assert.deepEqual(front, forward(yaw, pitch))
+        const line = { x: eye.x - x, y: eye.y - y, z: eye.z - z }
+        assert.ok(dist(eye, p) > 0.1)
+        assert.ok(obstacles.every((b) => rayBox(p, line, b, 1) === Infinity))
+      }
+    }
+  }
+})
+
+test('camera closes in for a moving vehicle or loose wall and opens back up when clear', () => {
+  const { s, p } = scene()
+  Object.assign(p, { x: 0, z: 16 })
+  const normal = camera(s, p, 0, 0).eye
+  for (const kind of ['car', 'block'] as const) {
+    const blocker = body(2, kind, 0, 1.2, 19, 4, 2.4, 0.2)
+    s.bodies.set(2, blocker)
+    const close = camera(s, p, 0, 0).eye
+    assert.ok(close.z < 18.9 && close.z > p.z)
+    blocker.x = 10
+    assert.deepEqual(camera(s, p, 0, 0).eye, normal)
+  }
+})
+
+test('an overhead slab blocks a vehicle camera even if its normal pivot is above it', () => {
+  const { s, p } = scene()
+  const car = body(2, 'car', p.x, 0.74, p.z, 2, 1.48, 4.45)
+  s.bodies.set(2, car)
+  p.ride = car.id
+  const slab = body(3, 'block', car.x, 2.2, car.z, 12, 0.2, 12)
+  s.bodies.set(3, slab)
+  const { eye } = camera(s, p, 0, -0.7)
+  assert.ok(eye.y < slab.y - slab.h / 2)
+  s.bodies.delete(3)
+  assert.ok(camera(s, p, 0, -0.7).eye.y > eye.y)
+})

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
-import { ladderNear, unsupported } from '../src/shared/structures.ts'
+import { CLIMB_SPEED, ladderNear, unsupported } from '../src/shared/structures.ts'
 import { buildingParts, buildings, ladders, storey } from '../src/shared/map.ts'
 import { BUILDING_RESET, RESET, STEP, skinTones, type SceneState } from '../src/shared/state.ts'
 import { focus, shoot, hold, release } from '../src/shared/weapons.ts'
@@ -58,7 +58,7 @@ test('each entrance, flight and exterior ladder can be used in both directions',
       s.player(p, input, STEP)
       sync()
       assert.equal(view.bodies.get(p.id)!.ladder, id + 1)
-      for (let n = 0; n < Math.ceil(l.top / (STEP * 4.8)); n++) s.player(p, input, STEP)
+      for (let n = 0; n < Math.ceil(l.top / (STEP * CLIMB_SPEED)); n++) s.player(p, input, STEP)
       assert.equal(p.ladder, 0)
       assert.ok(move > 0 ? p.x < l.x - 1 && p.y > l.top + 0.89 : p.x > l.x && p.y < 1, 'ladder ' + id)
     }
@@ -186,11 +186,11 @@ test('walking toward a ladder climbs it without pressing use', () => {
   input.move = 1
   s.player(p, input, STEP)
   assert.equal(p.ladder, 1)
-  assert.ok(p.vy > 0)
-  for (let i = 0; i < Math.ceil(ladder.top / (STEP * 4.8)); i++) s.player(p, input, STEP)
+  assert.equal(p.vy, 9.6)
+  for (let i = 0; i < Math.ceil(ladder.top / (STEP * CLIMB_SPEED)); i++) s.player(p, input, STEP)
   assert.equal(p.ladder, 0)
   input.move = -1
   s.player(p, input, STEP)
   assert.equal(p.ladder, 1)
-  assert.ok(p.vy < 0)
+  assert.equal(p.vy, -9.6)
 })

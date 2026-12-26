@@ -133,6 +133,7 @@ export function ladderNear(s: SceneState, p: Body) {
 
 // Automatic climbing remembers the approach axis, including strafing.
 // Players who interact directly can use the usual forward/back controls.
+export const CLIMB_SPEED = 9.6
 const climbAxes = new WeakMap<Body, { move: number; strafe: number }>()
 export function climb(s: SceneState, p: Body, i: Input, dt: number) {
   if (!p.ladder) {
@@ -172,7 +173,7 @@ export function climb(s: SceneState, p: Body, i: Input, dt: number) {
   p.x = l.x
   p.z = l.z
   p.vx = p.vz = 0
-  p.vy = speed * 4.8
+  p.vy = speed * CLIMB_SPEED
   p.y += p.vy * dt
   p.grounded = false
   const feet = p.y - p.h / 2

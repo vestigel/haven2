@@ -253,7 +253,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     if (rocket) b.until = sim.now + 3200
     sim.fx(rocket ? 'launch' : 'throw', from)
   } else {
-    sim.fx('shot', point, 1, from, weapon === 1 ? 'rifle' : undefined)
+    sim.gunshot(from, point, weapon === 1)
     if (object) {
       if (object.kind === 'car' && point.y < object.y - 0.06) {
         const side = (point.x - object.x) * Math.cos(object.yaw) + (point.z - object.z) * Math.sin(object.yaw)

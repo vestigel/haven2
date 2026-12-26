@@ -104,7 +104,10 @@ export class World {
     // Let opaque geometry reject covered sky pixels before running the sky shader.
     this.sky.renderOrder = 10
     this.scene.add(this.sky)
-    this.scene.add(new T.HemisphereLight('#fff9f5', '#f5d3d6', 1.84))
+    const ambient = new T.HemisphereLight('#fff9f5', '#f5d3d6', 1.84)
+    ambient.layers.enable(1)
+    this.sun.layers.enable(1)
+    this.scene.add(ambient)
     const light = this.sun
     light.castShadow = true
     Object.assign(light.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 })
@@ -268,10 +271,21 @@ export class World {
     const shadowMap = this.renderer.shadowMap
     if (this.resolution.update(dt)) this.resize()
     const { eye, front } = camera(s, p, input.yaw, input.pitch)
-    this.view.position.copy(eye)
-    this.view.lookAt(vec(eye).add(vec(front)))
-    this.sky.position.copy(eye)
-    this.view.position.y += Math.random() * this.shake
+    const ride = s.bodies.get(p.ride)
+    const target = isVehicle(ride) ? ride : p
+    // In a tight corner keep enough framing distance to see the avatar.
+    // Clip the extra space behind the safe eye, preserving the exact aim ray.
+    const direction = vec(front)
+    const depth = vec(target).sub(vec(eye)).dot(direction)
+    const pullback = Math.max(0, (isVehicle(ride) ? ride.d * 1.25 : 2.15) - depth)
+    this.view.position.copy(eye).addScaledVector(direction, -pullback)
+    if (this.view.near !== 0.075 + pullback) {
+      this.view.near = 0.075 + pullback
+      this.view.updateProjectionMatrix()
+    }
+    this.view.lookAt(vec(eye).add(direction))
+    this.sky.position.copy(this.view.position)
+    this.view.rotateZ((Math.random() - 0.5) * this.shake * 0.36)
     this.shake = Math.max(0, this.shake - dt * 0.9)
     const center = this.sun.target.position
     if (
@@ -318,7 +332,7 @@ export class World {
       }
       a ??= this.actor(b, key)
       const g = a.mesh
-      g.visible = !(b.ride && isVehicle(s.bodies.get(b.ride))) && !(p === b && dist(p, eye) < 2.35)
+      g.visible = !(b.ride && isVehicle(s.bodies.get(b.ride)))
       if (!g.visible) continue
       g.position.copy(b)
       const yaw = b.ladder ? -Math.PI / 2 : b === p ? input.yaw : b.yaw
@@ -359,6 +373,33 @@ export class World {
     this.shadows.count = shadows
     this.shadows.instanceMatrix.needsUpdate = true
     this.particles(dt)
+    // Decorative geometry (awnings, foliage) has no collision shape. Draw the
+    // local subject last so neither that geometry nor the cutaway can hide it.
+    const subject = this.actors.get(target.id)?.mesh
+    if (subject) subject.traverse((o) => o.layers.set(1))
     this.renderer.render(this.scene, this.view)
+    if (subject) {
+      const background = this.scene.background
+      const near = this.view.near
+      this.scene.background = null
+      this.scene.matrixWorldAutoUpdate = false
+      this.renderer.autoClear = false
+      this.renderer.clearDepth()
+      this.view.layers.set(1)
+      if (pullback) {
+        this.view.near = 0.075
+        this.view.updateProjectionMatrix()
+      }
+      this.renderer.render(this.scene, this.view)
+      this.view.layers.set(0)
+      if (pullback) {
+        this.view.near = near
+        this.view.updateProjectionMatrix()
+      }
+      this.renderer.autoClear = true
+      this.scene.matrixWorldAutoUpdate = true
+      this.scene.background = background
+      subject.traverse((o) => o.layers.set(0))
+    }
   }
 }
