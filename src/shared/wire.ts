@@ -1,6 +1,6 @@
 import { arrangePieces } from './gravity.ts'
 import { ballHolding, body, type Elimination, type Body, type Effect, type SceneState } from './state.ts'
-import type { Crater } from './map.ts'
+import { parts, type Crater } from './map.ts'
 import type { Simulation } from './simulation.ts'
 
 const fields = [
@@ -105,6 +105,7 @@ export class Encoder {
 }
 export function decode(s: SceneState, packet: Packet) {
   for (const [id, kind, w, h, d, style, source, name] of packet.create) {
+    if (kind === 'block' && !parts[source]) continue
     if (!s.bodies.has(id)) s.bodies.set(id, { ...body(id, kind, 0, 0, 0, w, h, d, style), source, name })
   }
   for (const row of packet.update) {
@@ -132,7 +133,7 @@ export function decode(s: SceneState, packet: Packet) {
   s.nuke = packet.nuke
   s.marshalNuke = packet.marshalNuke
   if (packet.clouds) s.clouds = packet.clouds
-  if (packet.falling) s.falling = new Map(packet.falling)
-  if (packet.removed) s.removed = new Map(packet.removed.map((v) => [v, 1]))
+  if (packet.falling) s.falling = new Map(packet.falling.filter(([id]) => parts[id]))
+  if (packet.removed) s.removed = new Map(packet.removed.filter((id) => parts[id]).map((v) => [v, 1]))
   if (packet.craters) s.craters = packet.craters
 }

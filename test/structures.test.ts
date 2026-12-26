@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
 import { CLIMB_SPEED, ladderNear, unsupported } from '../src/shared/structures.ts'
-import { buildingParts, buildings, ladders, storey } from '../src/shared/map.ts'
+import { buildingParts, buildings, ladders, parts, storey } from '../src/shared/map.ts'
 import { BUILDING_RESET, RESET, STEP, skinTones, type SceneState } from '../src/shared/state.ts'
 import { focus, shoot, hold, release } from '../src/shared/weapons.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
@@ -193,4 +193,29 @@ test('walking toward a ladder climbs it without pressing use', () => {
   s.player(p, input, STEP)
   assert.equal(p.ladder, 1)
   assert.equal(p.vy, -9.6)
+})
+
+test('rooms saved on a larger map ignore missing panels without resetting valid damage', () => {
+  const { s, view, sync } = city()
+  const wall = buildingParts[0][0]
+  const missing = parts.length + 100
+  for (const id of [wall.id, missing]) {
+    s.removed.set(id, s.now + BUILDING_RESET)
+    const b = s.create('block', 0, 2, 0, 4, 3.6, 0.44)
+    b.source = id
+    b.until = s.now + BUILDING_RESET
+  }
+  s.falling.set(missing, 1)
+  sync(true)
+  const restored = new Simulation(s.now, s.save())
+  for (const state of [view, restored]) {
+    assert.ok(state.removed.has(wall.id))
+    assert.ok(!state.removed.has(missing))
+    assert.ok(!state.falling?.has(missing))
+    const blocks = [...state.bodies.values()].filter((b) => b.kind === 'block')
+    assert.deepEqual(
+      blocks.map((b) => b.source),
+      [wall.id],
+    )
+  }
 })

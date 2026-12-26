@@ -162,7 +162,9 @@ export class Simulation implements SceneState {
       this.distance = save.version === 1 ? initialDistance : save.distance
       this.stationUntil = save.stationUntil ?? 0
       this.derailed = save.derailed
-      this.removed = new Map(save.removed)
+      // Older maps could have more panels. Keep valid damage and loose blocks
+      // without forwarding orphaned references to the renderer.
+      this.removed = new Map(save.removed.filter(([id]) => parts[id]))
       if (save.version < 3) {
         for (const [id, until] of this.removed)
           if (parts[id]?.building >= 0) this.removed.set(id, until - RESET + BUILDING_RESET)
@@ -170,7 +172,7 @@ export class Simulation implements SceneState {
       this.craters = save.craters
       let count = 0
       for (const b of save.bodies) {
-        if (b.kind === 'drone' || b.kind === 'bomb') continue
+        if (b.kind === 'drone' || b.kind === 'bomb' || (b.kind === 'block' && !parts[b.source])) continue
         // Recheck contact on load. Older rooms can have parked cars or
         // pedestrians below the new elevation of a field.
         b.grounded = b.boosting = false
