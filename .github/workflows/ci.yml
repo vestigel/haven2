@@ -36,6 +36,8 @@ jobs:
         shell: bash
         run: |
           origin=http://127.0.0.1:8787
+          export ADMIN_PASSWORD="$(openssl rand -hex 32)"
+          printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD" > .dev.vars
           npm run preview -- --local --ip 127.0.0.1 &
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT

@@ -30,6 +30,7 @@ export function deployDrone(sim: Simulation, p: Body) {
   d.target = target.id
   d.until = sim.now + 40000
   d.hp = 48
+  sim.record(p.id, 'drones')
   sim.fx('horn', target)
 }
 export function flyDrone(sim: Simulation, d: Body, dt: number) {

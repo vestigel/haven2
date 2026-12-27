@@ -17,6 +17,7 @@ import {
   isTank,
   weapons,
   MAX_BOMBS,
+  ROOM,
   skinTones,
   type Body,
   type SceneState,
@@ -25,7 +26,7 @@ import { armedBombs, opponentVisible } from '../shared/weapons.ts'
 import { obscured } from '../render/clouds.ts'
 import { streetTexture } from '../render/landscape.ts'
 import { touch, type Controls } from '../client/input.ts'
-import { nickname, saveNickname, room, type Connection } from '../client/connection.ts'
+import { nickname, saveNickname, type Connection } from '../client/connection.ts'
 import { icon, weaponIcon } from './icons.ts'
 
 const $ = <E extends HTMLElement = HTMLElement>(s: string) => document.querySelector<E>(s)!
@@ -37,6 +38,8 @@ const score = (kills: number) => kills + (kills === 1 ? ' kill' : ' kills')
 const buttons = (labels: string[]) =>
   labels.map((l, i) => '<button id="option' + i + '">' + l + '</button>').join('')
 const tips = (list: string[][]) => list.map(([k, t]) => '<span><kbd>' + k + '</kbd>' + t + '</span>').join('')
+const privacy =
+  '<p>Haven uses a browser cookie to save your name and lifetime stats. Admins can also see your last visit, IP address, country and browser information.</p>'
 const hints = [
   tips([
     ['WASD', 'Move'],
@@ -147,9 +150,9 @@ export class Hud {
     }
   }
   waiting() {
-    const retry = this.server.status !== 'Connecting'
-    label('#loading small', this.server.status + ' · ' + room + (retry ? ' · Retrying…' : ''))
-    $('#loading a').hidden = !retry
+    const status = this.server.status
+    const retry = status === 'Room full' || status === 'Reconnecting'
+    label('#loading small', status + (retry ? ' · Retrying…' : ''))
   }
   requireUpdate() {
     if (document.pointerLockElement) document.exitPointerLock()
@@ -193,7 +196,9 @@ export class Hud {
     const option = (i: number, cb: () => void) => ($('#option' + i).onclick = cb)
     if (tab === 'join') {
       body.innerHTML =
-        '<label for="name">Display name</label><input id="name" maxlength="16" autocomplete="nickname" placeholder="Guest"><button id="play" class="primary">Play</button>'
+        '<label for="name">Display name</label><input id="name" maxlength="16" autocomplete="nickname" placeholder="Guest">' +
+        privacy +
+        '<button id="play" class="primary">Play</button>'
       if (!touch) $('#name').focus()
       $('#play').onclick = () => this.menu('')
       $('#name').onkeydown = (e) => {
@@ -243,10 +248,11 @@ export class Hud {
     } else if (tab === 'room') {
       body.innerHTML =
         '<article>Room <b>' +
-        room +
+        ROOM +
         '</b></article><div id="roster"></div><input id="link" readonly aria-label="Room link">' +
-        buttons(['Copy invite link', 'New room', room === 'solo' ? 'Join Ocean Drive' : 'Play solo']) +
-        '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><p>Skin tone</p><div id="tones" role="group" aria-label="Skin tone"></div><button id="rename">Save and rejoin</button>'
+        buttons(['Copy invite link']) +
+        '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><p>Skin tone</p><div id="tones" role="group" aria-label="Skin tone"></div><button id="rename">Save and rejoin</button>' +
+        privacy
       const link = $<HTMLInputElement>('#link'),
         name = $<HTMLInputElement>('#name')
       name.value = nickname
@@ -263,11 +269,7 @@ export class Hud {
         $('#tones').appendChild(button)
         return button
       })
-      link.value = location.origin + '/?room=' + room
-      if (this.server.local) {
-        link.hidden = true
-        $('#option0').hidden = true
-      }
+      link.value = location.origin + '/'
       option(0, async () => {
         try {
           await navigator.clipboard.writeText(link.value)
@@ -277,8 +279,6 @@ export class Hud {
           $('#option0').textContent = 'Select and copy the link'
         }
       })
-      option(1, () => (location.search = '?room=' + crypto.getRandomValues(new Uint32Array(2)).join('-')))
-      option(2, () => (location.search = room === 'solo' ? '' : '?room=solo'))
       name.onkeydown = (e) => {
         if (e.key === 'Enter' && !e.isComposing) $('#rename').click()
       }

@@ -132,6 +132,7 @@ test('a rolling ball collects real scenery, crushes pedestrians and derails a ca
   rollBall(s, ball, STEP)
   assert.ok(s.derailed > s.now)
   assert.equal(s.effects.filter((e) => e.type === 'derail').length, 1)
+  assert.equal(s.stats.get(ball.owner)!.trains, 1)
   assert.ok(s.bodies.has(ball.id))
 })
 

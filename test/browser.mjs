@@ -7,7 +7,6 @@ const launch = () =>
   })
 const browser = await launch(),
   mobile = await launch()
-const room = 'game-' + Date.now()
 const errors = []
 const origin = process.argv[2] || 'http://localhost:3000/'
 const start = Date.now()
@@ -39,7 +38,7 @@ const load = async (touch = false, retry = false) => {
     if (m.type() === 'error') errors.push(m.text())
   })
   page.setDefaultTimeout(45000)
-  const res = await page.goto(origin + '?room=' + room)
+  const res = await page.goto(origin + (touch ? '?room=solo' : retry ? '?room=custom' : ''))
   assert.equal(res.status(), 200)
   const entry = await page.evaluate(() =>
     document.querySelector('script[src^="/assets/"]')?.getAttribute('src'),
@@ -49,6 +48,7 @@ const load = async (touch = false, retry = false) => {
     assert.equal(manifest.status(), 200)
     assert.equal((await manifest.json()).version, entry.slice(1))
   }
+  assert.equal(new URL(page.url()).searchParams.has('room'), false)
   log('document loaded')
   await page.locator('#name').fill(touch ? 'Río' : retry ? 'Alex' : 'Kai')
   await page.locator('#play').click()
@@ -66,6 +66,12 @@ try {
   log('second loaded')
   await first.getByText('2 Online').waitFor()
   await first.locator('#online').click()
+  assert.equal(await first.locator('#link').inputValue(), new URL('/', origin).href)
+  assert.doesNotMatch(await first.locator('#content').textContent(), /play solo|new room/i)
+  const cookie = async (page) => (await page.context().cookies()).find((c) => c.name.endsWith('haven_player'))
+  const before = await cookie(second)
+  assert.ok(before?.httpOnly)
+  assert.notEqual(before.value, (await cookie(first)).value)
   await first.waitForFunction(() =>
     ['Río · 0 kills', 'Kai · 0 kills'].every((name) =>
       document.querySelector('#roster').textContent.includes(name),
@@ -156,7 +162,8 @@ try {
   await second.getByText('2 Online').waitFor()
   await second.locator('#online').tap()
   assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
-  log('skin tone persisted through rejoin')
+  assert.equal(before.value, (await cookie(second)).value)
+  log('skin tone and player cookie persisted through rejoin')
   await first.keyboard.press('2')
   await first.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Launcher')
   await first.keyboard.press('f')

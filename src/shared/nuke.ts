@@ -81,7 +81,7 @@ function updateToken(s: Simulation, dropped: boolean) {
 
 // Test the full footprint, including corners clipped by the edge of the blast.
 // Taking every panel at once avoids thousands of fall updates per strike.
-export function levelBuildings(s: Simulation, at: Point) {
+export function levelBuildings(s: Simulation, at: Point, owner: number) {
   s.clouds.push({
     ...position(at),
     y: ground(at.x, at.z),
@@ -110,5 +110,6 @@ export function levelBuildings(s: Simulation, at: Point) {
       s.removed.set(p.id, s.now + BUILDING_RESET)
       s.stopFall(p.id)
     }
+    s.recordDestruction(id, owner)
   }
 }

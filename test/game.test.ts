@@ -96,14 +96,18 @@ test('train detonates cars, flings wrecks, resists damage and can be thrown', ()
   assert.ok(s.train.every((b) => b.holder === p.id))
   release(s, p, true)
   assert.ok(s.thrownTrain && s.derailed > s.now)
+  assert.equal(s.stats.get(p.id)!.trains, 1)
   assert.ok(s.train.every((b) => !b.holder))
 })
 test('trampoline derails train, then it rejoins the loop', () => {
-  const { s, ticks } = game(),
+  const { s, p, ticks } = game(),
     e = s.train[0]
-  s.create('pad', e.x + 3, 0.21, e.z, 2.8, 0.42, 2.8)
+  const pad = s.create('pad', e.x + 3, 0.21, e.z, 2.8, 0.42, 2.8)
+  hold(s, p, pad)
+  release(s, p, false)
   ticks(1)
   assert.ok(s.derailed)
+  assert.equal(s.stats.get(p.id)!.trains, 1)
   ticks(120)
   assert.ok(Math.abs(e.z + 46) > 3)
   ticks(779)

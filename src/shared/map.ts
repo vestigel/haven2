@@ -529,6 +529,13 @@ cutHatches(parts.slice(firstPanel))
 export const buildingParts = buildings.map(() => [] as Part[])
 for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)
 
+// A building can still have standing wall stubs when every elevated deck is gone.
+export function leveled(id: number, removed: Map<number, number>) {
+  return buildingParts[id].every(
+    (p) => (p.kind !== 'roof' && !(p.kind === 'floor' && p.level)) || removed.has(p.id),
+  )
+}
+
 // Separate treads leave usable space under the flight and an open line of
 // sight above it. They all belong to one removable stair assembly.
 export const steps = 18

@@ -2,11 +2,11 @@ import { checkForUpdate, clientVersion } from './version.ts'
 import { arrangePieces } from '../shared/gravity.ts'
 import { advanceDrop } from '../shared/fall.ts'
 import { contain } from '../shared/physics.ts'
-import { Simulation } from '../shared/simulation.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, layout, type Packet } from '../shared/wire.ts'
 import {
   displayName,
+  ROOM_PATH,
   STEP,
   NUKE_BLAST,
   skinTones,
@@ -18,12 +18,11 @@ import {
 
 const empty = (): SceneState => ({ bodies: new Map(), craters: [], removed: new Map() })
 const url = new URL(location.href)
-export const room =
-  url.searchParams
-    .get('room')
-    ?.trim()
-    .toLowerCase()
-    .match(/^[a-z0-9-]{1,32}$/)?.[0] || 'ocean'
+// Old invites, including local-world links, all lead to the shared city.
+if (url.searchParams.has('room')) {
+  url.searchParams.delete('room')
+  history.replaceState(history.state, '', url)
+}
 export let nickname = localStorage.getItem('name') || ''
 export function saveNickname(name: string) {
   nickname = displayName(name)
@@ -38,13 +37,11 @@ export class Connection {
   eliminations: Elimination[] = []
   clockOffset = 0
   socket?: WebSocket
-  local?: Simulation
   id = 0
   derailed = false
   status = 'Connecting'
   lastSend = 0
   lastInput?: Input
-  elapsed = 0
   lastPacket = 0
   outdated = false
   private pendingCheck?: Promise<void>
@@ -52,7 +49,6 @@ export class Connection {
     this.outdated = true
     this.socket?.close()
     this.socket = undefined
-    this.local = undefined
   }
   private checkVersion() {
     if (!import.meta.env.PROD || this.outdated) return
@@ -74,26 +70,23 @@ export class Connection {
     document.addEventListener('visibilitychange', check)
   }
   async start() {
-    if (room === 'solo') await this.checkVersion()
     if (this.outdated) return
-    if (!nickname) nickname = 'Guest'
-    if (room === 'solo') this.offline()
-    else this.connect()
-  }
-  offline() {
-    this.socket?.close()
-    const sim = (this.local = new Simulation())
-    this.id = sim.join(nickname, tone)
-    this.target = sim
-    this.scene = empty()
-    this.status = 'Solo'
+    // Set the HttpOnly player cookie before the browser opens the WebSocket.
+    try {
+      const response = await fetch('/player', { method: 'POST', signal: AbortSignal.timeout(8000) })
+      if (!response.ok) throw new Error('Player unavailable')
+    } catch {
+      this.status = 'Reconnecting'
+      setTimeout(() => this.start(), 1700)
+      return
+    }
+    if (!this.outdated) this.connect()
   }
   connect() {
     const ws = (this.socket = new WebSocket(
       (location.protocol === 'https:' ? 'wss://' : 'ws://') +
         location.host +
-        '/room/' +
-        room +
+        ROOM_PATH +
         '?name=' +
         encodeURIComponent(nickname) +
         '&tone=' +
@@ -105,7 +98,7 @@ export class Connection {
     // Use a fresh deadline on reconnect, when the previous avatar still exists.
     const watchdog = setTimeout(() => ws.close(), 12000)
     ws.onmessage = (e) => {
-      if (this.local || ws !== this.socket || ws.readyState !== WebSocket.OPEN) return
+      if (ws !== this.socket || ws.readyState !== WebSocket.OPEN) return
       const data: Packet = JSON.parse(e.data)
       // The edge checks the asset manifest, but a room still running the
       // previous simulation could leave newer floors visible and intangible.
@@ -132,67 +125,56 @@ export class Connection {
     }
     ws.onclose = (e) => {
       clearTimeout(watchdog)
-      if (this.local || ws !== this.socket) return
+      if (ws !== this.socket) return
       if (e.code === 4002) return this.requireUpdate()
+      if (e.code === 4003) {
+        this.status = 'Enable cookies and reload to play'
+        return
+      }
       this.status = e.code === 4001 ? 'Room full' : 'Reconnecting'
       setTimeout(
         async () => {
-          if (this.local || ws !== this.socket) return
+          if (ws !== this.socket) return
           await this.checkVersion()
-          if (!this.local && ws === this.socket) this.connect()
+          if (ws === this.socket) await this.start()
         },
         e.code === 4001 ? 5000 : 1700,
       )
     }
   }
   send(i: Input) {
-    if (this.local) this.local.input(this.id, { ...i })
-    else {
-      if (this.socket?.readyState !== WebSocket.OPEN || this.status !== 'Online') return
-      const last = this.lastInput
-      const now = performance.now()
-      if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.drop && !i.respawn && !i.detonate) {
-        let changed = false
-        for (const key in i) {
-          const field = key as keyof Input
-          if (last[field] !== i[field]) {
-            changed = true
-            break
-          }
+    if (this.socket?.readyState !== WebSocket.OPEN || this.status !== 'Online') return
+    const last = this.lastInput
+    const now = performance.now()
+    if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.drop && !i.respawn && !i.detonate) {
+      let changed = false
+      for (const key in i) {
+        const field = key as keyof Input
+        if (last[field] !== i[field]) {
+          changed = true
+          break
         }
-        if (!changed) return
       }
-      this.socket.send(JSON.stringify(i))
-      this.lastSend = now
-      this.lastInput = { ...i }
+      if (!changed) return
     }
+    this.socket.send(JSON.stringify(i))
+    this.lastSend = now
+    this.lastInput = { ...i }
     i.use = i.jump = i.drop = i.respawn = i.detonate = false
   }
   frame(dt: number, i: Input) {
-    if (this.local) {
-      this.send(i)
-      this.elapsed += dt
-      while (this.elapsed >= STEP) {
-        this.local.step(STEP, Date.now())
-        this.elapsed -= STEP
-      }
-      this.derailed = !!this.local.derailed
-      this.effects.push(...this.local.effects.splice(0))
-      this.eliminations.push(...this.local.eliminations.splice(0))
-    } else {
-      // Direction changes should reach the next physics tick. Keep ordinary
-      // look updates at the existing cadence and below the room message limit.
-      const last = this.lastInput
-      const steering =
-        !last ||
-        i.move !== last.move ||
-        i.strafe !== last.strafe ||
-        i.brake !== last.brake ||
-        i.sprint !== last.sprint ||
-        i.fire !== last.fire ||
-        i.weapon !== last.weapon
-      if (performance.now() - this.lastSend >= (steering ? STEP * 1000 : 60)) this.send(i)
-    }
+    // Direction changes should reach the next physics tick. Keep ordinary
+    // look updates at the existing cadence and below the room message limit.
+    const last = this.lastInput
+    const steering =
+      !last ||
+      i.move !== last.move ||
+      i.strafe !== last.strafe ||
+      i.brake !== last.brake ||
+      i.sprint !== last.sprint ||
+      i.fire !== last.fire ||
+      i.weapon !== last.weapon
+    if (performance.now() - this.lastSend >= (steering ? STEP * 1000 : 60)) this.send(i)
     const scene = this.scene,
       src = this.target
     scene.nuke = src.nuke
@@ -203,7 +185,7 @@ export class Connection {
     scene.covers = src.covers
     scene.craters = src.craters
     // Advance between fixed simulation ticks as well as between network packets.
-    const lead = this.local ? this.elapsed : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
+    const lead = Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
     if (src.falling?.size) {
       scene.falling = new Map()
       for (const [id, drop] of src.falling) scene.falling.set(id, advanceDrop(drop, lead))

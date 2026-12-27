@@ -30,7 +30,7 @@ try {
       return start.apply(this, args)
     }
   })
-  await page.goto(origin + '?room=control-' + Date.now())
+  await page.goto(origin)
   await page.locator('#name').fill('Pilot')
   await page.locator('#name').press('Enter')
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })

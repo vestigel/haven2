@@ -4,10 +4,9 @@ import { chromium } from 'playwright-core'
 import { WebSocket } from 'ws'
 
 const origin = new URL(process.argv[2] || 'http://127.0.0.1:8787/').origin
-const room = 'update-' + Date.now()
 const stale = 'assets/index-stale.js'
 for (const query of ['', '?version=' + stale]) {
-  const socket = new WebSocket(origin.replace('http', 'ws') + '/room/' + room + query, { origin })
+  const socket = new WebSocket(origin.replace('http', 'ws') + '/room/ocean' + query, { origin })
   const code = await new Promise((resolve, reject) => {
     socket.on('error', reject)
     socket.on('message', () => reject(new Error('Outdated client received a snapshot')))
@@ -25,7 +24,7 @@ try {
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.setDefaultTimeout(45000)
-  const url = origin + '/?room=' + room
+  const url = origin + '/'
   const changed = (route) => route.fulfill({ json: { version: stale } })
   const refresh = page.getByRole('button', { name: 'Refresh to play' })
   const socket = page.waitForEvent('websocket')
@@ -48,8 +47,6 @@ try {
   await page.getByText('1 Online').waitFor()
   assert.equal(page.url(), url)
 
-  await page.goto(origin + '/?room=solo')
-  await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   await page.locator('#menu').click()
   await page.route('**/version.json', changed)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -57,7 +54,7 @@ try {
   await page.keyboard.press('Escape')
   assert.ok(await refresh.isVisible())
   assert.deepEqual(errors, [])
-  console.log('Stale joins rejected, live play blocked until refresh, solo update prompt verified.')
+  console.log('Stale joins rejected, live play blocked until refresh, menu update prompt verified.')
 } finally {
   await browser.close()
 }

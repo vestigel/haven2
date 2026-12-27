@@ -83,8 +83,7 @@ export function gather(sim: Simulation, p: Body) {
     candidates.push({ item, score: d2 + 2 * (d2 - ahead ** 2) + penalty })
   }
   const occupied = new Set([...sim.players()].map((q) => q.ride))
-  for (const b of sim.bodies.values())
-    if (!b.holder && collectible(b) && !occupied.has(b.id)) consider(b)
+  for (const b of sim.bodies.values()) if (!b.holder && collectible(b) && !occupied.has(b.id)) consider(b)
   for (const part of nearby(p.x, p.z, GRAB_RANGE, p.y, GRAB_RANGE)) {
     if (sim.removed.has(part.id)) continue
     // Strip the facade before pulling the floors out from under the player.
@@ -139,6 +138,7 @@ export function destroyBall(sim: Simulation, ball: Body) {
   for (const id of ball.pieces!) {
     const piece = sim.bodies.get(id)
     if (!piece || piece.holder !== ball.id) continue
+    if (piece.kind === 'npc' && piece.hp) sim.record(ball.owner, 'npcKills')
     sim.bodies.delete(id)
     sim.queueReplacement(piece)
   }
@@ -181,7 +181,7 @@ function impact(sim: Simulation, ball: Body) {
   for (const b of sim.bodies.values()) {
     if (b === ball || b.holder || Math.abs(b.x - ball.x) > ball.w / 2 + 7) continue
     if (!touchesSphere(ball, hitbox(b))) continue
-    if (b.kind === 'train') derail(sim, b)
+    if (b.kind === 'train') derail(sim, b, ball.owner)
     else if (b.kind === 'player' || b.kind === 'boss') sim.hurt(b, b.hp, ball.owner, 'ball')
     else if (b.kind === 'drone' || b.kind === 'rocket') {
       sim.hurt(b, b.hp, b.owner)

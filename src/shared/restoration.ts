@@ -5,6 +5,7 @@ import {
   craterDepth,
   fillCraters,
   ladders,
+  leveled,
   parts,
   RESTORE_MS,
   risingBox,
@@ -118,8 +119,7 @@ export function restoreTerrain(sim: Simulation) {
   for (const [id, until] of repairs) {
     const panels = buildingParts[id]
     // A missing panel or upper storey must not displace an occupied building.
-    if (panels.some((p) => (p.kind === 'roof' || (p.kind === 'floor' && p.level)) && !sim.removed.has(p.id)))
-      continue
+    if (!leveled(id, sim.removed)) continue
     // Fold any foundation or wall fragments into the same moving structure.
     for (const part of panels) if (!sim.removed.has(part.id)) sim.removed.set(part.id, until)
     const remaining = clamp((until - sim.now) / RESTORE_MS, 0, 1)
@@ -140,6 +140,7 @@ export function restoreTerrain(sim: Simulation) {
   for (const [id, time] of sim.removed)
     if (time <= sim.now) {
       sim.removed.delete(id)
+      sim.destroyed.delete(parts[id].building)
       sim.stopFall(id)
     }
 }

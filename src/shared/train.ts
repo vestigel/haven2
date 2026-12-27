@@ -47,8 +47,9 @@ export function bounceOntoRoof(p: Body, car: Body, now: number) {
   }
 }
 
-export function derail(sim: Simulation, carriage: Body) {
+export function derail(sim: Simulation, carriage: Body, owner: number) {
   if (sim.derailed || carriage.holder) return
+  sim.record(owner, 'trains')
   sim.derailed = sim.now + DERAIL_MS
   sim.train[0].yaw += 0.56
   sim.fx('derail', carriage)
@@ -130,7 +131,7 @@ export function moveTrain(sim: Simulation, dt: number) {
         !overlap(box, hitbox(obj))
       )
         continue
-      if (obj.kind === 'pad') derail(sim, b)
+      if (obj.kind === 'pad') derail(sim, b, obj.owner)
       if (obj.kind === 'player') {
         if (!obj.hp) continue
         const roof = b.y + b.h / 2

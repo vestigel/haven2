@@ -1,3 +1,4 @@
+import { emptyTotals, type Totals } from './stats.ts'
 import { restoreTerrain } from './restoration.ts'
 import { hunt, marshal } from './boss.ts'
 import { clear, playerSpawn } from './spawn.ts'
@@ -32,6 +33,7 @@ import {
   nearby,
   parts,
   buildingParts,
+  leveled,
   buildings,
   city,
   northAvenues,
@@ -129,6 +131,8 @@ export class Simulation implements SceneState {
   rising = new Map<number, Box>()
   covers: number[] = []
   damaged = new Set<number>()
+  destroyed = new Set<number>()
+  stats = new Map<number, Totals>()
   damageOwners = new Map<number, number>()
   fallOwners = new Map<number, number>()
   clouds: Cloud[] = []
@@ -224,7 +228,10 @@ export class Simulation implements SceneState {
       this.populate(count)
       const damaged = new Set<number>()
       for (const id of this.removed.keys()) if (parts[id].building >= 0) damaged.add(parts[id].building)
-      for (const id of damaged) collapse(this, id, true)
+      for (const id of damaged) {
+        collapse(this, id, true)
+        if (leveled(id, this.removed)) this.destroyed.add(id)
+      }
       this.restore()
       return
     }
@@ -372,7 +379,11 @@ export class Simulation implements SceneState {
     this.bodies.set(b.id, b)
     return b
   }
-  join(name: string, tone = -1) {
+  record(owner: number, field: keyof Totals, amount = 1) {
+    const totals = this.stats.get(owner)
+    if (totals) totals[field] += amount
+  }
+  join(name: string, tone = -1, totals = emptyTotals()) {
     const spawn = playerSpawn(this),
       p = this.create(
         'player',
@@ -386,6 +397,7 @@ export class Simulation implements SceneState {
       )
     p.name = name
     p.immune = 3
+    this.stats.set(p.id, totals)
     this.inputs.set(p.id, idle())
     return p.id
   }
@@ -394,6 +406,7 @@ export class Simulation implements SceneState {
     if (p) release(this, p, false)
     this.bodies.delete(id)
     this.inputs.delete(id)
+    this.stats.delete(id)
     this.clearBombs(id, false)
     for (const b of this.bodies.values())
       if (b.kind === 'drone' && (b.owner === id || b.target === id)) this.bodies.delete(b.id)
@@ -428,8 +441,16 @@ export class Simulation implements SceneState {
   fx(type: Effect['type'], p: Point, scale = 1, from?: Point, sound?: Effect['sound']) {
     this.effects.push({ type, sound, ...position(p), scale, from: from && position(from) })
   }
+  recordDestruction(id: number, owner: number) {
+    if (this.destroyed.has(id) || !leveled(id, this.removed)) return
+    this.destroyed.add(id)
+    this.record(owner, 'buildings')
+  }
   resolveSupport() {
-    for (const id of this.damaged) collapse(this, id)
+    for (const id of this.damaged) {
+      collapse(this, id)
+      this.recordDestruction(id, this.damageOwners.get(id) ?? 0)
+    }
     this.damaged.clear()
     this.damageOwners.clear()
   }
@@ -486,10 +507,16 @@ export class Simulation implements SceneState {
     if (b.hp > 0) return
     b.hp = 0
     if (b.holder) detachHeld(this, b)
+    if (b.kind === 'npc' || b.kind === 'boss') {
+      const source = this.bodies.get(owner)
+      this.record(source?.kind === 'train' ? source.owner : owner, 'npcKills')
+    }
     if (b.kind === 'player') {
+      this.record(b.id, 'deaths')
       const killer = this.bodies.get(owner)
       if (killer?.kind === 'player' && killer !== b) {
         killer.kills++
+        this.record(owner, 'kills')
         this.eliminations.push({ killer: owner, victim: b.id, killerName: killer.name, victimName: b.name })
       }
       release(this, b, false)
@@ -543,7 +570,7 @@ export class Simulation implements SceneState {
     if (radius === NUKE_BLAST) {
       // Always include the global flash in the next packet, even in a debris burst.
       this.effects.unshift({ type: 'blast', ...position(at), scale: radius })
-      levelBuildings(this, at)
+      levelBuildings(this, at, owner)
     } else this.fx('blast', at, radius)
     const driver = this.bodies.get(owner)
     const car = driver && this.bodies.get(driver.ride)
@@ -557,6 +584,7 @@ export class Simulation implements SceneState {
     if (!below && at.y - floor < radius * 0.6 && radius >= 7) {
       this.craters.push({ ...position(at), radius: radius * 0.62, until: this.now + RESET })
       if (this.craters.length > 48) this.craters.shift()
+      this.record(owner, 'depth', Math.max(0, floor - ground(at.x, at.z, this.craters)))
     }
     for (const p of nearby(at.x, at.z, radius))
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)

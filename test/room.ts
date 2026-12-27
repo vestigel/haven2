@@ -8,7 +8,6 @@ import { nearby, parts } from '../src/shared/map.ts'
 import { idle, type SceneState } from '../src/shared/state.ts'
 import { decode, type Packet } from '../src/shared/wire.ts'
 const origin = process.argv[2] || 'http://localhost:3000'
-const key = 'test-' + Date.now()
 const manifest = await fetch(new URL('/version.json', origin))
 // Vite's development server has no production manifest.
 const version = manifest.headers.get('content-type')?.includes('application/json')
@@ -21,10 +20,17 @@ async function until(cond: () => unknown, label: string) {
     await delay(30)
   }
 }
-async function join(name: string) {
-  const url = new URL('/room/' + key, origin.replace('http', 'ws'))
+async function join(name: string, previous = '') {
+  const player = await fetch(new URL('/player', origin), {
+    method: 'POST',
+    headers: { Origin: origin, Cookie: previous },
+  })
+  assert.equal(player.status, 204)
+  const cookie = player.headers.get('set-cookie')!.split(';')[0]
+  if (previous) assert.equal(cookie, previous)
+  const url = new URL('/room/ocean', origin.replace('http', 'ws'))
   url.search = new URLSearchParams({ name, tone: '6', version }).toString()
-  const ws = new WebSocket(url, { origin })
+  const ws = new WebSocket(url, { origin, headers: { Cookie: cookie } })
   const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
   let id = 0
   ws.on('message', (frame) => {
@@ -33,8 +39,19 @@ async function join(name: string) {
     decode(scene, p)
   })
   await until(() => id, 'initial world')
-  return { id, scene, ws }
+  return { id, scene, ws, cookie }
 }
+for (const path of ['/room/solo', '/room/custom']) {
+  const socket = new WebSocket(origin.replace('http', 'ws') + path + '?version=' + version, { origin })
+  await new Promise<void>((resolve, reject) => {
+    socket.once('open', () => reject(new Error('Unexpected room ' + path)))
+    socket.once('error', () => resolve())
+  })
+}
+
+const admin = new URL('/admin/', origin)
+const denied = await fetch(admin)
+assert.ok(denied.status === 401 || denied.status === 404)
 const a = await join('One'),
   b = await join('Two'),
   c = await join('Three')
@@ -117,9 +134,21 @@ try {
   assert.ok(![...b.scene.bodies.values()].some((d) => d.kind === 'drone'))
   b.ws.close()
   await delay(350)
-  const reconnect = await join('Three')
+  const reconnect = await join('Renamed', c.cookie)
   assert.ok(reconnect.scene.removed.size > 0)
   reconnect.ws.close()
+  if (process.env.ADMIN_PASSWORD && ['localhost', '127.0.0.1'].includes(admin.hostname)) {
+    assert.equal(denied.status, 401)
+    const response = await fetch(admin, {
+      headers: { Authorization: 'Basic ' + btoa('admin:' + process.env.ADMIN_PASSWORD) },
+    })
+    assert.equal(response.status, 200)
+    const html = await response.text()
+    assert.match(html, /<table>/)
+    assert.match(html, /<bdi>Renamed<\/bdi>/)
+    assert.doesNotMatch(html, /<bdi>Three<\/bdi>/)
+    assert.ok(!html.includes(c.cookie.split('=')[1]))
+  }
   console.log(
     'Verified three players, movement, gravity gun, shared wall damage, remote detonation, targeted drone, clean disconnect and persistence.',
   )

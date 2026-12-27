@@ -4,7 +4,7 @@
 
 ![A player standing on Ocean Drive near a yellow coupe, a ramp and the passing train](docs/ocean-drive.png)
 
-When a new release goes live, Haven 2 stops play and shows **Refresh to play**. Refreshing rejoins the same multiplayer room or starts a fresh solo world.
+When a new release goes live, Haven 2 stops play and shows **Refresh to play**. Refreshing rejoins the shared city.
 
 ## Mouse and sound
 
@@ -14,7 +14,9 @@ Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, ve
 
 ## Play together
 
-Open **Online** or **Solo** in the top bar to see everyone’s name and kill count. Names appear above other players. Players and drones are visible up to 190 meters away. When you kill another player, you each see the other’s name. Your total counts player kills since joining and survives respawns. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. The player list updates as people join and leave. If the connection drops or the room is full, the game retries that room automatically. Choose **Play solo** on the retry screen to start a separate local city.
+Open **Online** in the top bar to see everyone’s name and kill count. Names appear above other players. Players and drones are visible up to 190 meters away. When you kill another player, you each see the other’s name. Your total counts player kills since joining and survives respawns. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. Copy the invite link to bring friends into the same city. Everyone joins `ocean`, including visitors with old room links. The city supports eight players. If the connection drops or the room is full, the game retries automatically.
+
+Haven uses a first-party browser cookie to keep lifetime statistics across visits and name changes. Administrators can see your latest name, IP address, country, browser information, last play time and gameplay totals. Clearing the cookie or using a different browser starts a separate record. Clearing the cookie leaves the previous record in the database.
 
 | Action | Computer | Phone |
 | --- | --- | --- |
@@ -33,7 +35,7 @@ Open **Online** or **Solo** in the top bar to see everyone’s name and kill cou
 | Select weapon | 1–6, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
-| Controls, rooms or respawn | Esc or menu button | Menu button |
+| Controls, players or respawn | Esc or menu button | Menu button |
 
 Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons while moving. In a car, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
 
@@ -41,7 +43,7 @@ Three diamonds on the map track special cars. The lime **Comet** starts on the s
 
 Gold squares on the map mark three tanks. Drive over cars or wrecks to flatten them. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
 
-A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. Each room cycles through the available hiding spots before reusing them. Defeating the Marshal drops an extra token with the same countdown. A strike flashes every screen, levels buildings touching the 52-meter blast radius and raises a mushroom cloud visible across the island. The dust settles over a minute.
+A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. The city cycles through the available hiding spots before reusing them. Defeating the Marshal drops an extra token with the same countdown. A strike flashes every screen, levels buildings touching the 52-meter blast radius and raises a mushroom cloud visible across the island. The dust settles over a minute.
 
 Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. The last flight opens onto the roof. The camera moves closer when walls, floors or stairs block your view. Walk into the yellow ladder on the east wall to climb to the roof at 9.6 meters per second. You can also grab it at the roof edge to climb down.
 
@@ -61,7 +63,7 @@ Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a build
 
 A rolling ball tears through buildings, wrecks vehicles, derails the train and kills any player it touches, including the shooter. It grows to 10.8 meters across, the height of three storeys. At full size it destroys objects it would otherwise pick up. The ball keeps its cargo even when hit by gunfire or explosions. It ricochets off the island edges at full speed and lasts up to one minute from the moment it forms, including charging time. When the ball expires or is destroyed, it and all remaining pieces vanish in a single cloud of dust. Listen for a stone rumble that gets louder as it approaches.
 
-Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
+Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones require another player to target.
 
 Slot 6 is the **grapple gun**. On foot, aim near a roofline or a building corner. A green diamond marks the closest visible edge near the crosshair. Hold fire to hook it and steer with WASD or the left stick. Release on the rising side of the swing to carry your speed into the air. You can hook another building before you land, or switch weapons to let go and shoot in midair. Landing starts a five-second cooldown for the grapple gun. The timer appears on slot 6.
 
@@ -80,7 +82,22 @@ npm ci
 npm run dev
 ```
 
-The development server at [localhost:3000](http://localhost:3000/) runs Vite and a Node WebSocket adapter. Open the same room URL in each tab to play together. Restart the server after editing shared or server modules. Development rooms live in memory.
+The development server at [localhost:3000](http://localhost:3000/) runs Vite and a Node WebSocket adapter. Open the game in two tabs to play together. Restart the server after editing shared or server modules. The local city lives in memory. Player records persist in `.cache/haven.sqlite`. Wrangler previews use a separate local Durable Object database under `.wrangler/`.
+
+## Private player records
+
+Open `/admin/` on the game host and use the username `admin` with the configured password. The read-only table lists the most recently active browsers first. Search by display name, scroll across for weapon and device details, and use **Refresh** for the latest saved totals. All times are UTC and play duration is in hours, minutes and seconds.
+
+The page returns 404 until `ADMIN_PASSWORD` is configured. It requires HTTPS outside localhost. Use a long, randomly generated password, share it only with administrators, and rotate it when access changes.
+
+- For Cloudflare, run `npx wrangler secret put ADMIN_PASSWORD` in the deployment account and enter the password at the prompt. Deploy the updated Worker as described below. No separate database or new binding is needed.
+- For local Node development, set `ADMIN_PASSWORD` in the server environment before running `npm run dev`. For a local Wrangler preview, put `ADMIN_PASSWORD` in the ignored `.dev.vars` file. Use separate local credentials. Keep secrets and database files outside `public/` and `dist/`.
+
+The server issues a random, HttpOnly cookie with a rolling one-year lifetime. It stores a hash of that cookie as the lookup key. Browser tabs with the same cookie contribute to the same row. Play time counts connected time once across overlapping tabs. The server saves on join, every minute during play and on disconnect. A sudden server shutdown can lose changes since the last checkpoint. The game HUD still shows player kills since joining.
+
+The server counts opposing player kills, deaths, NPC kills (including the Marshal), successful drone launches, rifle shots, launcher rockets, pipe bombs, gravity gun shots, grapple attachments and tank rockets. Distance includes travel on foot and in vehicles and excludes respawn jumps. Blast depth is the additional drop in ground level at each crater center, in meters. A building counts once when its roof and all upper floors are gone, until rebuilt. Trains count on derailment, once per incident.
+
+The database stores the latest IP address, Cloudflare country code when available, and browser User-Agent for each player. Node development uses the socket address and leaves country blank. These details and lifetime totals stay out of game snapshots. Records remain until removed by the operator. Restrict database and backup access and review applicable privacy and retention requirements before deployment.
 
 ## Build and test
 
@@ -126,6 +143,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Pedestrian routes, starting locations and bat attacks | `src/shared/pedestrians.ts` |
 | Drone selection, flight and collision | `src/shared/drones.ts` |
 | Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |
+| Cookie identity, SQLite totals and private table | `server/identity.ts`, `server/players.ts`, `server/admin.ts`, `src/shared/stats.ts`, `test/players.test.ts` |
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `clouds.ts`, `nuke.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
@@ -139,8 +157,8 @@ Static part IDs come from deterministic map generation. Preserve their order whe
 
 ## Cloudflare
 
-The deployment uses Workers Static Assets, a Worker WebSocket route and one SQLite-backed Durable Object per named multiplayer room. Run `npm run deploy` with Wrangler authenticated to the intended account. It publishes the Worker named in `wrangler.jsonc`. Use a different name for a separate installation. Keep `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the deployment environment. They are never needed in the browser.
+The deployment uses Workers Static Assets, a Worker WebSocket route and the existing SQLite-backed `ocean` Durable Object. Only `/room/ocean` accepts game connections. The `players` table is created automatically alongside the saved city. Run `npm run deploy` with Wrangler authenticated to the intended account. It publishes the Worker named in `wrangler.jsonc`. Use a different name for a separate installation. Keep `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the deployment environment. They are never needed in the browser.
 
-The last player leaving stops the tick timer and saves the world. Active rooms checkpoint once a minute. Empty rooms resume using wall-clock reset deadlines. Solo worlds disappear on reload. Room links do not provide authentication or access control.
+The last player leaving stops the tick timer and saves the world. The active city checkpoints once a minute and resumes using wall-clock reset deadlines when someone returns.
 
-The configuration uses services available on the Free plan. Active simulation time, incoming WebSocket messages and storage operations count toward account quotas. Continuous play across several rooms can exhaust the daily allowance. See [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before increasing room capacity or tick frequency.
+The configuration uses services available on the Free plan. Active simulation time, incoming WebSocket messages and storage operations count toward account quotas. Continuous play can exhaust the daily allowance. See [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before increasing room capacity or tick frequency.

@@ -197,6 +197,7 @@ export function release(sim: Simulation, p: Body, launch: boolean) {
   }
   if (b.kind === 'train') {
     for (const car of sim.train) Object.assign(car, { holder: 0, vx: b.vx, vy: b.vy, vz: b.vz })
+    if (!sim.derailed) sim.record(p.id, 'trains')
     sim.thrownTrain = true
     sim.derailed = sim.now + DERAIL_MS
     sim.fx('derail', b)
@@ -219,6 +220,7 @@ export function hold(sim: Simulation, p: Body, b: Body) {
     for (const car of sim.train)
       Object.assign(car, { holder: p.id, owner: 0, grounded: false, vx: 0, vy: 0, vz: 0 })
   }
+  if (b.kind === 'pad') b.owner = p.id
   if (b.kind === 'bomb') detach(b)
   if (b.kind === 'npc' && b.hp) alertWitnesses(sim, p, b)
   b.holder = p.id
@@ -282,12 +284,14 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     const hook = grappleTarget(sim, p, i.yaw, i.pitch)
     if (hook) {
       attach(p, hook, i)
+      sim.record(p.id, 'grappleShots')
       sim.fx('throw', p)
     }
     return
   }
   p.cooldown = tank ? 1.25 : [0.105, 0.88, 0.66, 0.32, 0.6, 0.32][weapon - 1]
   if (p.held) {
+    if (!tank) sim.record(p.id, 'gravityShots')
     release(sim, p, !tank)
     return
   }
@@ -298,10 +302,15 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
   if (weapon === 3 && armedBombs(sim, p.id).length >= MAX_BOMBS) return
   const { point, object, part } = focus(sim, p, i, weapon === 4 ? GRAB_RANGE : 130)
   if (weapon === 4) {
+    sim.record(p.id, 'gravityShots')
     if (object) hold(sim, p, object)
     else if (part) hold(sim, p, pullPart(sim, part, p.id))
     return
   }
+  sim.record(
+    p.id,
+    tank ? 'tankShots' : weapon === 2 ? 'launcherShots' : weapon === 3 ? 'pipeBombs' : 'rifleShots',
+  )
   if (weapon === 1 || weapon === 2) alertWitnesses(sim, p)
   const from =
     tank && ride
