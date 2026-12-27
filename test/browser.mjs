@@ -18,8 +18,14 @@ const load = async (touch = false, retry = false) => {
     hasTouch: touch,
     isMobile: touch,
   })
+  let checks = 0
+  let attempts = 0
   if (retry) {
-    let attempts = 0
+    await page.route('**/version.json', (route) => {
+      checks++
+      // A deployment may return an HTML fallback before the manifest is available.
+      return route.fulfill({ contentType: 'text/html', body: '<html></html>' })
+    })
     await page.routeWebSocket('**/room/**', (socket) => {
       if (++attempts === 1) return socket.close({ code: 1013 })
       socket.connectToServer()
@@ -32,10 +38,22 @@ const load = async (touch = false, retry = false) => {
   page.setDefaultTimeout(45000)
   const res = await page.goto(origin + '?room=' + room)
   assert.equal(res.status(), 200)
+  const entry = await page.evaluate(() =>
+    document.querySelector('script[src^="/assets/"]')?.getAttribute('src'),
+  )
+  if (entry && retry) {
+    const manifest = await page.request.get(new URL('/version.json', origin).href)
+    assert.equal(manifest.status(), 200)
+    assert.equal((await manifest.json()).version, entry.slice(1))
+  }
   log('document loaded')
   await page.locator('#name').fill(touch ? 'Río' : retry ? 'Alex' : 'Kai')
   await page.locator('#play').click()
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
+  if (retry && entry) {
+    assert.equal(checks, 1)
+    assert.equal(attempts, 2)
+  }
   return page
 }
 try {

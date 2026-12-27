@@ -1,3 +1,4 @@
+import { checkForUpdate } from './version.ts'
 import { arrangePieces } from '../shared/gravity.ts'
 import { contain } from '../shared/physics.ts'
 import { Simulation } from '../shared/simulation.ts'
@@ -97,7 +98,11 @@ export class Connection {
       clearTimeout(watchdog)
       if (this.local || ws !== this.socket) return
       this.status = e.code === 4001 ? 'Room full' : 'Reconnecting'
-      setTimeout(() => this.connect(), e.code === 4001 ? 5000 : 1700)
+      setTimeout(async () => {
+        if (this.local || ws !== this.socket) return
+        if (import.meta.env.PROD && e.code !== 4001 && (await checkForUpdate())) return
+        if (!this.local && ws === this.socket) this.connect()
+      }, e.code === 4001 ? 5000 : 1700)
     }
   }
   send(i: Input) {
