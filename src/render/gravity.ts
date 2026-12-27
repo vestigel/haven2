@@ -4,7 +4,7 @@ import { parts } from '../shared/map.ts'
 import { isVehicle, type Body } from '../shared/state.ts'
 
 const core = new T.MeshLambertMaterial({ color: '#174361', flatShading: true })
-const fields = ['#56faff', '#c4ff52', '#ff952e'].map((color) => ({
+const fields = ['#56faff', '#c4ff52'].map((color) => ({
   ring: new T.MeshBasicMaterial({ color, fog: false }),
   shell: new T.ShaderMaterial({
     uniforms: { tint: { value: new T.Color(color) } },
@@ -27,7 +27,7 @@ const fields = ['#56faff', '#c4ff52', '#ff952e'].map((color) => ({
   }),
 }))
 
-// A thin field makes the collision radius visible through gaps in the cargo.
+// Only the gravity gun projects a field around the cargo.
 export function gravityField(mesh: T.Group) {
   const shell = new T.Mesh(new T.IcosahedronGeometry(1, 4), fields[0].shell)
   const rings = [0, 1, 2].map((i) => {
@@ -38,7 +38,10 @@ export function gravityField(mesh: T.Group) {
   mesh.add(new T.Mesh(new T.IcosahedronGeometry(0.71, 1), core), shell, ...rings)
   return (_dt: number, ball: Body) => {
     mesh.scale.setScalar(ball.w / 2)
-    const field = fields[!ball.holder ? 2 : ball.pieces!.length >= LAUNCH_PIECES ? 1 : 0]
+    shell.visible = !!ball.holder
+    for (const ring of rings) ring.visible = shell.visible
+    if (!ball.holder) return
+    const field = fields[ball.pieces!.length >= LAUNCH_PIECES ? 1 : 0]
     shell.material = field.shell
     for (const ring of rings) ring.material = field.ring
   }

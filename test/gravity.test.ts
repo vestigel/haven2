@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LAUNCH_PIECES, rollBall } from '../src/shared/gravity.ts'
+import { LAUNCH_PIECES, MAX_BALL_PIECES, pullPart, rollBall } from '../src/shared/gravity.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { idle, STEP, type SceneState } from '../src/shared/state.ts'
-import { bounds, parts } from '../src/shared/map.ts'
+import { bounds, parts, storey } from '../src/shared/map.ts'
 import { dist } from '../src/shared/math.ts'
 import { shoot } from '../src/shared/weapons.ts'
+import { Group } from 'three'
+import { gravityField } from '../src/render/gravity.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
 
 // Open, level ground west of the city. Keep the train and the real map.
@@ -188,7 +190,9 @@ test('a large ball expires one minute from formation with no loose cargo on relo
   for (let i = 0; i < 1000; i++) s.create('pad', ball.x, ball.y, ball.z, 1, 1, 1)
   rollBall(s, ball, STEP)
   const ids = new Set(ball.pieces!)
-  assert.equal(ids.size, 1000 + LAUNCH_PIECES)
+  assert.equal(ids.size, MAX_BALL_PIECES)
+  assert.equal(ball.w, 3 * storey)
+  assert.equal([...s.bodies.values()].filter((b) => b.kind === 'pad').length, ids.size)
   const saved = s.save()
   const reloaded = new Simulation(s.now, saved)
   for (const id of ids) assert.ok(!reloaded.bodies.has(id))
@@ -220,19 +224,43 @@ test('a lethal hit destroys the remaining charge instead of ejecting it', () => 
   assert.equal(s.clouds.length, 1)
 })
 
-test('rolling balls keep absorbing loose objects and map panels beyond 32 pieces', () => {
+test('a full ball destroys new contacts without creating loose pieces or replacing cargo', () => {
   const { s, fire, charge } = setup()
   const ball = charge()
   fire(false)
   for (let i = 0; i < 80; i++) s.create('pad', ball.x, ball.y, ball.z, 1, 1, 1)
   rollBall(s, ball, STEP)
-  assert.equal(ball.pieces!.length, LAUNCH_PIECES + 80)
-  const width = ball.w
+  const cargo = ball.pieces!.slice()
+  assert.equal(cargo.length, MAX_BALL_PIECES)
+  const car = s.create('car', ball.x, ball.y, ball.z, 2, 1.48, 4.45)
+  const crate = pullPart(
+    s,
+    parts.find((q) => q.kind === 'crate')!,
+    0,
+  )
+  Object.assign(crate, { x: ball.x, y: ball.y, z: ball.z })
+  rollBall(s, ball, STEP)
+  assert.ok(!s.bodies.has(car.id) && !s.bodies.has(crate.id))
+  assert.ok(s.replacements.some((b) => b.id === car.id))
   const wall = parts.find((q) => q.kind === 'wall' && !q.level)!
   Object.assign(ball, { x: wall.x, y: wall.y, z: wall.z })
   rollBall(s, ball, STEP)
-  assert.ok(ball.w > width)
-  assert.ok(ball.pieces!.some((id) => s.bodies.get(id)!.source === wall.id))
+  assert.ok(s.removed.has(wall.id))
+  assert.ok(![...s.bodies.values()].some((b) => b.kind === 'block'))
+  assert.deepEqual(ball.pieces, cargo)
+  assert.equal(ball.w, 3 * storey)
+})
+
+test('the gravity field and rings turn off on release', () => {
+  const { charge, fire } = setup()
+  const ball = charge()
+  const mesh = new Group()
+  const update = gravityField(mesh)
+  update(STEP, ball)
+  assert.ok(mesh.children.every((child) => child.visible))
+  fire(false)
+  update(STEP, ball)
+  assert.equal(mesh.children.filter((child) => child.visible).length, 1)
 })
 
 test('rails mirror the angle and remaining travel, including both axes at corners', () => {

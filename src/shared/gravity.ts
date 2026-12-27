@@ -1,4 +1,4 @@
-import { buildings, nearby, surface, type Part } from './map.ts'
+import { buildings, nearby, storey, surface, type Part } from './map.ts'
 import { add, forward, position, rayBox, touchesSphere } from './math.ts'
 import { contain, impulse } from './physics.ts'
 import { hitbox, isVehicle, type Body, type SceneState } from './state.ts'
@@ -9,6 +9,9 @@ export const LAUNCH_PIECES = 5
 export const GRAB_RANGE = 28
 const ballLifetime = 60_000
 const chargeLimit = 16
+const pieceDiameter = 2.6
+const maxDiameter = 3 * storey
+export const MAX_BALL_PIECES = Math.ceil((maxDiameter / pieceDiameter) ** 3)
 const speed = 48
 const shedInterval = 0.9
 // A hit on a charging ball should have time to scatter the piece clear of the beam.
@@ -28,7 +31,7 @@ function collectible(b: Body) {
 
 // Each pickup adds the same volume. Keep the bottom in contact as the radius changes.
 function resize(ball: Body) {
-  const diameter = 2.6 * Math.cbrt(ball.pieces!.length)
+  const diameter = Math.min(maxDiameter, pieceDiameter * Math.cbrt(ball.pieces!.length))
   ball.y += (diameter - ball.h) / 2
   ball.w = ball.d = ball.h = diameter
 }
@@ -202,7 +205,8 @@ function impact(sim: Simulation, ball: Body) {
   const r = ball.w / 2
   for (const part of nearby(ball.x, ball.z, r, ball.y, r)) {
     if (sim.removed.has(part.id) || !touchesSphere(ball, part)) continue
-    attach(ball, pullPart(sim, part, ball.owner))
+    if (ball.pieces!.length >= MAX_BALL_PIECES) sim.breakPart(part, 'crush', ball.owner)
+    else attach(ball, pullPart(sim, part, ball.owner))
   }
   for (const b of sim.bodies.values()) {
     if (b === ball || b.holder || Math.abs(b.x - ball.x) > ball.w / 2 + 7) continue
@@ -217,7 +221,10 @@ function impact(sim: Simulation, ball: Body) {
         for (const p of sim.players()) if (p.ride === b.id) sim.hurt(p, p.hp, ball.owner, 'ball')
       }
       if (isVehicle(b) || b.kind === 'npc') sim.hurt(b, b.hp, ball.owner, 'crush')
-      attach(ball, b)
+      if (ball.pieces!.length >= MAX_BALL_PIECES) {
+        sim.bodies.delete(b.id)
+        sim.queueReplacement(b)
+      } else attach(ball, b)
     }
   }
 }
