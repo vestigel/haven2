@@ -195,11 +195,24 @@ export class Connection {
     scene.clouds = src.clouds
     scene.removed = src.removed
     scene.falling = src.falling
+    scene.covers = src.covers
     scene.craters = src.craters
     // Advance between fixed simulation ticks as well as between network packets.
     const lead = this.local ? this.elapsed : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
     const localBlend = 1 - Math.exp(-dt * 28)
     const remoteBlend = 1 - Math.exp(-dt * 20)
+    // Blend the roof with its passengers between server snapshots.
+    if (src.rising?.size || scene.rising?.size) {
+      const previous = scene.rising
+      scene.rising = new Map()
+      for (const [id, box] of src.rising ?? []) {
+        const old = previous?.get(id)
+        scene.rising.set(
+          id,
+          old ? { ...box, y: mix(old.y, box.y, localBlend), h: mix(old.h, box.h, localBlend) } : box,
+        )
+      }
+    }
     for (const [id, b] of src.bodies) {
       const old = scene.bodies.get(id)
       if (!old || dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07) {

@@ -94,6 +94,7 @@ export function levelBuildings(s: Simulation, at: Point) {
     const dx = Math.max(0, Math.abs(at.x - b.x) - b.w / 2)
     const dz = Math.max(0, Math.abs(at.z - b.z) - b.d / 2)
     if (Math.hypot(dx, dz) > NUKE_BLAST) continue
+    s.rising.delete(id)
     const panels = buildingParts[id]
     if (panels.some((p) => !s.removed.has(p.id))) s.collapseDust(id)
     for (const p of panels) {

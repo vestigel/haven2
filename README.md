@@ -35,7 +35,7 @@ Open **Online** or **Solo** in the top bar to see everyone’s name and kill cou
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
-Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons while moving. In a car, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel until the ground repairs after 15 minutes.
+Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons while moving. In a car, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
 
 Three diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. Two cyan **Jetstreams** start on southern Ocean Drive. Each has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down.
 
@@ -45,7 +45,7 @@ A hidden radiation token activates when you walk over it with another player in 
 
 Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. The last flight opens onto the roof. The camera moves closer when walls, floors or stairs block your view. Walk into the yellow ladder on the east wall to climb to the roof at 9.6 meters per second. You can also grab it at the roof edge to climb down.
 
-Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. Dust blocks the view around a collapse for ten seconds. The building repairs as a unit 10 minutes after the last damage.
+Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. Dust blocks the view around a collapse for ten seconds. Buildings finish repairing 10 minutes after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
 
 Ocean Drive continues into a loop through the rolling fields. The playable island spans 576 by 640 meters. The 318 by 342 meter street grid includes the North Quarter and runs west past Central Station. Open the map to see the roads back into town.
 
@@ -110,7 +110,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Terrain, ramps, modular buildings, spatial index and rail curves | `src/shared/map.ts` |
 | Spawn positions, road traffic and nuke pickup | `src/shared/spawn.ts`, `src/shared/traffic.ts`, `src/shared/nuke.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
-| Structural support, falling panels and ladder access | `src/shared/structures.ts` |
+| Structural support, falling panels, ladder access and repairs | `src/shared/structures.ts`, `src/shared/restoration.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
 | Grapple targeting, cable tension, air steering and landing | `src/shared/grapple.ts` |
 | Gravity ball collection, rolling contacts and growth | `src/shared/gravity.ts`, `src/render/gravity.ts` |
@@ -125,7 +125,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `clouds.ts`, `nuke.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/grapple.test.ts`, `test/gravity.test.ts`, `test/game.test.ts`, `test/gameplay.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/grapple.test.ts`, `test/gravity.test.ts`, `test/game.test.ts`, `test/gameplay.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/restoration.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 

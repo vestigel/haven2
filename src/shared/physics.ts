@@ -1,7 +1,7 @@
 import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { nearSubway, onStairs, onTrack } from './subway.ts'
-import { bounds, nearby, surface, wedges, stairSteps } from './map.ts'
+import { bounds, nearby, roofHatches, surface, wedges, stairSteps } from './map.ts'
 import {
   ballHolding,
   crushed,
@@ -220,20 +220,8 @@ function integrateSlice(
   if (projectile && followBomb(b, s)) return false
   b.vy -= GRAVITY * dt
   b.y += b.vy * dt
-  let landingVy = 0
-  let floor = surface(b.x, b.z, s.craters, b.y)
-  if (car) {
-    const wheels = wheelHeight(b, s)
-    floor = wheels.height
-    if (!was) {
-      const dir = forward(b.yaw)
-      landingVy = Math.min(0, (b.vx * dir.x + b.vz * dir.z) * Math.tan(wheels.slope))
-    }
-    if (!isRocketCar(b) || was || !b.hp) {
-      if (Math.abs(floor - base) < 0.55) b.pitch = mix(b.pitch, clamp(wheels.slope, -0.8, 0.8), dt * 12)
-      else b.pitch = mix(b.pitch, clamp(Math.atan2(b.vy, velocity(b)), -0.75, 0.75), dt * 2)
-    }
-  }
+  const wheels = car ? wheelHeight(b, s) : undefined
+  let floor = wheels?.height ?? surface(b.x, b.z, s.craters, b.y)
   if (floor > base + 1.1 && was && !(car && velocity(b) * dt > 1)) {
     b.x = previous.x
     b.z = previous.z
@@ -243,6 +231,9 @@ function integrateSlice(
   }
   if (projectile) {
     const r = b.w / 2
+    if (s.rising)
+      for (const box of s.rising.values())
+        if (stickFace(b, box)) return false
     for (const p of nearby(b.x, b.z, r, b.y, b.h / 2)) {
       if (s.removed.has(p.id)) continue
       if (p.kind === 'stairs') {
@@ -303,6 +294,8 @@ function integrateSlice(
   }
   const reach = Math.max(shape.w, shape.d) / 2 + 0.2
   for (const wall of nearSubway(b.x, b.z, reach)) collide(wall, -1)
+  if (s.rising) for (const box of s.rising.values()) collide(box, -1)
+  if (s.covers) for (const id of s.covers) collide(roofHatches[id], -1)
   let stepDown =
     was &&
     !car &&
@@ -352,6 +345,20 @@ function integrateSlice(
       b.vy = car ? 18 : 22
       b.y = p.y + p.h / 2 + b.h / 2
       return true
+    }
+  }
+  let landingVy = 0
+  if (wheels) {
+    // A roof or block under the wheels overrides the terrain below. Using
+    // airborne pitch on a level platform makes even a parked car accelerate.
+    const slope = floor > wheels.height ? 0 : wheels.slope
+    if (!was) {
+      const dir = forward(b.yaw)
+      landingVy = Math.min(0, (b.vx * dir.x + b.vz * dir.z) * Math.tan(slope))
+    }
+    if (!isRocketCar(b) || was || !b.hp) {
+      if (Math.abs(floor - base) < 0.55) b.pitch = mix(b.pitch, clamp(slope, -0.8, 0.8), dt * 12)
+      else b.pitch = mix(b.pitch, clamp(Math.atan2(b.vy, velocity(b)), -0.75, 0.75), dt * 2)
     }
   }
   if (b.y - b.h * 0.5 <= floor + 0.012) {

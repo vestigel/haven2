@@ -268,9 +268,9 @@ export function landscape(scene: T.Scene, low: boolean) {
   const stride = mapWidth / 2 + 1
   // A blast changes only the terrain under its footprint. Revisit the old
   // footprints too, so overlapping craters heal correctly when one expires.
-  function rebuild(craters: Crater[]) {
+  function rebuild(craters: Crater[], changed: Crater[]) {
     const affected = new Set<number>()
-    for (const c of [...old, ...craters]) {
+    for (const c of changed) {
       const x0 = Math.max(0, Math.floor((c.x - bounds.west - c.radius) / 2))
       const x1 = Math.min(stride - 1, Math.ceil((c.x - bounds.west + c.radius) / 2))
       const z0 = Math.max(0, Math.floor((c.z - bounds.north - c.radius) / 2))
@@ -423,8 +423,9 @@ export function landscape(scene: T.Scene, low: boolean) {
       const distanceSq = (center.x - player.x) ** 2 + (center.z - player.z) ** 2
       tile.index = distanceSq > (low ? 145 : 210) ** 2 ? far : near
     }
-    if (old.length !== craters.length || craters.some((c, i) => old[i].until !== c.until)) {
-      rebuild(craters)
+    if (old.length !== craters.length || craters.some((c, i) => old[i] !== c)) {
+      const changed = [...old.filter((c) => !craters.includes(c)), ...craters.filter((c) => !old.includes(c))]
+      rebuild(craters, changed)
       old = craters.slice()
       return true
     }

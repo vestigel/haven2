@@ -1,6 +1,6 @@
 import { arrangePieces } from './gravity.ts'
 import { ballHolding, body, type Elimination, type Body, type Effect, type SceneState } from './state.ts'
-import { parts, type Crater } from './map.ts'
+import { buildings, fillCraters, parts, risingBox, type Crater } from './map.ts'
 import type { Simulation } from './simulation.ts'
 
 const fields = [
@@ -54,6 +54,8 @@ export type Packet = {
   gone: number[]
   effects: Effect[]
   falling?: [number, number][]
+  rising?: [number, number][]
+  covers?: number[]
   removed?: number[]
   craters?: Crater[]
   derailed: boolean
@@ -82,6 +84,9 @@ export class Encoder {
     if (sim.falling.size || this.wasFalling || full)
       packet.falling = Array.from(sim.falling, ([id, d]) => [id, round(d)])
     this.wasFalling = sim.falling.size > 0
+    if (sim.covers.length) packet.covers = sim.covers.slice()
+    if (sim.rising.size)
+      packet.rising = Array.from(sim.rising, ([id, box]) => [id, round(box.y + box.h / 2)])
     for (const b of sim.bodies.values()) {
       const r = row(b)
       // Cargo follows its parent. Avoid sending a second stream of transforms
@@ -101,7 +106,7 @@ export class Encoder {
     const terrain = [...sim.removed.keys()].join(',') + '|' + sim.craters.map((c) => c.until).join(',')
     if (full || terrain !== this.terrain) {
       packet.removed = [...sim.removed.keys()]
-      packet.craters = sim.craters
+      packet.craters = sim.craters.slice()
       this.terrain = terrain
     }
     return packet
@@ -145,5 +150,10 @@ export function decode(s: SceneState, packet: Packet) {
   if (packet.clouds) s.clouds = packet.clouds
   if (packet.falling) s.falling = new Map(packet.falling.filter(([id]) => parts[id]))
   if (packet.removed) s.removed = new Map(packet.removed.filter((id) => parts[id]).map((v) => [v, 1]))
-  if (packet.craters) s.craters = packet.craters
+  s.covers = packet.covers?.filter((id) => buildings[id])
+  if (packet.rising || s.rising?.size) {
+    s.rising = new Map()
+    for (const [id, top] of packet.rising ?? []) if (buildings[id]) s.rising.set(id, risingBox(id, top))
+  }
+  s.craters = fillCraters(packet.craters ?? s.craters, packet.now)
 }

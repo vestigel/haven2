@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { parts, buildings, storey, steps, ladderPanels, ladders, type Part } from '../shared/map.ts'
+import { parts, buildings, storey, steps, ladderPanels, ladders, roofHatches, type Part } from '../shared/map.ts'
+import type { SceneState } from '../shared/state.ts'
 import { random, type Point } from '../shared/math.ts'
 import { Model, instances, sign } from './shapes.ts'
 const pi = Math.PI
@@ -64,7 +65,11 @@ export function architecture(scene: T.Scene, low: boolean) {
     const l = ladders[id]
     const ladder = exteriorLadder(l.top).mesh(building, false)
     ladder.position.set(l.x - 0.31, 0, l.z)
-    return { building, far, ladder }
+    const hatch = roofHatches[id]
+    const lid = new Model()
+    lid.box('#c4b9b0', hatch.x, hatch.y, hatch.z, hatch.w, hatch.h, hatch.d)
+    const cover = lid.mesh(building, false)
+    return { building, far, ladder, cover }
   })
   const details: { mesh: T.InstancedMesh; full: T.BufferGeometry; simple: T.BufferGeometry }[] = []
   for (const p of parts) {
@@ -111,20 +116,32 @@ export function architecture(scene: T.Scene, low: boolean) {
   sign(motel, 'MOTEL', '#e94836', '#fff2ce', -11.96, 8.7, -6.81, 1.82, 9, 0, true)
   extras.set(parts.find((p) => p.building === 0 && p.side === 1 && p.level === 2 && p.z === -9)!.id, motel)
   const zero = new T.Matrix4().makeScale(0, 0, 0)
-  let old = new Set<number>()
+  const old = new Set<number>()
   const fallingPose = new T.Matrix4()
   const damaged = new Set<number>()
   const dropping = new Set<number>()
-  return (removed: Map<number, number>, player: Point, falling?: Map<number, number>) => {
+  return ({ removed, falling, rising, covers }: SceneState, player: Point) => {
+    let changed = false
     damaged.clear()
-    for (const id of removed.keys()) damaged.add(parts[id].building)
-    blocks.forEach(({ building, far, ladder }, i) => {
+    const hidden = (id: number) => removed.has(id) && !rising?.has(parts[id].building)
+    for (const id of removed.keys()) if (hidden(id)) damaged.add(parts[id].building)
+    blocks.forEach(({ building, far, ladder, cover }, i) => {
       const b = buildings[i]
       const distanceSq = (player.x - b.x) ** 2 + (player.z - b.z) ** 2
       const detailed = distanceSq < (low ? 74 : 110) ** 2 || damaged.has(i)
       building.visible = detailed
       far.visible = !detailed
-      ladder.visible = !ladders[i].anchors.some((id) => removed.has(id))
+      ladder.visible = !ladders[i].anchors.some(hidden)
+      const box = rising?.get(i)
+      const closed = !!box || !!covers?.includes(i)
+      if (cover.visible !== closed) changed = true
+      cover.visible = closed
+      const offset = box ? box.y + box.h / 2 - ladders[i].top : 0
+      if (building.position.y !== offset) {
+        changed = true
+        building.position.y = far.position.y = offset
+        if (i === 0) motel.position.y = offset
+      }
     })
     for (const { mesh, full, simple } of details) {
       const { center, radius } = mesh.boundingSphere!
@@ -133,7 +150,6 @@ export function architecture(scene: T.Scene, low: boolean) {
       const range = radius + (low ? 18 : 40) + (mesh.geometry === full ? 5 : 0)
       mesh.geometry = dx * dx + dz * dz < range * range ? full : simple
     }
-    let changed = false
     const set = (id: number, visible: boolean) => {
       changed = true
       const { m, i, pose } = entries[id]
@@ -142,12 +158,19 @@ export function architecture(scene: T.Scene, low: boolean) {
       const sign = extras.get(id)
       if (sign) sign.visible = visible
     }
-    for (const id of old) if (!removed.has(id)) set(id, true)
-    for (const id of removed.keys()) if (!old.has(id)) set(id, false)
-    if (changed) old = new Set(removed.keys())
+    for (const id of old)
+      if (!hidden(id)) {
+        set(id, true)
+        old.delete(id)
+      }
+    for (const id of removed.keys())
+      if (!old.has(id) && hidden(id)) {
+        set(id, false)
+        old.add(id)
+      }
     for (const id of dropping)
       if (!falling?.has(id)) {
-        set(id, !removed.has(id))
+        set(id, !hidden(id))
         dropping.delete(id)
       }
     if (falling)

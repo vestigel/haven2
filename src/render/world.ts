@@ -300,7 +300,7 @@ export class World {
       this.sun.position.set(p.x + 52, p.y + 68, p.z - 29)
       shadowMap.needsUpdate = true
     }
-    if (this.buildings(s.removed, p, s.falling)) shadowMap.needsUpdate = true
+    if (this.buildings(s, p)) shadowMap.needsUpdate = true
     if (this.terrain(s.craters, p)) shadowMap.needsUpdate = true
     this.view.updateMatrixWorld()
     this.frustum.setFromProjectionMatrix(

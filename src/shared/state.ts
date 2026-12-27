@@ -239,6 +239,8 @@ export type SceneState = {
   marshalNuke?: Nuke
   nuke?: Nuke
   falling?: Map<number, number>
+  rising?: Map<number, Box>
+  covers?: number[]
   bodies: Map<number, Body>
   removed: Map<number, number>
   craters: Crater[]
@@ -264,6 +266,7 @@ function cameraObstacles(state: SceneState, p: Body, target: Body, reach: number
     if (part.kind === 'stairs') boxes.push(...stairSteps(part))
     else boxes.push(part)
   }
+  if (state.rising) boxes.push(...state.rising.values())
   if (state.falling) {
     for (const [id, drop] of state.falling) {
       const part = parts[id]

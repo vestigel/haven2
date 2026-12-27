@@ -1,3 +1,4 @@
+import { restoreTerrain } from './restoration.ts'
 import { hunt, marshal } from './boss.ts'
 import { clear, playerSpawn } from './spawn.ts'
 import { circuits, trafficCar, cruise, scareTraffic, resetDriver } from './traffic.ts'
@@ -21,6 +22,7 @@ import {
   position,
   random,
   touchesSphere,
+  type Box,
   type Point,
 } from './math.ts'
 import {
@@ -103,6 +105,7 @@ export type Save = {
   bodies: Body[]
   replacements?: Body[]
   removed: [number, number][]
+  covers?: number[]
   craters: Crater[]
   seq: number
   distance: number
@@ -121,6 +124,8 @@ export class Simulation implements SceneState {
   replacements: Body[] = []
   removed = new Map<number, number>()
   falling = new Map<number, number>()
+  rising = new Map<number, Box>()
+  covers: number[] = []
   landing = new Map<number, number>()
   damaged = new Set<number>()
   damageOwners = new Map<number, number>()
@@ -174,6 +179,7 @@ export class Simulation implements SceneState {
           if (parts[id]?.building >= 0) this.removed.set(id, until - RESET + BUILDING_RESET)
       }
       this.craters = save.craters
+      this.covers = save.covers?.filter((id) => buildings[id]) ?? []
       this.replacements = save.replacements?.slice() ?? []
       let count = this.replacements.filter((b) => b.kind === 'npc').length
       for (const b of save.bodies) {
@@ -349,6 +355,7 @@ export class Simulation implements SceneState {
       stationUntil: this.stationUntil,
       derailed: this.derailed,
       removed: [...this.removed],
+      covers: this.covers.slice(),
       craters: this.craters,
     }
   }
@@ -599,15 +606,7 @@ export class Simulation implements SceneState {
         (c) => this.now - c.start < (c.building < 0 ? NUKE_DUST_MS : COLLAPSE_DUST_MS + 1000),
       )
     if (this.bossReturnsAt && this.bossReturnsAt <= this.now) this.spawnBoss()
-    for (const [id, time] of this.removed)
-      if (time <= this.now) {
-        this.removed.delete(id)
-        this.falling.delete(id)
-        this.landing.delete(id)
-        this.fallOwners.delete(id)
-      }
-    if (this.craters.some((c) => c.until <= this.now))
-      this.craters = this.craters.filter((c) => c.until > this.now)
+    restoreTerrain(this)
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
       if (b.pieces && b.until <= this.now) {
@@ -785,6 +784,7 @@ export class Simulation implements SceneState {
           if (
             b.until < now ||
             b.y - b.h / 2 <= surface(b.x, b.z, this.craters, b.y) ||
+            [...this.rising.values()].some((box) => overlap(b, box)) ||
             nearSubway(b.x, b.z, 1).some((wall) => overlap(b, wall)) ||
             [...nearby(b.x, b.z, 1)].some((p) => !this.removed.has(p.id) && overlap(b, p)) ||
             [...this.bodies.values()].some(

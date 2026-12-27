@@ -41,6 +41,8 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
     part: Part | undefined
   for (const wall of nearSubway(eye.x, eye.z, limit))
     distance = Math.min(distance, rayBox(eye, front, wall, distance))
+  if (sim.rising)
+    for (const box of sim.rising.values()) distance = Math.min(distance, rayBox(eye, front, box, distance))
   const exclude = sim.bodies.get(p.held)
   for (const b of sim.bodies.values()) {
     if (b === p || b.id === p.ride || b === exclude || (b.holder && !b.pieces) || b.kind === 'rocket')
@@ -89,6 +91,7 @@ export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
   const motion = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
   const reach = Math.max(Math.abs(motion.x), Math.abs(motion.z)) * 0.32 + Math.max(box.w, box.d) / 2
   const obstacles: Box[] = nearSubway(b.x, b.z, reach)
+  obstacles.push(...sim.rising.values())
   for (const wall of nearby(b.x, b.z, reach)) {
     if (sim.removed.has(wall.id)) continue
     if (wall.kind === 'stairs') obstacles.push(...stairSteps(wall))

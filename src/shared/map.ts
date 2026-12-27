@@ -36,7 +36,25 @@ export const ramps = [
   { x: 0, z: -110, w: 7, d: 12, h: 4 },
   { x: -238, z: -45, w: 7, d: 9, h: 3 },
 ]
-export type Crater = Point & { radius: number; until: number }
+export const RESTORE_MS = 5000
+export type Crater = Point & { radius: number; until: number; depthScale?: number }
+
+// Keep the radius fixed. Only the depth changes, independently for each blast.
+export function fillCraters(craters: Crater[], now: number) {
+  if (!craters.some((c) => c.until - now <= RESTORE_MS)) return craters
+  return craters
+    .filter((c) => c.until > now)
+    .map((c) => {
+      const depthScale = Math.min(1, (c.until - now) / RESTORE_MS)
+      return depthScale === (c.depthScale ?? 1) ? c : { ...c, depthScale }
+    })
+}
+
+export function craterDepth(c: Crater, dx: number, dz: number, limit: number, falloff = 1) {
+  const t = (dx * dx + dz * dz) / (c.radius * c.radius)
+  return t < 1 ? Math.min(limit, c.radius * 0.32 * (1 - t) ** 2 * falloff) * (c.depthScale ?? 1) : 0
+}
+
 const smooth = (x: number) => {
   const t = clamp(x, 0, 1)
   return t * t * (3 - 2 * t)
@@ -61,19 +79,21 @@ export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
   }
   h *= 1 - smooth((x + 46) / 81)
   h -= smooth((x - 30) / 20) * 0.78
-  // Leave a stable lip beneath the guardrail, even after a blast at the edge.
-  const edge = Math.min(x - bounds.west, bounds.east - x, z - bounds.north, bounds.south - z)
-  for (const c of craters) {
-    if (Math.abs(x - c.x) > c.radius || Math.abs(z - c.z) > c.radius) continue
-    const t = ((x - c.x) ** 2 + (z - c.z) ** 2) / c.radius ** 2
-    if (t < 1) h -= c.radius * 0.32 * (1 - t) ** 2 * smooth((edge - 1) / 4)
-  }
   // Protect the lining, including the lips of the open cuts, from stacked blasts.
+  let bottom = -8
   if (x >= line.west - 2 && x <= line.east + 2 && z >= line.north - 2 && z <= station.south + 2) {
-    if (inTunnel(x, z)) return Math.max(tunnel.ceiling + 0.6, h)
-    if (z >= line.north - 1 && z <= line.south + 1) return 0
+    if (inTunnel(x, z)) bottom = tunnel.ceiling + 0.6
+    else if (z >= line.north - 1 && z <= line.south + 1) return 0
   }
-  return Math.max(-8, h)
+  // Newer blasts remain when an older crater heals. Cap the actual cut
+  // before scaling its depth so even the deepest floor moves on the first tick.
+  const edge = Math.min(x - bounds.west, bounds.east - x, z - bounds.north, bounds.south - z)
+  for (let i = craters.length - 1; i >= 0 && h > bottom; i--) {
+    const c = craters[i]
+    if (Math.abs(x - c.x) > c.radius || Math.abs(z - c.z) > c.radius) continue
+    h -= craterDepth(c, x - c.x, z - c.z, h - bottom, smooth((edge - 1) / 4))
+  }
+  return Math.max(bottom, h)
 }
 // Both the mesh and contact solver use the same endpoints, including on hills.
 export const wedges = ramps.map((r) => {
@@ -162,6 +182,13 @@ export const storey = 3.6
 export const ladders: { x: number; z: number; top: number; anchors: number[] }[] = []
 export const ladderPanels = new Set<number>()
 export const buildings: { x: number; z: number; w: number; d: number; floors: number; style: number }[] = []
+// The roof temporarily spans the stair opening while the building rises.
+export function risingBox(id: number, top: number): Box {
+  const { x, z, w, d } = buildings[id]
+  const h = Math.max(0.34, top)
+  return { x, z, w, d, h, y: top - h / 2 }
+}
+
 function building(x: number, z: number, nx: number, nz: number, floors: number, style: number) {
   const id = buildings.length,
     w = nx * 4,
@@ -332,10 +359,12 @@ for (let i = firstNorth; i < buildings.length; i++) interior(i)
 // shrinks, so its grid cells still cover it. Append all new IDs after the old map.
 const roofs = parts.filter((p) => p.kind === 'roof')
 const lastFlights = parts.filter((p) => p.kind === 'stairs' && p.level === buildings[p.building].floors - 2)
+export const roofHatches: Box[] = []
 for (const flight of lastFlights) {
   const { x, z, w, d, style, building } = flight
   const level = flight.level + 1
   const height = storey + 0.34
+  roofHatches[building] = { x, z, w, d, y: ladders[building].top - 0.17, h: 0.34 }
   part('stairs', x, level * storey + height / 2, z, w, height, d, style, level, 0, building)
   for (const tile of roofs) {
     if (tile.building !== building) continue
