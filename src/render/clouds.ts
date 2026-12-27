@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { clamp, type Point } from '../shared/math.ts'
-import { COLLAPSE_DUST_MS, NUKE_DUST_MS, type Cloud } from '../shared/state.ts'
+import { clamp, dist, type Point } from '../shared/math.ts'
+import { cloudKey, COLLAPSE_DUST_MS, NUKE_DUST_MS, type Cloud } from '../shared/state.ts'
 
 const puff = new T.IcosahedronGeometry(1, 1)
 const pose = new T.Object3D()
@@ -67,12 +67,25 @@ function mushroom(mesh: Layer, t: number) {
   finish(mesh, clamp((42 - t) / 12, 0, 1))
 }
 
-function dust(mesh: Layer, cloud: Cloud, age: number) {
-  const nuke = cloud.building < 0
-  const settled = clamp(age / NUKE_DUST_MS, 0, 1)
-  const r = cloud.radius * (nuke ? 0.5 + 0.8 * (1 - Math.exp(-age / 1800)) : 1)
-  const h = cloud.height * (nuke ? 1 - settled * 0.92 : 1)
-  const opacity = nuke ? 0.84 * (1 - settled ** 2) : clamp(1 - (age - COLLAPSE_DUST_MS) / 1000, 0, 1)
+export function dustProfile(cloud: Cloud, age: number) {
+  if (cloud.building < 0) {
+    const settled = clamp(age / NUKE_DUST_MS, 0, 1)
+    return {
+      r: cloud.radius * (0.5 + 0.8 * (1 - Math.exp(-age / 1800))),
+      h: cloud.height * (1 - settled * 0.92),
+      density: 1 - settled ** 2,
+    }
+  }
+  // A low, fast ground surge followed by a slower rising billow.
+  return {
+    r: cloud.radius * (1 - 0.86 * Math.exp(-age / 570)),
+    h: cloud.height * (1 - 0.96 * Math.exp(-age / 1250)),
+    density: clamp(1 - (age - COLLAPSE_DUST_MS) / 1000, 0, 1),
+  }
+}
+
+function dust(mesh: Layer, cloud: Cloud, age: number, eye: Point) {
+  const { r, h, density } = dustProfile(cloud, age)
   for (let i = 0; i < mesh.count; i++) {
     const a = i * 2.4 + age * 0.00006
     const d = i ? r * (0.5 + 0.32 * (i % 2)) : 0
@@ -80,38 +93,55 @@ function dust(mesh: Layer, cloud: Cloud, age: number) {
     const y = i ? h * (0.27 + 0.09 * Math.sin(a)) : h * 0.31
     billow(mesh, i, Math.cos(a) * d, y, Math.sin(a) * d, r * size, h * size * 0.73, tint.set(sand[i % 4]))
   }
-  finish(mesh, opacity)
-  return { r, h, opacity }
+  const edge = Math.hypot(
+    (eye.x - cloud.x) / r,
+    (eye.z - cloud.z) / r,
+    (eye.y - cloud.y - h * 0.31) / (h * 0.73),
+  )
+  // Several puffs can overlap the camera. Thin nearby layers so the
+  // player's silhouette stays readable through the screen tint.
+  const inside = clamp((1.35 - edge) * 2, 0, 1)
+  finish(mesh, density * (0.22 - 0.15 * inside))
+  return density * inside * 0.26
 }
 
-// Hide projected nameplates behind the dense part of a collapse as well.
-export function obscured(clouds: Cloud[] | undefined, eye: Point, target: Point) {
-  return clouds?.some((c) => {
+// Keep local labels visible. Distant labels should not give away a player
+// behind the dense part of a cloud that has already risen to eye level.
+export function obscured(clouds: Cloud[] | undefined, eye: Point, target: Point, now: number) {
+  if (!clouds?.length || dist(eye, target) < 8) return false
+  return clouds.some((c) => {
     if (c.building < 0) return false
+    const { r, h, density } = dustProfile(c, Math.max(0, now - c.start))
     const dx = target.x - eye.x,
       dz = target.z - eye.z
     const t = clamp(((c.x - eye.x) * dx + (c.z - eye.z) * dz) / (dx * dx + dz * dz || 1), 0, 1)
     const y = eye.y + (target.y - eye.y) * t
     return (
-      y >= c.y - 2 && y <= c.y + c.height && Math.hypot(c.x - eye.x - dx * t, c.z - eye.z - dz * t) < c.radius
+      density > 0.35 &&
+      y >= c.y - 0.3 &&
+      y <= c.y + h &&
+      Math.hypot(c.x - eye.x - dx * t, c.z - eye.z - dz * t) < r
     )
   })
 }
 
 export class Clouds {
   private layers = new Map<string, { dust: Layer; plume?: Layer }>()
-  private veil = document.querySelector<HTMLElement>('#dust')!
+  private veil: { hidden: boolean; style: { opacity: string } }
+  constructor(veil: Clouds['veil'] = document.querySelector<HTMLElement>('#dust')!) {
+    this.veil = veil
+  }
   draw(scene: T.Scene, clouds: Cloud[] = [], eye: Point, now: number) {
     if (!clouds.length && !this.layers.size) return
     const old = new Set(this.layers.keys())
     let opacity = 0
     for (const c of clouds) {
       const nuke = c.building < 0
-      const key = c.building + '/' + c.start
+      const key = cloudKey(c)
       old.delete(key)
       let entry = this.layers.get(key)
       if (!entry) {
-        entry = { dust: layer(23, nuke), plume: nuke ? layer(88, true) : undefined }
+        entry = { dust: layer(nuke ? 23 : 10, nuke), plume: nuke ? layer(88, true) : undefined }
         this.layers.set(key, entry)
         for (const mesh of [entry.dust, entry.plume]) {
           if (!mesh) continue
@@ -121,9 +151,7 @@ export class Clouds {
       }
       const age = Math.max(0, now - c.start)
       if (entry.plume) mushroom(entry.plume, age / 1000)
-      const { r, h, opacity: alpha } = dust(entry.dust, c, age)
-      const edge = Math.hypot((eye.x - c.x) / r, (eye.z - c.z) / r, (eye.y - c.y - h * 0.31) / (h * 0.73))
-      opacity = Math.max(opacity, alpha * clamp((1.13 - edge) * 7, 0, 1))
+      opacity = Math.max(opacity, dust(entry.dust, c, age, eye))
     }
     this.veil.hidden = opacity === 0
     this.veil.style.opacity = String(opacity)

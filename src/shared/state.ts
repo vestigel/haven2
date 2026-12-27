@@ -1,4 +1,5 @@
 import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
+import { panelPose, type Topple } from './fall.ts'
 import { nearSubway, tunnel } from './subway.ts'
 import { buildings, parts, stairSteps, surface, nearby, storey, type Crater } from './map.ts'
 
@@ -234,11 +235,15 @@ export type Effect = Point & {
 export type Nuke = Point & { owner: number; target: number; remaining: number }
 export type Elimination = { killer: number; victim: number; killerName: string; victimName: string }
 export type Cloud = Point & { building: number; radius: number; height: number; start: number }
+export function cloudKey(c: Cloud) {
+  return [c.building, c.start, c.x, c.y, c.z].join('/')
+}
 export type SceneState = {
   clouds?: Cloud[]
   marshalNuke?: Nuke
   nuke?: Nuke
   falling?: Map<number, number>
+  toppling?: Map<number, Topple>
   rising?: Map<number, Box>
   covers?: number[]
   bodies: Map<number, Body>
@@ -269,9 +274,8 @@ function cameraObstacles(state: SceneState, p: Body, target: Body, reach: number
   if (state.rising) boxes.push(...state.rising.values())
   if (state.falling) {
     for (const [id, drop] of state.falling) {
-      const part = parts[id]
-      if (Math.abs(part.x - x) < reach + part.w && Math.abs(part.z - z) < reach + part.d)
-        boxes.push({ ...part, y: part.y - drop })
+      const part = panelPose(parts[id], drop, state.toppling?.get(id))
+      if (Math.abs(part.x - x) < reach + part.w && Math.abs(part.z - z) < reach + part.d) boxes.push(part)
     }
   }
   for (const b of state.bodies.values()) {

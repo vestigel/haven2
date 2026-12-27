@@ -1,5 +1,15 @@
 import { buildingParts, buildings, ground, ladders, parts, type Part } from './map.ts'
-import { BUILDING_RESET, isVehicle, type Input, type Body, type SceneState } from './state.ts'
+import {
+  advanceDrop,
+  landingHeight,
+  panelPose,
+  strikeTime,
+  struckPanel,
+  sweptBox,
+  type Topple,
+} from './fall.ts'
+import { overlap, type Box, type Point } from './math.ts'
+import { BUILDING_RESET, hitbox, isVehicle, type Input, type Body, type SceneState } from './state.ts'
 import type { Simulation } from './simulation.ts'
 
 function adjacent(a: Part, b: Part) {
@@ -8,11 +18,44 @@ function adjacent(a: Part, b: Part) {
   return x >= -0.001 && z >= -0.001 && (x > 0.01 || z > 0.01)
 }
 
-// Find unsupported connected spans from the foundation up. A connected deck
-// bridges openings, but cannot float without a load path into the storey below.
-export function unsupported(id: number, removed: Map<number, number>) {
+// Count the original load-bearing panels, excluding doorways. A connected
+// floor can bridge small gaps, but the ends of two perpendicular walls
+// shouldn't count as an entire supporting face.
+const wallCounts = buildingParts.map((panels, id) => {
+  const counts = Array.from({ length: buildings[id].floors }, () => [0, 0, 0, 0])
+  for (const p of panels) if (p.kind === 'wall') counts[p.level][p.side]++
+  return counts
+})
+
+function checkWalls(id: number, level: number, walls: Part[]) {
+  const total = wallCounts[id][level]
+  const left = [0, 0, 0, 0]
+  for (const p of walls) left[p.side]++
+  // A lone corner cannot hold up the entire next storey. Allow a short
+  // overhang, but require the central load to lie above the support span.
+  const b = buildings[id]
+  const balanced = [-1, 1].every(
+    (sign) =>
+      walls.some((p) => sign * (p.x - b.x) + p.w / 2 >= -1) &&
+      walls.some((p) => sign * (p.z - b.z) + p.d / 2 >= -1),
+  )
+  // Tall spans overload the last few supports sooner. Always allow an
+  // isolated opening, including on the narrow ends of the shops.
+  const threshold = b.floors - level >= 4 ? 2 / 3 : 1
+  const loss = total.map((count, side) => (count - left[side]) / count)
+  const failed = !balanced || loss.some((v, side) => v >= threshold && total[side] - left[side] >= 2)
+  const x = loss[1] - loss[3]
+  const z = loss[0] - loss[2]
+  const length = Math.hypot(x, z)
+  // Symmetric damage gives a vertical collapse.
+  const tip = failed && length >= 0.2 ? { x: x / length, z: z / length, level } : undefined
+  return { failed, tip }
+}
+
+function support(id: number, removed: Map<number, number>) {
   const active = buildingParts[id].filter((p) => !removed.has(p.id))
   const loose: Part[] = []
+  let tip: Topple | undefined
   let supports: Part[] = []
   const decks: Part[][] = []
   function supported(group: Part[], below: Part[], grounded: boolean) {
@@ -44,18 +87,19 @@ export function unsupported(id: number, removed: Map<number, number>) {
       level === 0,
     )
     for (const p of row) if (p.kind === 'entry' && !walls.some((q) => adjacent(p, q))) loose.push(p)
-    // A lone corner cannot hold up the entire next storey. Allow a short
-    // overhang, but require the central load to lie above the support span.
-    const b = buildings[id]
-    const balanced = [-1, 1].every(
-      (sign) =>
-        walls.some((p) => sign * (p.x - b.x) + p.w / 2 >= -1) &&
-        walls.some((p) => sign * (p.z - b.z) + p.d / 2 >= -1),
-    )
-    supports = balanced ? walls : []
+    if (level === buildings[id].floors) break
+    const result = checkWalls(id, level, walls)
+    if (result.failed) {
+      tip = result.tip
+      // Keep the sound lower floors and the remaining wall stubs in place.
+      loose.push(...active.filter((p) => p.level > level))
+      decks.push([])
+      break
+    }
+    supports = walls
   }
   for (const stair of active)
-    if (stair.kind === 'stairs') {
+    if (stair.kind === 'stairs' && stair.level + 1 < decks.length) {
       // A flight needs a landing at each end, not just a floor beside it.
       const attached = [-1, 1].every((sign) => {
         const x = stair.x + (sign * stair.w) / 2
@@ -66,28 +110,23 @@ export function unsupported(id: number, removed: Map<number, number>) {
       })
       if (!attached) loose.push(stair)
     }
-  return loose
+  return { loose, tip }
+}
+
+export function unsupported(id: number, removed: Map<number, number>) {
+  return support(id, removed).loose
 }
 
 // The simulation owns the falling panels. Clients reuse the original building
 // meshes, so a collapse doesn't create hundreds of independently networked bodies.
 export function collapse(sim: Simulation, id: number) {
-  const loose = unsupported(id, sim.removed)
-  if (loose.length > 3) {
-    sim.fx('debris', loose[0], 2, undefined, 'collapse')
-    sim.collapseDust(id)
-  }
+  const { loose, tip } = support(id, sim.removed)
+  if (loose.length > 3) sim.fx('debris', loose[0], 2, undefined, 'collapse')
   for (const p of loose) {
     sim.removed.set(p.id, sim.now + BUILDING_RESET)
     sim.falling.set(p.id, 0)
     sim.fallOwners.set(p.id, sim.damageOwners.get(id) ?? 0)
-  }
-  for (const p of loose) {
-    let base = ground(p.x, p.z, sim.craters)
-    for (const q of buildingParts[id])
-      if (q.kind === 'floor' && !sim.removed.has(q.id) && q.level <= p.level && adjacent(p, q))
-        base = Math.max(base, q.y + q.h / 2)
-    sim.landing.set(p.id, base)
+    if (tip && p.level > tip.level) sim.toppling.set(p.id, tip)
   }
   // Repair together so a timer cannot bring back a roof before its supports.
   let until = 0
@@ -95,28 +134,83 @@ export function collapse(sim: Simulation, id: number) {
   for (const p of buildingParts[id]) if (sim.removed.has(p.id)) sim.removed.set(p.id, until)
 }
 
+function impactDust(sim: Simulation, building: number, at: Point) {
+  // Group nearby strikes into one billow. A long fall can leave a trail of
+  // clouds with independent origins and start times, even within one tick.
+  if (sim.clouds.some((c) => c.building === building && Math.hypot(c.x - at.x, c.y - at.y, c.z - at.z) < 7))
+    return
+  sim.clouds.push({ ...at, radius: 6, height: 7, building, start: sim.now })
+}
+
+// A tower can shed over a thousand panels. Bin moving targets for this
+// tick so each panel only visits the people, vehicles and rubble nearby.
+type Target = { box: Box; seen?: number } & ({ body: Body } | { panel: Part; before: Box; after: Box })
+function cells(box: Box, visit: (key: number) => void) {
+  for (let x = Math.floor((box.x - box.w / 2) / 8); x <= Math.floor((box.x + box.w / 2) / 8); x++)
+    for (let z = Math.floor((box.z - box.d / 2) / 8); z <= Math.floor((box.z + box.d / 2) / 8); z++)
+      visit(x * 1000 + z)
+}
+
 export function dropPanels(sim: Simulation, dt: number) {
+  if (!sim.falling.size) return
+  const grid = new Map<number, Target[]>()
+  function insert(target: Target) {
+    cells(target.box, (key) => {
+      const list = grid.get(key)
+      if (list) list.push(target)
+      else grid.set(key, [target])
+    })
+  }
+  for (const b of sim.bodies.values())
+    if (b.hp && !b.ride && !b.holder && (b.kind === 'player' || b.kind === 'npc' || isVehicle(b)))
+      insert({ body: b, box: hitbox(b) })
+  const multiple =
+    sim.toppling.size && new Set(Array.from(sim.falling.keys(), (id) => parts[id].building)).size > 1
   for (const [id, drop] of sim.falling) {
     const p = parts[id]
-    // d = g t² / 2, using the same acceleration as players and vehicles.
-    const next = (Math.sqrt(drop) + Math.sqrt(19 / 2) * dt) ** 2
-    const bottom = p.y - p.h / 2
-    const base = sim.landing.get(id) ?? 0
-    if (next > 0.4)
-      for (const b of sim.bodies.values()) {
-        if (!b.hp || b.ride || b.holder || !(b.kind === 'player' || b.kind === 'npc' || isVehicle(b)))
-          continue
-        if (Math.abs(b.x - p.x) > (b.w + p.w) / 2 || Math.abs(b.z - p.z) > (b.d + p.d) / 2) continue
-        const top = b.y + b.h / 2
-        if (bottom - drop >= top && bottom - next <= top)
-          sim.hurt(b, Math.min(120, next * 22), sim.fallOwners.get(id) ?? 0)
+    const next = advanceDrop(drop, dt)
+    const tip = sim.toppling.get(id)
+    const before = panelPose(p, drop, tip)
+    const after = panelPose(p, next, tip)
+    const path = sweptBox(before, after)
+    const hit = tip && struckPanel(sim, p, before, after, path)
+    if (hit) {
+      // Both panels shatter. Check the struck building's support after this
+      // batch of impacts, retaining credit for the original damage.
+      sim.breakPart(hit, 'crush', sim.fallOwners.get(id))
+      sim.stopFall(id)
+      continue
+    }
+    const bottom = after.y - after.h / 2
+    const distance = p.y - p.h / 2 - bottom
+    cells(path, (key) => {
+      if (!sim.falling.has(id)) return
+      for (const target of grid.get(key) ?? []) {
+        if ('panel' in target && target.panel.building === p.building) continue
+        if (target.seen === id || !overlap(path, target.box)) continue
+        target.seen = id
+        if ('panel' in target) {
+          if (!sim.falling.has(target.panel.id) || strikeTime(before, after, target.before, target.after) > 1)
+            continue
+          sim.stopFall(target.panel.id)
+          sim.stopFall(id)
+          if (sim.effects.length < 80) sim.fx('debris', after)
+          return
+        }
+        if (distance > 0.4 && !overlap(before, target.box) && strikeTime(before, after, target.box) <= 1)
+          sim.hurt(target.body, Math.min(120, distance * 22), sim.fallOwners.get(id) ?? 0)
       }
-    if (bottom - next > base) sim.falling.set(id, next)
-    else {
-      sim.falling.delete(id)
-      sim.landing.delete(id)
-      sim.fallOwners.delete(id)
-      if (id % 4 === 0 && sim.effects.length < 80) sim.fx('debris', { x: p.x, y: base + 0.2, z: p.z })
+    })
+    if (!sim.falling.has(id)) continue
+    const base = landingHeight(sim, p, before, after)
+    if (bottom > base) {
+      sim.falling.set(id, next)
+      if (multiple) insert({ panel: p, box: path, before, after })
+    } else {
+      sim.stopFall(id)
+      const at = { x: after.x, y: base, z: after.z }
+      if (p.y - p.h / 2 - base > 0.4) impactDust(sim, p.building, at)
+      if (id % 4 === 0 && sim.effects.length < 80) sim.fx('debris', { ...at, y: base + 0.2 })
     }
   }
 }

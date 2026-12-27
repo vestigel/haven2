@@ -45,7 +45,11 @@ A hidden radiation token activates when you walk over it with another player in 
 
 Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. The last flight opens onto the roof. The camera moves closer when walls, floors or stairs block your view. Walk into the yellow ladder on the east wall to climb to the roof at 9.6 meters per second. You can also grab it at the roof edge to climb down.
 
-Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building. Removing supports can bring down the storeys above and hurt anyone underneath. Dust blocks the view around a collapse for ten seconds. Buildings finish repairing 10 minutes after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
+Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building.
+
+Six towers around the city have 10 to 16 storeys. Remove enough supports along one side and the storeys above tip toward the gap. Taking out all the supports at once drops the building straight down. Falling panels can hit people and vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
+
+Buildings finish repairing 10 minutes after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
 
 Ocean Drive continues into a loop through the rolling fields. The playable island spans 576 by 640 meters. The 318 by 342 meter street grid includes the North Quarter and runs west past Central Station. Open the map to see the roads back into town.
 
@@ -110,7 +114,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Terrain, ramps, modular buildings, spatial index and rail curves | `src/shared/map.ts` |
 | Spawn positions, road traffic and nuke pickup | `src/shared/spawn.ts`, `src/shared/traffic.ts`, `src/shared/nuke.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
-| Structural support, falling panels, ladder access and repairs | `src/shared/structures.ts`, `src/shared/restoration.ts` |
+| Structural support, falling panels, ladder access and repairs | `src/shared/structures.ts`, `src/shared/fall.ts`, `src/shared/restoration.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
 | Grapple targeting, cable tension, air steering and landing | `src/shared/grapple.ts` |
 | Gravity ball collection, rolling contacts and growth | `src/shared/gravity.ts`, `src/render/gravity.ts` |
@@ -129,7 +133,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 
-The server checks support only when parts change. Connected floors distribute loads to the surviving walls below. The server sends panel IDs and fall distances while clients draw the collapse. Intact distant buildings use simpler meshes. Distant vehicles and pedestrians share a draw call, and the renderer reuses scenery shadows between updates.
+The server checks support only when parts change. Connected floors bridge small gaps. When a wall fails, the difference in support between opposite faces determines the direction of the fall. The server sends the panel IDs, direction, failure level and fall distance for each tipping section. The camera, renderer and server use the same panel positions. Intact distant buildings use simpler meshes. Distant vehicles and pedestrians share a draw call, and the renderer reuses scenery shadows between updates.
 
 Static part IDs come from deterministic map generation. Preserve their order when updating a live map or migrate the saved state version in `Simulation`. When adding a replicated field update the encoder and decoder together and cover it in the replication tests.
 

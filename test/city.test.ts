@@ -9,6 +9,10 @@ import {
   city,
   parts,
   buildings,
+  buildingParts,
+  ladders,
+  roofHatches,
+  storey,
   loop,
   stationDistance,
   streets,
@@ -51,6 +55,25 @@ test('the street grid doubles northward on a smaller island with stable panel ID
   assert.equal(parts[3610].building, 16)
   assert.equal(parts[3611].building, 17)
   assert.equal([...new Simulation(s.now, s.save()).bodies.values()].length, s.bodies.size - 1)
+})
+
+test('the taller towers keep legacy IDs and have continuous access to the new roofs', () => {
+  assert.equal(parts[13462].kind, 'pine')
+  const towers = buildings.flatMap((b, id) => (b.floors >= 10 ? [id] : []))
+  assert.ok(towers.length >= 3)
+  for (const id of towers) {
+    const { floors } = buildings[id]
+    assert.equal(ladders[id].top, floors * storey + 0.34)
+    assert.equal(ladders[id].anchors.length, floors)
+    assert.ok(Math.abs(roofHatches[id].y + 0.17 - ladders[id].top) < 1e-6)
+    const panels = buildingParts[id]
+    assert.ok(panels.filter((p) => p.kind === 'roof').every((p) => p.level === floors))
+    for (let level = 0; level < floors; level++) {
+      const row = panels.filter((p) => p.level === level)
+      assert.ok(row.some((p) => p.kind === 'floor'))
+      assert.equal(row.filter((p) => p.kind === 'stairs').length, 1)
+    }
+  }
 })
 
 test('people and acceleration scale by 50 percent, including drag-limited driving', () => {

@@ -1,5 +1,6 @@
 import { checkForUpdate, clientVersion } from './version.ts'
 import { arrangePieces } from '../shared/gravity.ts'
+import { advanceDrop } from '../shared/fall.ts'
 import { contain } from '../shared/physics.ts'
 import { Simulation } from '../shared/simulation.ts'
 import { angle, dist, mix } from '../shared/math.ts'
@@ -194,11 +195,15 @@ export class Connection {
     scene.marshalNuke = src.marshalNuke
     scene.clouds = src.clouds
     scene.removed = src.removed
-    scene.falling = src.falling
+    scene.toppling = src.toppling
     scene.covers = src.covers
     scene.craters = src.craters
     // Advance between fixed simulation ticks as well as between network packets.
     const lead = this.local ? this.elapsed : Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
+    if (src.falling?.size) {
+      scene.falling = new Map()
+      for (const [id, drop] of src.falling) scene.falling.set(id, advanceDrop(drop, lead))
+    } else scene.falling = undefined
     const localBlend = 1 - Math.exp(-dt * 28)
     const remoteBlend = 1 - Math.exp(-dt * 20)
     // Blend the roof with its passengers between server snapshots.

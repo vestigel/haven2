@@ -1,7 +1,16 @@
 import { arrangePieces } from './gravity.ts'
-import { ballHolding, body, type Elimination, type Body, type Effect, type SceneState } from './state.ts'
+import {
+  ballHolding,
+  body,
+  cloudKey,
+  type Elimination,
+  type Body,
+  type Effect,
+  type SceneState,
+} from './state.ts'
 import { buildings, fillCraters, parts, risingBox, type Crater } from './map.ts'
 import type { Simulation } from './simulation.ts'
+import type { Topple } from './fall.ts'
 
 const fields = [
   'x',
@@ -42,6 +51,7 @@ function row(b: Body) {
   return values
 }
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
+type FallingSpan = { tip: Topple; drop: number; ids: number[] }
 export type Packet = {
   you?: number
   nuke?: SceneState['nuke']
@@ -54,6 +64,7 @@ export type Packet = {
   gone: number[]
   effects: Effect[]
   falling?: [number, number][]
+  toppling?: FallingSpan[]
   rising?: [number, number][]
   covers?: number[]
   removed?: number[]
@@ -78,15 +89,27 @@ export class Encoder {
       effects: sim.effects.splice(0, 128),
       derailed: !!sim.derailed,
     }
-    const cloudKey = sim.clouds.map((c) => c.building + '/' + c.start).join(',')
-    if (full || cloudKey !== this.cloudKey) packet.clouds = sim.clouds.slice()
-    this.cloudKey = cloudKey
-    if (sim.falling.size || this.wasFalling || full)
-      packet.falling = Array.from(sim.falling, ([id, d]) => [id, round(d)])
+    const clouds = sim.clouds.map(cloudKey).join(',')
+    if (full || clouds !== this.cloudKey) packet.clouds = sim.clouds.slice()
+    this.cloudKey = clouds
+    if (sim.falling.size || this.wasFalling || full) {
+      // A whole tower shares one axis and clock, even on a mid-fall join.
+      packet.falling = []
+      const groups = new Map<Topple, FallingSpan>()
+      for (const [id, d] of sim.falling) {
+        const tip = sim.toppling.get(id)
+        if (!tip) packet.falling.push([id, round(d)])
+        else {
+          const group = groups.get(tip)
+          if (group) group.ids.push(id)
+          else groups.set(tip, { tip, drop: round(d), ids: [id] })
+        }
+      }
+      if (groups.size) packet.toppling = [...groups.values()]
+    }
     this.wasFalling = sim.falling.size > 0
     if (sim.covers.length) packet.covers = sim.covers.slice()
-    if (sim.rising.size)
-      packet.rising = Array.from(sim.rising, ([id, box]) => [id, round(box.y + box.h / 2)])
+    if (sim.rising.size) packet.rising = Array.from(sim.rising, ([id, box]) => [id, round(box.y + box.h / 2)])
     for (const b of sim.bodies.values()) {
       const r = row(b)
       // Cargo follows its parent. Avoid sending a second stream of transforms
@@ -148,7 +171,16 @@ export function decode(s: SceneState, packet: Packet) {
   s.nuke = packet.nuke
   s.marshalNuke = packet.marshalNuke
   if (packet.clouds) s.clouds = packet.clouds
-  if (packet.falling) s.falling = new Map(packet.falling.filter(([id]) => parts[id]))
+  if (packet.falling) {
+    s.falling = new Map(packet.falling.filter(([id]) => parts[id]))
+    s.toppling = new Map()
+    for (const { tip, drop, ids } of packet.toppling ?? [])
+      for (const id of ids)
+        if (parts[id]?.building >= 0) {
+          s.falling.set(id, drop)
+          s.toppling.set(id, tip)
+        }
+  }
   if (packet.removed) s.removed = new Map(packet.removed.filter((id) => parts[id]).map((v) => [v, 1]))
   s.covers = packet.covers?.filter((id) => buildings[id])
   if (packet.rising || s.rising?.size) {

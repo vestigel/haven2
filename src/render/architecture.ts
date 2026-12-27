@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { panelPose } from '../shared/fall.ts'
 import { ladderTop } from '../shared/structures.ts'
 import {
   ground,
@@ -138,6 +139,8 @@ export function architecture(scene: T.Scene, low: boolean) {
   const zero = new T.Matrix4().makeScale(0, 0, 0)
   const old = new Set<number>()
   const fallingPose = new T.Matrix4()
+  const axis = new T.Vector3()
+  const moving = new Set<T.InstancedMesh>()
   const damaged = new Set<number>()
   const dropping = new Set<number>()
   return (state: SceneState, player: Point) => {
@@ -196,16 +199,24 @@ export function architecture(scene: T.Scene, low: boolean) {
         set(id, !hidden(id))
         dropping.delete(id)
       }
+    // A toppling tower leaves the original instance bounds.
+    for (const m of moving) m.frustumCulled = true
+    moving.clear()
     if (falling)
       for (const [id, drop] of falling) {
         const { m, i, pose } = entries[id]
-        const part = parts[id]
-        const angle = Math.min(0.65, drop * 0.09) * Math.sin(id * 19)
-        fallingPose.makeRotationZ(angle).multiply(pose)
-        fallingPose.setPosition(part.x, part.y - drop, part.z)
+        const tip = state.toppling?.get(id)
+        const panel = panelPose(parts[id], drop, tip)
+        if (tip) {
+          fallingPose.makeRotationAxis(axis.set(tip.z, 0, -tip.x), panel.angle)
+          m.frustumCulled = false
+          moving.add(m)
+        } else fallingPose.makeRotationZ(Math.min(0.65, drop * 0.09) * Math.sin(id * 19))
+        fallingPose.multiply(pose).setPosition(panel.x, panel.y, panel.z)
         m.setMatrixAt(i, fallingPose)
         m.instanceMatrix.needsUpdate = true
         dropping.add(id)
+        changed = true
       }
     return changed
   }

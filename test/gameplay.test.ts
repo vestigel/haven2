@@ -16,7 +16,7 @@ import {
 import { decode, Encoder } from '../src/shared/wire.ts'
 import { alertWitnesses, walk } from '../src/shared/pedestrians.ts'
 import { moveTrain } from '../src/shared/train.ts'
-import { obscured } from '../src/render/clouds.ts'
+import { dustProfile, obscured } from '../src/render/clouds.ts'
 
 function room() {
   const s = new Simulation(1000)
@@ -111,20 +111,31 @@ test('nuke levels clipped buildings, prioritizes the flash, and replicates dust 
   assert.equal(scene.clouds!.length, 0)
 })
 
-test('building dust blocks sight for ten seconds and clears after settling', () => {
+test('dust grows at impacts, keeps nearby labels visible and settles after ten seconds', () => {
   const { s, scene, sync } = room()
   for (const p of buildingParts[0]) if (!p.level && p.kind === 'wall') s.breakPart(p, 'blast')
   s.resolveSupport()
-  s.now += 9999
-  s.restore()
+  assert.equal(s.clouds.length, 0)
+  for (let i = 0; i < 45; i++) s.step()
   sync(true)
+  const clouds = scene.clouds!
+  assert.ok(clouds.length > 1 && clouds.every((c) => c.y === 0))
+  const c = clouds[0]
+  const initial = dustProfile(c, 0)
+  const expanded = dustProfile(c, 2000)
+  assert.ok(initial.r < expanded.r && initial.h < expanded.h && initial.h < 0.5)
+  const eye = { x: c.x, y: 2, z: c.z }
+  assert.equal(obscured(clouds, eye, { ...eye, z: eye.z + 6 }, s.now), false)
   const from = { x: -50, y: 2, z: 3 },
     to = { x: 10, y: 2, z: 3 }
-  assert.ok(obscured(scene.clouds, from, to))
-  s.now += 1001
+  assert.ok(!obscured(clouds, from, to, c.start))
+  s.now = c.start + 9999
+  assert.ok(obscured(clouds, from, to, s.now))
+  s.now = Math.max(...clouds.map((q) => q.start)) + 11000
   s.restore()
   sync()
-  assert.ok(!obscured(scene.clouds, from, to))
+  assert.equal(scene.clouds!.length, 0)
+  assert.ok(!obscured(scene.clouds, from, to, s.now))
 })
 
 test('the Marshal drops a persistent second token with the same countdown and damage', () => {

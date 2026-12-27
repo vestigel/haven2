@@ -1,4 +1,4 @@
-import { buildings, buildingParts, ground } from './map.ts'
+import { buildings, buildingParts, ground, storey } from './map.ts'
 import { dist, position, type Point } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import { clear } from './spawn.ts'
@@ -96,12 +96,19 @@ export function levelBuildings(s: Simulation, at: Point) {
     if (Math.hypot(dx, dz) > NUKE_BLAST) continue
     s.rising.delete(id)
     const panels = buildingParts[id]
-    if (panels.some((p) => !s.removed.has(p.id))) s.collapseDust(id)
+    if (panels.some((p) => !s.removed.has(p.id)))
+      s.clouds.push({
+        x: b.x,
+        y: ground(b.x, b.z, s.craters),
+        z: b.z,
+        radius: Math.hypot(b.w, b.d) / 2 + 3,
+        height: b.floors * storey + 3,
+        building: id,
+        start: s.now,
+      })
     for (const p of panels) {
       s.removed.set(p.id, s.now + BUILDING_RESET)
-      s.falling.delete(p.id)
-      s.landing.delete(p.id)
-      s.fallOwners.delete(p.id)
+      s.stopFall(p.id)
     }
   }
 }

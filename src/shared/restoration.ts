@@ -140,8 +140,6 @@ export function restoreTerrain(sim: Simulation) {
   for (const [id, time] of sim.removed)
     if (time <= sim.now) {
       sim.removed.delete(id)
-      sim.falling.delete(id)
-      sim.landing.delete(id)
-      sim.fallOwners.delete(id)
+      sim.stopFall(id)
     }
 }

@@ -6,6 +6,7 @@ import { cancelStrike, hideNuke, levelBuildings, updateNuke } from './nuke.ts'
 import { detach, followBomb } from './bombs.ts'
 import { inTunnel, onStairs, opening, nearSubway, tunnel } from './subway.ts'
 import { collapse, dropPanels, climb } from './structures.ts'
+import type { Topple } from './fall.ts'
 import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
@@ -32,7 +33,6 @@ import {
   parts,
   buildingParts,
   buildings,
-  storey,
   city,
   circuit,
   northAvenues,
@@ -124,9 +124,9 @@ export class Simulation implements SceneState {
   replacements: Body[] = []
   removed = new Map<number, number>()
   falling = new Map<number, number>()
+  toppling = new Map<number, Topple>()
   rising = new Map<number, Box>()
   covers: number[] = []
-  landing = new Map<number, number>()
   damaged = new Set<number>()
   damageOwners = new Map<number, number>()
   fallOwners = new Map<number, number>()
@@ -425,18 +425,10 @@ export class Simulation implements SceneState {
     this.damaged.clear()
     this.damageOwners.clear()
   }
-  collapseDust(id: number) {
-    const b = buildings[id]
-    this.clouds = this.clouds.filter((c) => c.building !== id)
-    this.clouds.push({
-      x: b.x,
-      y: 0,
-      z: b.z,
-      radius: Math.hypot(b.w, b.d) / 2 + 3,
-      height: b.floors * storey + 3,
-      building: id,
-      start: this.now,
-    })
+  stopFall(id: number) {
+    this.falling.delete(id)
+    this.toppling.delete(id)
+    this.fallOwners.delete(id)
   }
   breakPart(p: Part, cause: 'crush' | 'blast' | 'train' | 'grab' | 'impact' | 'bullet', owner = 0) {
     if (this.removed.has(p.id) || (p.building >= 0 && (cause === 'bullet' || cause === 'impact')))

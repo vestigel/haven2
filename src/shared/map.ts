@@ -161,6 +161,7 @@ function part(
       if (!grid.has(k)) grid.set(k, [])
       grid.get(k)!.push(p)
     }
+  return p
 }
 export function nearby(x: number, z: number, r: number, y = 0, halfHeight = Infinity) {
   const result = new Set<Part>()
@@ -391,33 +392,6 @@ for (const flight of lastFlights) {
     keep(x0, x1, z1, bottom)
   }
 }
-export const buildingParts = buildings.map(() => [] as Part[])
-for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)
-
-// Separate treads leave usable space under the flight and an open line of
-// sight above it. They all belong to one removable stair assembly.
-export const steps = 18
-const treads = new Map<number, Box[]>()
-for (const p of parts)
-  if (p.kind === 'stairs') {
-    const w = p.w / steps,
-      h = p.h / steps
-    treads.set(
-      p.id,
-      Array.from({ length: steps }, (_, i) => ({
-        x: p.x - p.w / 2 + (i + 0.5) * w,
-        y: p.y - p.h / 2 + (i + 0.5) * h,
-        z: p.z,
-        w,
-        h,
-        d: p.d,
-      })),
-    )
-  }
-export function stairSteps(p: Part) {
-  return treads.get(p.id)!
-}
-
 // Closed loop. Each carriage samples the same path at its own distance.
 const radius = 24,
   west = -388,
@@ -490,3 +464,69 @@ for (let i = 0; i < 60; i++) {
 for (const grove of groves)
   for (const { x, y, z, scale } of grove)
     part('pine', x, y + scale * 2, z, 0.78 * scale, 4 * scale, 0.78 * scale)
+
+// Insert full storeys below the roof of selected towers, after the last
+// saved part ID. Raising the roof and its flight keeps every existing ID
+// and grid cell, since the spatial index uses only x and z.
+function raiseTower(id: number, floors: number) {
+  const b = buildings[id]
+  const extra = floors - b.floors
+  const panels = parts.filter((p) => p.building === id)
+  const typical = panels.filter((p) => p.level === 1)
+  const ladder = ladders[id]
+  for (const p of panels) {
+    if (p.kind === 'roof' || (p.kind === 'stairs' && p.level === b.floors - 1)) {
+      p.level += extra
+      p.y += extra * storey
+    }
+  }
+  for (let i = 0; i < extra; i++) {
+    for (const p of typical) {
+      // The first new flight starts on the former top floor.
+      const level = b.floors + i - Number(p.kind === 'stairs')
+      const y = p.y + (level - p.level) * storey
+      const panel = part(p.kind, p.x, y, p.z, p.w, p.h, p.d, p.style, level, p.side, id)
+      if (ladderPanels.has(p.id)) {
+        ladderPanels.add(panel.id)
+        ladder.anchors.push(panel.id)
+      }
+    }
+  }
+  b.floors = floors
+  ladder.top = floors * storey + 0.34
+  roofHatches[id].y = ladder.top - 0.17
+}
+
+raiseTower(6, 12)
+raiseTower(8, 14)
+raiseTower(24, 11)
+raiseTower(41, 16)
+raiseTower(48, 13)
+raiseTower(50, 10)
+
+export const buildingParts = buildings.map(() => [] as Part[])
+for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)
+
+// Separate treads leave usable space under the flight and an open line of
+// sight above it. They all belong to one removable stair assembly.
+export const steps = 18
+const treads = new Map<number, Box[]>()
+for (const p of parts)
+  if (p.kind === 'stairs') {
+    const w = p.w / steps,
+      h = p.h / steps
+    treads.set(
+      p.id,
+      Array.from({ length: steps }, (_, i) => ({
+        x: p.x - p.w / 2 + (i + 0.5) * w,
+        y: p.y - p.h / 2 + (i + 0.5) * h,
+        z: p.z,
+        w,
+        h,
+        d: p.d,
+      })),
+    )
+  }
+export function stairSteps(p: Part) {
+  return treads.get(p.id)!
+}

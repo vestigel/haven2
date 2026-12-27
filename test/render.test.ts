@@ -1,9 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Scene, InstancedMesh } from 'three'
+import { Clouds } from '../src/render/clouds.ts'
 import { Resolution } from '../src/render/resolution.ts'
 import { partModel } from '../src/render/architecture.ts'
 import { distantTile } from '../src/render/landscape.ts'
 import { parts } from '../src/shared/map.ts'
+
+test('simultaneous impacts have separate translucent billows and a limited screen tint', () => {
+  const scene = new Scene()
+  const veil = { hidden: true, style: { opacity: '' } }
+  const clouds = new Clouds(veil)
+  const cloud = { building: 0, x: 0, y: 0, z: 0, radius: 6, height: 7, start: 1000 }
+  const eye = { x: 0, y: 2, z: 0 }
+  clouds.draw(scene, [cloud, { ...cloud, x: 8 }], eye, 4000)
+  assert.deepEqual(
+    scene.children.map((m) => m.position.x),
+    [0, 8],
+  )
+  for (const mesh of scene.children) {
+    assert.ok(mesh instanceof InstancedMesh)
+    assert.ok(mesh.material.transparent && !mesh.material.depthWrite)
+    assert.ok(mesh.material.opacity > 0 && mesh.material.opacity < 0.3)
+  }
+  assert.ok(!veil.hidden && Number(veil.style.opacity) > 0 && Number(veil.style.opacity) < 0.4)
+  clouds.draw(scene, [], eye, 13000)
+  assert.ok(veil.hidden)
+  assert.equal(scene.children.length, 0)
+})
 
 test('resolution responds to sustained load, ignores isolated stalls and recovers gradually', () => {
   const resolution = new Resolution()

@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
-import { CLIMB_SPEED, ladderNear, unsupported } from '../src/shared/structures.ts'
-import { buildingParts, buildings, ladders, parts, storey } from '../src/shared/map.ts'
+import { panelPose } from '../src/shared/fall.ts'
+import { CLIMB_SPEED, dropPanels, ladderNear, unsupported } from '../src/shared/structures.ts'
+import { buildingParts, buildings, ground, ladders, parts, storey } from '../src/shared/map.ts'
 import { BUILDING_RESET, RESET, STEP, skinTones, type SceneState } from '../src/shared/state.ts'
 import { focus, shoot, hold, release } from '../src/shared/weapons.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
@@ -74,6 +75,7 @@ test('removing support brings down the entire span and replicates motion through
   sync(true)
   for (const q of groundWalls) s.breakPart(q, 'blast')
   s.resolveSupport()
+  assert.equal(s.toppling.size, 0)
   for (const q of parts) {
     if (q.kind === 'floor' && !q.level) assert.ok(!s.removed.has(q.id))
     else if (!groundWalls.includes(q)) assert.ok(s.falling.has(q.id), q.kind + ' ' + q.id)
@@ -92,6 +94,116 @@ test('removing support brings down the entire span and replicates motion through
   s.now += RESET
   s.restore()
   assert.ok(!parts.some((q) => s.removed.has(q.id)))
+})
+
+test('losing a face tips the upper span toward that side while small gaps stay bridged', () => {
+  const id = 41
+  for (const side of [0, 1, 2, 3]) {
+    const { s } = city()
+    const walls = buildingParts[id].filter((q) => q.kind === 'wall' && q.side === side && !q.level)
+    s.breakPart(walls[0], 'grab')
+    s.resolveSupport()
+    assert.equal(s.falling.size, 0)
+    for (const q of walls.slice(1)) s.breakPart(q, 'grab')
+    s.resolveSupport()
+    const roof = buildingParts[id].find((q) => q.kind === 'roof')!
+    const tip = s.toppling.get(roof.id)!
+    const pose = panelPose(roof, 30, tip)
+    const toward = [pose.z - roof.z, pose.x - roof.x, roof.z - pose.z, roof.x - pose.x]
+    assert.ok(toward[side] > 20 && pose.angle > 0)
+    assert.ok(buildingParts[id].every((q) => !q.level || s.toppling.has(q.id)))
+    assert.ok(buildingParts[id].some((q) => q.kind === 'wall' && !s.removed.has(q.id)))
+    assert.equal(s.clouds.length, 0)
+  }
+})
+
+test('falling panels move, hurt people and raise dust beyond the original footprint in multiplayer', () => {
+  const { s, view, p, sync } = city()
+  const id = 8
+  const b = buildings[id]
+  const roof = buildingParts[id].find((q) => q.kind === 'roof')!
+  s.bodies.clear()
+  s.bodies.set(p.id, p)
+  Object.assign(p, { x: b.x + 24, z: b.z, immune: 0 })
+  s.craters.push({ x: b.x + 34, y: 0, z: b.z, radius: 9, until: s.now + RESET })
+  for (const q of buildingParts[id])
+    if (q.kind === 'wall' && !q.level && q.side === 1) s.breakPart(q, 'blast')
+  s.resolveSupport()
+  function advance(n: number) {
+    for (let i = 0; i < n; i++) {
+      s.now += STEP * 1000
+      dropPanels(s, STEP)
+    }
+  }
+  advance(10)
+  assert.equal(s.clouds.length, 0)
+  advance(35)
+  sync(true)
+  const pose = (state: SceneState) =>
+    panelPose(roof, state.falling!.get(roof.id)!, state.toppling!.get(roof.id))
+  assert.ok(pose(view).x > roof.x + 15)
+  assert.ok(Math.abs(pose(view).x - pose(s).x) < 0.01)
+  advance(60)
+  sync()
+  assert.ok(p.hp < 100)
+  assert.equal(view.falling!.size, 0)
+  assert.equal(view.toppling!.size, 0)
+  assert.ok(view.clouds!.some((c) => c.x > b.x + b.w / 2 + 20))
+  assert.ok(view.clouds!.some((c) => c.y < 0))
+  for (const c of view.clouds!) assert.equal(c.y, ground(c.x, c.z, s.craters))
+  assert.ok(view.clouds!.every((c) => c.x > b.x - b.w / 2 && c.start > 5000))
+  assert.ok(new Set(view.clouds!.map((c) => c.start)).size > 1)
+})
+
+test('two towers falling toward one another shed panels over the street', () => {
+  const { s } = city()
+  s.bodies.clear()
+  for (const [id, side] of [
+    [41, 0],
+    [50, 2],
+  ])
+    for (const q of buildingParts[id])
+      if (!q.level && q.kind === 'wall' && q.side === side) s.breakPart(q, 'grab')
+  s.resolveSupport()
+  s.effects.length = 0
+  for (let i = 0; i < 50; i++) {
+    s.now += STEP * 1000
+    dropPanels(s, STEP)
+  }
+  const north = buildings[41],
+    south = buildings[50]
+  assert.ok(
+    s.effects.some(
+      (e) => e.type === 'debris' && e.y > 6 && e.z > north.z + north.d / 2 && e.z < south.z - south.d / 2,
+    ),
+  )
+  assert.equal(s.damaged.size, 0)
+})
+
+test('a falling tower breaks on its neighbor and can trigger a second collapse', () => {
+  const { s, p } = city()
+  s.bodies.clear()
+  const source = 41,
+    neighbor = 50
+  for (const q of buildingParts[source])
+    if (q.kind === 'wall' && !q.level && q.side === 0) s.breakPart(q, 'blast', p.id)
+  s.resolveSupport()
+  const struck = () => buildingParts[neighbor].some((q) => s.removed.has(q.id))
+  assert.equal(struck(), false)
+  let shattered = false
+  for (let i = 0; i < 100; i++) {
+    const before = [...s.toppling.keys()]
+    s.now += STEP * 1000
+    dropPanels(s, STEP)
+    if (s.damaged.has(neighbor)) {
+      assert.equal(s.damageOwners.get(neighbor), p.id)
+      shattered ||= before.some((id) => parts[id].kind === 'roof' && !s.falling.has(id))
+    }
+    s.resolveSupport()
+  }
+  assert.ok(shattered && struck())
+  assert.ok(buildingParts[neighbor].some((q) => s.fallOwners.get(q.id) === p.id))
+  assert.ok(buildingParts[39].every((q) => !s.removed.has(q.id)))
 })
 
 test('an upper storey can fail independently and repairs with its supporting walls', () => {
