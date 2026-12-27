@@ -5,6 +5,8 @@ import { Clouds } from '../src/render/clouds.ts'
 import { Resolution } from '../src/render/resolution.ts'
 import { partModel } from '../src/render/architecture.ts'
 import { distantTile } from '../src/render/landscape.ts'
+import { drawDistance } from '../src/render/traffic.ts'
+import { body } from '../src/shared/state.ts'
 import { parts } from '../src/shared/map.ts'
 
 test('simultaneous impacts have separate translucent billows and a limited screen tint', () => {
@@ -73,4 +75,15 @@ test('distant terrain keeps all edge vertices and covers the whole tile with few
     area += triangle
   }
   assert.equal(area, 32 * 32)
+})
+
+test('players, their occupied vehicles and drones draw out to 190 meters', () => {
+  const player = body(1, 'player', 0, 1, 0, 1, 2, 1)
+  const car = body(2, 'car', 0, 1, 0, 2, 1.48, 4.45)
+  const drone = body(3, 'drone', 0, 1, 0, 1, 1, 1)
+  const s = { bodies: new Map([[player.id, player]]), removed: new Map<number, number>(), craters: [] }
+  assert.equal(drawDistance(s, car, false), 95)
+  player.ride = car.id
+  car.owner = player.id
+  for (const b of [player, car, drone]) assert.equal(drawDistance(s, b, false), 190)
 })

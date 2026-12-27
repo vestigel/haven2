@@ -55,7 +55,7 @@ export function craterDepth(c: Crater, dx: number, dz: number, limit: number, fa
 }
 
 const hills = [
-  { x: -212, z: -312, radius: 46, height: 12 },
+  { x: -212, z: -312, radius: 42, height: 12 },
   { x: -53, z: -312, radius: 39, height: 8 },
   { x: -371, z: -198, radius: 44, height: 10 },
 ]
@@ -455,11 +455,7 @@ for (let i = 0; i < 43; i++) {
     const along = i + treeRandom()
     const x = i < 17 ? bounds.west + inset : city.west + (((along - 17) % 13) * -city.west) / 13
     const z =
-      i < 17
-        ? bounds.north + (along * mapDepth) / 17
-        : i < 30
-          ? bounds.north + inset
-          : bounds.south - inset
+      i < 17 ? bounds.north + (along * mapDepth) / 17 : i < 30 ? bounds.north + inset : bounds.south - inset
     grove.push({ x, y: ground(x, z) - 0.39, z, scale: 0.52 + treeRandom() * 1.3 })
   }
   groves.push(grove)
@@ -523,7 +519,8 @@ for (const [col, x] of streets.slice(0, -1).entries()) {
     if (hills.some((h) => Math.hypot(cx - h.x, cz - h.z) < h.radius + 16)) continue
     const style = (row + col * 3) % 6
     building(cx, cz, 5, z === 87 || z === -312 ? 3 : 5, 3 + ((row + col) % 4), style)
-    for (const side of x === city.west ? [1] : [-1, 1]) part('palm', cx + side * 16, 3.4, cz - 6, 0.55, 6.8, 0.55, style % 4)
+    for (const side of x === city.west ? [1] : [-1, 1])
+      part('palm', cx + side * 16, 3.4, cz - 6, 0.55, 6.8, 0.55, style % 4)
   }
 }
 for (let id = firstExtension; id < buildings.length; id++) interior(id)

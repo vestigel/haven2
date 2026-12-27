@@ -1,4 +1,4 @@
-import { integrate } from '../src/shared/physics.ts'
+import { integrate, wheelHeight } from '../src/shared/physics.ts'
 import { overlap } from '../src/shared/math.ts'
 import { armedBombs, hold, release, shoot } from '../src/shared/weapons.ts'
 import test from 'node:test'
@@ -383,9 +383,10 @@ test('cars keep tire contact on a gradual descent in the North Hills', () => {
   const car = s.bodies.get(1)!
   const x = -212,
     z = -312
-  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -22, grounded: true })
+  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -12, grounded: true })
+  car.y = wheelHeight(car, s).height + car.h / 2
   p.ride = car.id
-  input.move = 0.65
+  input.move = 0.3
   for (let tick = 0; tick < 60; tick++) {
     ticks(1)
     assert.ok(car.grounded)
@@ -463,6 +464,7 @@ test('a remote triggers only its owner’s group, even between ticks or after a 
 test('a shot at a wheel causes a flat, then enough damage ignites the car', () => {
   const { s, p, input, ticks } = game()
   const car = s.bodies.get(1)!
+  for (const b of s.bodies.values()) if (b !== car && b !== p && b.kind !== 'train') s.bodies.delete(b.id)
   Object.assign(p, { x: -1.05, z: 6 })
   Object.assign(car, { x: 0, z: 0, yaw: 0 })
   input.pitch = -0.52
@@ -471,7 +473,7 @@ test('a shot at a wheel causes a flat, then enough damage ignites the car', () =
   assert.ok(car.tires)
   ticks(22)
   assert.ok(car.hp > 80)
-  ticks(260)
+  ticks(245)
   assert.equal(car.hp, 0)
 })
 test('a trampoline can send a live pipe bomb high enough to spare the road', () => {

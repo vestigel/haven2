@@ -10,12 +10,12 @@ import { Group } from 'three'
 import { gravityField } from '../src/render/gravity.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
 
-// Open, level ground west of the city. Keep the train and the real map.
+// Open stretch of the western perimeter road. Keep the train and the real map.
 function setup() {
   const s = new Simulation(1000)
   const p = s.bodies.get(s.join('Pilot'))!
   for (const b of s.bodies.values()) if (b !== p && b.kind !== 'train') s.bodies.delete(b.id)
-  Object.assign(p, { x: -365, y: 0.94, z: 80 })
+  Object.assign(p, { x: -424, y: 0.94, z: -154 })
   function ticks(n: number) {
     for (let i = 0; i < n; i++) s.step()
   }

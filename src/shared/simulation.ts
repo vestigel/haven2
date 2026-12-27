@@ -190,7 +190,10 @@ export class Simulation implements SceneState {
         // Keep ground contact for timed panels so reloading doesn't restart their countdown.
         // Other bodies recheck contact in case the terrain changed.
         if (b.kind !== 'block' || parts[b.source].building < 0 || !b.until) b.grounded = false
-        if (save.version < 5 && b.kind === 'car' && b.hp) b.hp *= CAR_HP / 100
+        if (save.version < 5 && b.kind === 'car' && b.hp) {
+          b.hp *= CAR_HP / 100
+          if (b.style === COMET && b.z === 184) b.z = city.south
+        }
         b.boosting = false
         // Older rooms had free-roaming NPCs with no route. Upgrade them in place.
         // Clear old spawn positions that overlap the shop ladder and a palm.

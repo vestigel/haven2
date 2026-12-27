@@ -21,7 +21,7 @@ import { NuclearEffects } from './nuke.ts'
 import { tank, car, train, prop } from './vehicles.ts'
 import { person } from './people.ts'
 import { canvas, texture } from './shapes.ts'
-import { Traffic } from './traffic.ts'
+import { drawDistance, Traffic } from './traffic.ts'
 import { Resolution } from './resolution.ts'
 
 type Actor = {
@@ -321,15 +321,7 @@ export class World {
       this.bounds.radius = radius
       if (
         // Keep the field visible at distant rails. Only its individual cargo needs a cutoff.
-        (!b.pieces &&
-          distance >
-            (b.kind === 'player' || b.kind === 'drone'
-              ? 190
-              : ball || b.kind === 'train'
-                ? 180
-                : b.kind === 'npc'
-                  ? 46
-                  : 95)) ||
+        (!b.pieces && distance > drawDistance(s, b, !!ball)) ||
         (b !== p && !this.frustum.intersectsSphere(this.bounds)) ||
         (!ball && this.traffic.add(b, distance, this.low))
       ) {
