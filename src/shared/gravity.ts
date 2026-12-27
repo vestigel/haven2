@@ -8,7 +8,6 @@ import type { Simulation } from './simulation.ts'
 export const LAUNCH_PIECES = 5
 export const GRAB_RANGE = 28
 const chargeLimit = 16
-const rollingLimit = 32
 const speed = 48
 const shedInterval = 0.9
 // A hit on a charging ball should have time to scatter the piece clear of the beam.
@@ -183,8 +182,7 @@ function impact(sim: Simulation, ball: Body) {
   const r = ball.w / 2
   for (const part of nearby(ball.x, ball.z, r, ball.y, r)) {
     if (sim.removed.has(part.id) || !touchesSphere(ball, part)) continue
-    if (ball.pieces!.length < rollingLimit) attach(ball, pullPart(sim, part, ball.owner))
-    else sim.breakPart(part, 'crush', ball.owner)
+    attach(ball, pullPart(sim, part, ball.owner))
   }
   for (const b of sim.bodies.values()) {
     if (b === ball || b.holder || Math.abs(b.x - ball.x) > ball.w / 2 + 7) continue
@@ -199,9 +197,7 @@ function impact(sim: Simulation, ball: Body) {
         for (const p of sim.players()) if (p.ride === b.id) sim.hurt(p, p.hp, ball.owner, 'ball')
       }
       if (isVehicle(b) || b.kind === 'npc') sim.hurt(b, b.hp, ball.owner, 'crush')
-      if (ball.pieces!.length < rollingLimit) attach(ball, b)
-      else if (b.kind === 'block') sim.hurt(b, b.hp, ball.owner, 'crush')
-      else if (b.vy < 9) impulse(b, ball.yaw, 22, 10)
+      attach(ball, b)
     }
   }
 }
@@ -231,7 +227,7 @@ export function rollBall(sim: Simulation, ball: Body, dt: number) {
     ball.pitch -= (speed * slice) / r
     impact(sim, ball)
     // A pickup can push the enlarged footprint over the edge on this same slice.
-    if (contain(ball)) return releaseBall(sim, ball, false)
+    contain(ball)
   }
   arrangePieces(sim, ball)
 }

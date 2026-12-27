@@ -52,7 +52,7 @@ Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a build
 
 **Hold fire in slot 4** to pull nearby wall panels, trees, vehicles, pedestrians and other objects into a ball. Sweep your aim to gather more. At five pieces the field turns green. Release fire to send it rolling in the direction you face. Below five, the ball stays suspended until you gather more. Press **E** or tap the hand button to drop the pieces.
 
-A rolling ball tears through buildings, wrecks vehicles, derails the train and kills any player it touches, including the shooter. It grows as it picks up objects and sheds a piece every 0.9 seconds. Shoot it to knock a piece loose or use an explosion to scatter several. The ball breaks apart when it runs out of pieces or reaches the edge of the island.
+A rolling ball tears through buildings, wrecks vehicles, derails the train and kills any player it touches, including the shooter. It grows without a size cap as it picks up objects and sheds a piece every 0.9 seconds. Shoot it to knock a piece loose or use an explosion to scatter several. It ricochets off the island edges at full speed and breaks apart when it runs out of pieces. Listen for a stone rumble that gets louder as it approaches.
 
 Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 

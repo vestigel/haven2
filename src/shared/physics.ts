@@ -118,9 +118,23 @@ export function contain(b: Body) {
   const { w, d } = hitbox(b)
   const x = clamp(b.x, bounds.west + w / 2 + 0.18, bounds.east - w / 2 - 0.18)
   const z = clamp(b.z, bounds.north + d / 2 + 0.18, bounds.south - d / 2 - 0.18)
+  const clipped = b.x !== x || b.z !== z
+  if (clipped && b.kind === 'ball' && !b.holder) {
+    // Mirror the remaining travel on each outward axis, including corner hits.
+    // Growth can also cross a rail while the ball is already moving away.
+    if ((b.x - x) * b.vx > 0) {
+      b.vx = -b.vx
+      b.x = 2 * x - b.x
+    } else b.x = x
+    if ((b.z - z) * b.vz > 0) {
+      b.vz = -b.vz
+      b.z = 2 * z - b.z
+    } else b.z = z
+    b.yaw = Math.atan2(b.vx, -b.vz)
+    return true
+  }
   if ((b.x - x) * b.vx > 0) b.vx *= -0.28
   if ((b.z - z) * b.vz > 0) b.vz *= -0.28
-  const clipped = b.x !== x || b.z !== z
   b.x = x
   b.z = z
   return clipped

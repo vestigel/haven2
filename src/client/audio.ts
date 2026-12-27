@@ -58,7 +58,30 @@ function pan(p: Body, source: Point, yaw: number) {
     0.84,
   )
 }
+// Overlapping, irregular stone impacts. Wrap their tails for a seamless loop.
+function stoneBuffer(ctx: AudioContext) {
+  const rate = 16000
+  const buffer = ctx.createBuffer(1, rate * 4, rate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < 1200; i++) {
+    const start = Math.floor(Math.random() * data.length)
+    const heavy = i % 6 === 0
+    const hz = heavy ? 48 + Math.random() * 64 : 180 + Math.random() * 550
+    const strength = (heavy ? 0.22 : 0.055) * Math.random()
+    const decay = heavy ? 32 : 120
+    for (let j = 0; j < (6 * rate) / decay; j++) {
+      const t = j / rate
+      const grit = (Math.random() - 0.5) * (heavy ? 0.08 : 0.55)
+      data[(start + j) % data.length] +=
+        strength * Math.exp(-decay * t) * (Math.sin(2 * Math.PI * hz * t) + grit)
+    }
+  }
+  return buffer
+}
+
 export class Audio {
+  private stone?: AudioBuffer
+  private rolls = new Map<number, { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }>()
   ctx?: AudioContext
   private output?: GainNode
   private clips = new Map<Clip, Promise<AudioBuffer | undefined>>()
@@ -173,6 +196,40 @@ export class Audio {
     )
     if (e.type === 'derail') this.play('collapse', volume, stereo)
   }
+  private rolling(scene: SceneState, p: Body, yaw: number, silent: boolean) {
+    const ctx = this.ctx!
+    const now = ctx.currentTime
+    for (const [id, loop] of this.rolls) {
+      const b = scene.bodies.get(id)
+      if (!silent && b?.kind === 'ball' && !b.holder && dist(b, p) - b.w / 2 < 100) continue
+      loop.gain.gain.setTargetAtTime(0, now, 0.015)
+      loop.source.stop(now + 0.08)
+      this.rolls.delete(id)
+    }
+    if (silent) return
+    for (const b of scene.bodies.values()) {
+      if (b.kind !== 'ball' || b.holder) continue
+      const distance = Math.max(0, dist(b, p) - b.w / 2)
+      if (distance >= 100) continue
+      let loop = this.rolls.get(b.id)
+      if (!loop) {
+        const source = ctx.createBufferSource(),
+          gain = ctx.createGain(),
+          stereo = ctx.createStereoPanner()
+        source.buffer = this.stone ??= stoneBuffer(ctx)
+        source.loop = true
+        gain.gain.value = 0
+        source.connect(gain).connect(stereo).connect(this.output!)
+        source.start(0, Math.random() * source.buffer.duration)
+        loop = { source, gain, pan: stereo }
+        this.rolls.set(b.id, loop)
+      }
+      const volume = (1 - distance / 100) ** 2 * (b.grounded ? 1 : 0.15)
+      loop.gain.gain.setTargetAtTime(volume, now, 0.045)
+      loop.pan.pan.setTargetAtTime(pan(p, b, yaw), now, 0.04)
+      loop.source.playbackRate.setTargetAtTime(clamp(1.2 - b.w * 0.035, 0.65, 1.1), now, 0.1)
+    }
+  }
   private motor(car?: Body) {
     const ctx = this.ctx
     if (!ctx) return
@@ -215,6 +272,7 @@ export class Audio {
     this.warning(scene.nuke?.remaining || scene.marshalNuke?.remaining || 0)
     const ride = scene.bodies.get(p.ride)
     const silent = paused || this.muted || document.hidden || p.hp <= 0
+    this.rolling(scene, p, yaw, silent)
     this.motor(!silent && isVehicle(ride) ? ride : undefined)
     if (silent) return
     const now = this.ctx.currentTime

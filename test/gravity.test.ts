@@ -177,14 +177,38 @@ test('disconnects and room checkpoints never strand objects in a gravity ball', 
   for (const id of ids) assert.equal(s.bodies.get(id)!.holder, 0)
 })
 
-test('a ball that enters the guardrail margin breaks apart before vehicle rebound', () => {
-  const { s, fire, charge, ticks } = setup()
+test('rolling balls keep absorbing loose objects and map panels beyond 32 pieces', () => {
+  const { s, fire, charge } = setup()
   const ball = charge()
   fire(false)
-  ball.z = bounds.north + ball.w / 2 + 1.7
-  ticks(1)
-  assert.ok(!s.bodies.has(ball.id))
-  for (const b of s.bodies.values()) assert.notEqual(b.holder, ball.id)
+  for (let i = 0; i < 80; i++) s.create('pad', ball.x, ball.y, ball.z, 1, 1, 1)
+  rollBall(s, ball, STEP)
+  assert.equal(ball.pieces!.length, LAUNCH_PIECES + 80)
+  const width = ball.w
+  const wall = parts.find((q) => q.kind === 'wall' && !q.level)!
+  Object.assign(ball, { x: wall.x, y: wall.y, z: wall.z })
+  rollBall(s, ball, STEP)
+  assert.ok(ball.w > width)
+  assert.ok(ball.pieces!.some((id) => s.bodies.get(id)!.source === wall.id))
+})
+
+test('rails mirror the angle and remaining travel, including both axes at corners', () => {
+  const { s, fire, charge } = setup()
+  const ball = charge()
+  fire(false)
+  const margin = ball.w / 2 + 0.18
+  const north = bounds.north + margin
+  Object.assign(ball, { z: north + 0.1, vx: 28.8, vz: -38.4 })
+  rollBall(s, ball, 0.01)
+  assert.ok(Math.abs(ball.z - north - 0.284) < 1e-6)
+  assert.equal(ball.vx, 28.8)
+  assert.equal(ball.vz, 38.4)
+  assert.equal(ball.yaw, Math.atan2(28.8, -38.4))
+  Object.assign(ball, { x: bounds.east - margin - 0.1, z: bounds.south - margin - 0.1 })
+  rollBall(s, ball, 0.01)
+  assert.equal(ball.vx, -28.8)
+  assert.equal(ball.vz, -38.4)
+  assert.equal(ball.pieces!.length, LAUNCH_PIECES)
 })
 
 test('a blast cannot destroy the panels it just knocked off the ball', () => {
