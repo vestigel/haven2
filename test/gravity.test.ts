@@ -211,6 +211,36 @@ test('rails mirror the angle and remaining travel, including both axes at corner
   assert.equal(ball.pieces!.length, LAUNCH_PIECES)
 })
 
+test('all four rails return the same rolling ball in multiplayer snapshots', () => {
+  const { s, fire, charge, ticks } = setup()
+  const ball = charge()
+  fire(false)
+  const encoder = new Encoder()
+  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  decode(view, encoder.snapshot(s, true))
+  const remote = view.bodies.get(ball.id)!
+  for (const [axis, edge, sign] of [
+    ['x', bounds.east, 1],
+    ['x', bounds.west, -1],
+    ['z', bounds.north, -1],
+    ['z', bounds.south, 1],
+  ] as const) {
+    const velocity = axis === 'x' ? 'vx' : 'vz'
+    Object.assign(ball, { x: -365, z: 80, vx: 0, vz: 0 })
+    ball[axis] = edge - sign * (ball.w / 2 + 2)
+    ball[velocity] = sign * 48
+    ticks(2)
+    decode(view, encoder.snapshot(s, false))
+    assert.equal(view.bodies.get(ball.id), remote)
+    assert.equal(remote[velocity], -sign * 48)
+    const contact = remote[axis]
+    ticks(2)
+    decode(view, encoder.snapshot(s, false))
+    assert.ok((contact - remote[axis]) * sign > 3)
+    assert.ok(remote.pieces!.length >= LAUNCH_PIECES)
+  }
+})
+
 test('a blast cannot destroy the panels it just knocked off the ball', () => {
   const { s, p, fire, charge } = setup()
   const ball = charge()

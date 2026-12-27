@@ -298,7 +298,15 @@ export class Hud {
       if (b.pieces) {
         ctx.fillStyle = b.holder ? '#56faff' : '#ff952e'
         ctx.beginPath()
-        ctx.arc(b.x, b.z, Math.max(b.w / 2, full ? 4 : 2), 0, Math.PI * 2)
+        const radius = Math.max(b.w / 2, full ? 4 : 2)
+        ctx.arc(b.x, b.z, radius, 0, Math.PI * 2)
+        if (!b.holder) {
+          const angle = Math.atan2(b.vz, b.vx)
+          ctx.moveTo(b.x + radius * Math.cos(angle - 0.75), b.z + radius * Math.sin(angle - 0.75))
+          const tip = radius + 9 / zoom
+          ctx.lineTo(b.x + tip * Math.cos(angle), b.z + tip * Math.sin(angle))
+          ctx.lineTo(b.x + radius * Math.cos(angle + 0.75), b.z + radius * Math.sin(angle + 0.75))
+        }
         ctx.fill()
         ctx.stroke()
         continue

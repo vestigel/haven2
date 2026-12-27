@@ -5,7 +5,7 @@ import { isVehicle, type Body } from '../shared/state.ts'
 
 const core = new T.MeshLambertMaterial({ color: '#174361', flatShading: true })
 const fields = ['#56faff', '#c4ff52', '#ff952e'].map((color) => ({
-  ring: new T.MeshBasicMaterial({ color }),
+  ring: new T.MeshBasicMaterial({ color, fog: false }),
   shell: new T.ShaderMaterial({
     uniforms: { tint: { value: new T.Color(color) } },
     transparent: true,

@@ -320,7 +320,8 @@ export class World {
       this.bounds.center.copy(b)
       this.bounds.radius = radius
       if (
-        distance > (ball || b.pieces || b.kind === 'train' ? 180 : b.kind === 'npc' ? 46 : 95) ||
+        // Keep the field visible at distant rails. Only its individual cargo needs a cutoff.
+        (!b.pieces && distance > (ball || b.kind === 'train' ? 180 : b.kind === 'npc' ? 46 : 95)) ||
         (b !== p && !this.frustum.intersectsSphere(this.bounds)) ||
         (!ball && this.traffic.add(b, distance, this.low))
       ) {

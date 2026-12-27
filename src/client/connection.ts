@@ -1,4 +1,5 @@
 import { arrangePieces } from '../shared/gravity.ts'
+import { contain } from '../shared/physics.ts'
 import { Simulation } from '../shared/simulation.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, type Packet } from '../shared/wire.ts'
@@ -173,6 +174,9 @@ export class Connection {
         ? mix(old.pitch, b.pitch - (Math.hypot(b.vx, b.vz) * lead * 2) / b.w, f)
         : b.pitch
       Object.assign(old, b, { x, y, z, yaw, pitch })
+      // Network prediction can otherwise send the ball past the cliff before
+      // the first snapshot with the reflected velocity arrives.
+      if (b.pieces && !b.holder) contain(old)
     }
     for (const id of scene.bodies.keys()) if (!src.bodies.has(id)) scene.bodies.delete(id)
     for (const b of scene.bodies.values()) if (b.pieces) arrangePieces(scene, b)
