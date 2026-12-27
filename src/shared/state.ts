@@ -53,7 +53,9 @@ export const isRocketCar = (b?: Body) => b?.kind === 'car' && b.style === JETSTR
 export const isSpeedCar = (b?: Body) => b?.kind === 'car' && b.style === COMET
 export const TANK_HP = 100_000
 export const BOSS_HP = 2400
-export const BUILDING_RESET = 600_000
+export const BUILDING_RESET = 60_000
+export const CAR_HP = 150
+export const DERAIL_MS = 30_000
 export const LOOSE_BLOCK_MS = 10_000
 export const TANK_BLAST = 17
 export const NUKE_BLAST = 52
@@ -199,7 +201,7 @@ export function body(
     yaw: 0,
     pitch: 0,
     roll: 0,
-    hp: kind === 'tank' ? TANK_HP : kind === 'boss' ? BOSS_HP : 100,
+    hp: kind === 'tank' ? TANK_HP : kind === 'boss' ? BOSS_HP : kind === 'car' ? CAR_HP : 100,
     grounded: false,
     boosting: false,
     until: 0,

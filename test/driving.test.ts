@@ -90,7 +90,7 @@ test('old rooms gain two Jetstreams and one Comet and the Comet has a clear high
   assert.equal(p.ride, car.id)
   s.input(p.id, { ...idle(), move: 1 })
   for (let i = 0; i < 100; i++) s.step()
-  assert.ok(velocity(car) > 100 && car.hp === 100)
+  assert.ok(velocity(car) > 100 && car.hp === 150)
   assert.equal(car.z, p.z)
   const saved = new Simulation(s.now, s.save())
   const fleet = [...saved.bodies.values()]
@@ -100,7 +100,7 @@ test('old rooms gain two Jetstreams and one Comet and the Comet has a clear high
   s.hurt(car, 200, 0)
   s.now += 30000
   s.restore()
-  assert.ok(isSpeedCar(car) && car.hp === 100)
+  assert.ok(isSpeedCar(car) && car.hp === 150)
 })
 
 test('rooms with one Jetstream keep it and gain a second at a separate spot', () => {
@@ -138,7 +138,7 @@ test('Jetstream launches, pitches, turns, replicates thrust and lands on release
   s.input(p.id, idle())
   for (let i = 0; i < 180 && !jet.grounded; i++) s.step()
   decode(remote, encoder.snapshot(s, false))
-  assert.ok(!peer.boosting && peer.grounded && peer.hp === 100)
+  assert.ok(!peer.boosting && peer.grounded && peer.hp === 150)
   assert.equal(p.ride, jet.id)
   s.input(p.id, { ...idle(), jump: true })
   s.step()

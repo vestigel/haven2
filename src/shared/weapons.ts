@@ -9,6 +9,7 @@ import { add, facing, forward, position, rayBox, raySphere, type Box, type Point
 import { nearby, surface, stairSteps, parts, type Part } from './map.ts'
 import {
   camera,
+  DERAIL_MS,
   GRAPPLE,
   hitbox,
   isTank,
@@ -197,7 +198,7 @@ export function release(sim: Simulation, p: Body, launch: boolean) {
   if (b.kind === 'train') {
     for (const car of sim.train) Object.assign(car, { holder: 0, vx: b.vx, vy: b.vy, vz: b.vz })
     sim.thrownTrain = true
-    sim.derailed = sim.now + 23000
+    sim.derailed = sim.now + DERAIL_MS
     sim.fx('derail', b)
   }
 }
@@ -214,7 +215,6 @@ export function hold(sim: Simulation, p: Body, b: Body) {
     return
   if (b.kind === 'train') {
     if ([...sim.players()].some((q) => sim.bodies.get(q.ride)?.kind === 'train')) return
-    sim.derailed = 0
     sim.thrownTrain = false
     for (const car of sim.train)
       Object.assign(car, { holder: p.id, owner: 0, grounded: false, vx: 0, vy: 0, vz: 0 })

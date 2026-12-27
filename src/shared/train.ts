@@ -1,7 +1,7 @@
 import type { Simulation } from './simulation.ts'
 import { clamp, add, angle, facing, forward, overlap, position } from './math.ts'
 import { parts, ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
-import { hitbox, TRAIN_SPEED, type Body } from './state.ts'
+import { hitbox, DERAIL_MS, TRAIN_SPEED, type Body } from './state.ts'
 import { integrate, impulse } from './physics.ts'
 
 // A one-metre sample spacing is smaller than the capture width of the rails.
@@ -9,8 +9,6 @@ import { integrate, impulse } from './physics.ts'
 const rail = Array.from({ length: Math.ceil(loop) }, (_, d) => railPose(d))
 const spacing = 12.1
 function trackContact(sim: Simulation) {
-  // Give a trampoline time to lift the cars clear of their original track.
-  if (sim.derailed - sim.now > 22500 && !sim.thrownTrain) return
   for (const car of sim.train) {
     if (sim.thrownTrain && car.vy > 1) continue
     const offset = car.style * spacing
@@ -51,7 +49,7 @@ export function bounceOntoRoof(p: Body, car: Body, now: number) {
 
 export function derail(sim: Simulation, carriage: Body) {
   if (sim.derailed || carriage.holder) return
-  sim.derailed = sim.now + 23000
+  sim.derailed = sim.now + DERAIL_MS
   sim.train[0].yaw += 0.56
   sim.fx('derail', carriage)
 }
@@ -59,8 +57,8 @@ export function derail(sim: Simulation, carriage: Body) {
 export function moveTrain(sim: Simulation, dt: number) {
   const engine = sim.train[0]
   if (engine.holder) return
-  const contact = sim.derailed ? trackContact(sim) : undefined
-  const rejoining = sim.derailed && (contact !== undefined || sim.now >= sim.derailed)
+  const rejoining = sim.derailed && sim.now >= sim.derailed
+  const contact = rejoining ? trackContact(sim) : undefined
   if (contact !== undefined) {
     sim.distance = contact
     sim.stationUntil = 0
@@ -95,7 +93,7 @@ export function moveTrain(sim: Simulation, dt: number) {
       Object.assign(b, r)
       b.y += 2
       if (enclosed) {
-        const elapsed = 23 - (sim.derailed - sim.now) / 1000
+        const elapsed = DERAIL_MS / 1000 - (sim.derailed - sim.now) / 1000
         b.roll += 0.32 * Math.sin(6 * elapsed + b.style) * Math.exp(-elapsed * 0.32)
         b.z += 0.4 * Math.sin(elapsed * 1.5) * Math.exp(-elapsed * 0.25)
       }

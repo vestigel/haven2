@@ -117,7 +117,7 @@ test('losing a face tips the upper span toward that side while small gaps stay b
   }
 })
 
-test('losing the two supports at any corner tips every upper storey toward that corner', () => {
+test('reinforced corners bridge the loss of two supports', () => {
   for (const id of [0, 6, 8, 24, 41, 48, 50]) {
     const b = buildings[id]
     const panels = buildingParts[id]
@@ -138,9 +138,8 @@ test('losing the two supports at any corner tips every upper storey toward that 
         assert.equal(s.falling.size, 0)
         s.breakPart(corner[1], 'grab')
         s.resolveSupport()
-        const tip = s.toppling.get(roof.id)!
-        assert.ok(tip.x * x > 0.5 && tip.z * z > 0.5 && tip.level === 0)
-        assert.ok(panels.every((p) => !p.level || (s.removed.has(p.id) && s.toppling.get(p.id) === tip)))
+        assert.ok(!s.removed.has(roof.id))
+        assert.equal(s.toppling.size, 0)
       }
   }
 })
@@ -152,7 +151,7 @@ test('the same straight opening carries a few floors but fails under the full to
   for (const level of [0, buildings[id].floors - 2]) {
     const { s } = city()
     for (const p of panels)
-      if (p.kind === 'wall' && p.level === level && p.side === 2 && Math.abs(p.x - buildings[id].x) < 4)
+      if (p.kind === 'wall' && p.level === level && p.side === 2 && Math.abs(p.x - buildings[id].x) < 8)
         s.breakPart(p, 'grab')
     s.resolveSupport()
     if (level) assert.equal(s.falling.size, 0)
@@ -160,7 +159,7 @@ test('the same straight opening carries a few floors but fails under the full to
   }
 })
 
-test('a corner rocket topples Palm Heights, moving walls take hits and no storeys linger on clients', () => {
+test('repeated corner damage topples Palm Heights, moving walls take hits and no storeys linger on clients', () => {
   const id = 6
   const b = buildings[id]
   const panels = buildingParts[id]
@@ -192,6 +191,16 @@ test('a corner rocket topples Palm Heights, moving walls take hits and no storey
     assert.ok(panels.every((p) => !p.level || view.removed.has(p.id)))
   }
   fire(b.x + b.w / 2 - 0.55, 1.8, b.z + b.d / 2 + 1)
+  for (const panel of panels)
+    if (
+      panel.kind === 'wall' &&
+      !panel.level &&
+      (panel.side === 0 || panel.side === 1) &&
+      panel.x > b.x &&
+      panel.z > b.z
+    )
+      s.breakPart(panel, 'blast')
+  s.resolveSupport()
   advance(30)
   receive(true)
   const pose = panelPose(wall, advanceDrop(view.falling!.get(wall.id)!, STEP), view.toppling!.get(wall.id))
@@ -350,7 +359,7 @@ test('bullets and vehicle impacts leave buildings intact, both blasts and trains
   const car = s.bodies.get(1)!
   Object.assign(car, { x: -8, z: 5, vx: -24, yaw: -Math.PI / 2 })
   for (let i = 0; i < 8; i++) s.step()
-  assert.ok(car.hp < 100 && car.hp > 0)
+  assert.ok(car.hp < 150 && car.hp > 0)
   assert.ok(!buildingParts[0].some((q) => s.removed.has(q.id)))
   for (const q of buildingParts[0]) {
     assert.equal(s.breakPart(q, 'impact'), false)

@@ -15,16 +15,15 @@ export { inTunnel } from './subway.ts'
 
 export const originalStreets = [-159, -106, -53, 0],
   westStreets = [-318, -265, -212],
-  streets = [...westStreets, ...originalStreets],
+  centralStreets = [...westStreets, ...originalStreets],
+  streets = [-424, -371, ...centralStreets],
   originalAvenues = [-84, -25, 32, 87],
   northAvenues = [-255, -198, -141],
-  avenues = [...northAvenues, ...originalAvenues]
-export const bounds = { west: -524, east: 52, north: -400, south: 240 }
+  avenues = [-369, -312, ...northAvenues, ...originalAvenues, 144]
+export const bounds = { west: -460, east: 52, north: -400, south: 176 }
 export const mapWidth = bounds.east - bounds.west,
   mapDepth = bounds.south - bounds.north
 export const coast = bounds.east
-// Ocean Drive forms the eastern leg of a circuit through the outer fields.
-export const circuit = { west: -468, north: -342, east: 0, south: 184, radius: 44 }
 export const city = { west: streets[0], east: streets.at(-1)!, north: avenues[0], south: avenues.at(-1)! }
 export const ramps = [
   { x: 3, z: -10, w: 4.8, d: 9, h: 2.1 },
@@ -55,6 +54,11 @@ export function craterDepth(c: Crater, dx: number, dz: number, limit: number, fa
   return t < 1 ? Math.min(limit, c.radius * 0.32 * (1 - t) ** 2 * falloff) * (c.depthScale ?? 1) : 0
 }
 
+const hills = [
+  { x: -212, z: -312, radius: 46, height: 12 },
+  { x: -53, z: -312, radius: 39, height: 8 },
+  { x: -371, z: -198, radius: 44, height: 10 },
+]
 const smooth = (x: number) => {
   const t = clamp(x, 0, 1)
   return t * t * (3 - 2 * t)
@@ -66,18 +70,15 @@ export function ground(x: number, z: number, craters: Crater[] = [], inside = fa
   return terrainHeight(x, z, craters)
 }
 export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
-  // Long, overlapping ridges blend into the flat town and the beach.
-  const fields = 1 - (1 - smooth(Math.max(z - 100, city.north - 16 - z) / 84)) * (1 - smooth((-x - 390) / 94))
+  // Rounded crests at intersections in the new districts. Each slope
+  // ends before the surrounding blocks and the perimeter roads.
   let h = 0
-  if (fields > 0) {
-    h =
-      fields *
-      (14 +
-        8 * Math.cos(x * 0.022 + z * 0.009) +
-        8 * Math.cos((Math.hypot(z, 24) - 174) * 0.036 + x * 0.012) +
-        4 * Math.sin(x * 0.013 - z * 0.018))
+  for (const hill of hills) {
+    const dx = x - hill.x,
+      dz = z - hill.z
+    const r2 = dx * dx + dz * dz
+    if (r2 < hill.radius ** 2) h += hill.height * smooth(1 - Math.sqrt(r2) / hill.radius)
   }
-  h *= 1 - smooth((x + 46) / 81)
   h -= smooth((x - 30) / 20) * 0.78
   // Protect the lining, including the lips of the open cuts, from stacked blasts.
   let bottom = -8
@@ -120,8 +121,8 @@ export function surface(x: number, z: number, craters: Crater[], y: number) {
 export function district(p: Point) {
   if (onStairs(p.x, p.z) || (p.y < tunnel.ceiling && inStation(p.x, p.z))) return 'Central Station'
   if (p.y < tunnel.ceiling && inTunnel(p.x, p.z)) return 'City Subway'
-  if (p.x < city.west - 12) return 'Cliffside'
-  if (p.z < city.north - 14) return 'North Hills'
+  if (p.x < city.west + 16) return 'Cliffside'
+  if (p.z < -275) return 'North Hills'
   if (p.z > 105) return 'South Bluffs'
   if (p.x > 27) return 'Haven Beach'
   if (p.x > -16) return 'Ocean Drive'
@@ -342,7 +343,7 @@ for (let i = firstWest; i < buildings.length; i++) interior(i)
 // Append the north grid last so every saved panel ID in the old city still matches.
 const firstNorth = buildings.length
 for (const [row, z] of northAvenues.entries()) {
-  for (const [col, x] of streets.entries()) {
+  for (const [col, x] of centralStreets.entries()) {
     part('signal', x - 8.6, 3, z + 8.8, 0.35, 6, 0.35)
     part('light', x + 8.5, 3.3, z + 32, 0.28, 6.6, 0.28)
     if (x === city.east) continue
@@ -358,40 +359,45 @@ for (const [row, z] of northAvenues.entries()) {
 for (let i = firstNorth; i < buildings.length; i++) interior(i)
 // Cut the hatch from the existing roof tiles in place. The original tile only
 // shrinks, so its grid cells still cover it. Append all new IDs after the old map.
-const roofs = parts.filter((p) => p.kind === 'roof')
-const lastFlights = parts.filter((p) => p.kind === 'stairs' && p.level === buildings[p.building].floors - 2)
 export const roofHatches: Box[] = []
-for (const flight of lastFlights) {
-  const { x, z, w, d, style, building } = flight
-  const level = flight.level + 1
-  const height = storey + 0.34
-  roofHatches[building] = { x, z, w, d, y: ladders[building].top - 0.17, h: 0.34 }
-  part('stairs', x, level * storey + height / 2, z, w, height, d, style, level, 0, building)
-  for (const tile of roofs) {
-    if (tile.building !== building) continue
-    const left = tile.x - 2,
-      right = tile.x + 2,
-      top = tile.z - 2,
-      bottom = tile.z + 2
-    const x0 = Math.max(left, x - w / 2),
-      x1 = Math.min(right, x + w / 2)
-    const z0 = Math.max(top, z - d / 2),
-      z1 = Math.min(bottom, z + d / 2)
-    if (x0 >= x1 || z0 >= z1) continue
-    let first = true
-    function keep(a: number, b: number, c: number, e: number) {
-      if (b - a < 0.001 || e - c < 0.001) return
-      const piece = { x: (a + b) / 2, z: (c + e) / 2, w: b - a, d: e - c }
-      if (first) Object.assign(tile, piece)
-      else part('roof', piece.x, tile.y, piece.z, piece.w, tile.h, piece.d, style, tile.level, 0, building)
-      first = false
+function cutHatches(panels: Part[]) {
+  const roofs = panels.filter((p) => p.kind === 'roof')
+  const lastFlights = panels.filter(
+    (p) => p.kind === 'stairs' && p.level === buildings[p.building].floors - 2,
+  )
+  for (const flight of lastFlights) {
+    const { x, z, w, d, style, building } = flight
+    const level = flight.level + 1
+    const height = storey + 0.34
+    roofHatches[building] = { x, z, w, d, y: ladders[building].top - 0.17, h: 0.34 }
+    part('stairs', x, level * storey + height / 2, z, w, height, d, style, level, 0, building)
+    for (const tile of roofs) {
+      if (tile.building !== building) continue
+      const left = tile.x - 2,
+        right = tile.x + 2,
+        top = tile.z - 2,
+        bottom = tile.z + 2
+      const x0 = Math.max(left, x - w / 2),
+        x1 = Math.min(right, x + w / 2)
+      const z0 = Math.max(top, z - d / 2),
+        z1 = Math.min(bottom, z + d / 2)
+      if (x0 >= x1 || z0 >= z1) continue
+      let first = true
+      function keep(a: number, b: number, c: number, e: number) {
+        if (b - a < 0.001 || e - c < 0.001) return
+        const piece = { x: (a + b) / 2, z: (c + e) / 2, w: b - a, d: e - c }
+        if (first) Object.assign(tile, piece)
+        else part('roof', piece.x, tile.y, piece.z, piece.w, tile.h, piece.d, style, tile.level, 0, building)
+        first = false
+      }
+      keep(left, x0, top, bottom)
+      keep(x1, right, top, bottom)
+      keep(x0, x1, top, z0)
+      keep(x0, x1, z1, bottom)
     }
-    keep(left, x0, top, bottom)
-    keep(x1, right, top, bottom)
-    keep(x0, x1, top, z0)
-    keep(x0, x1, z1, bottom)
   }
 }
+cutHatches(parts)
 // Closed loop. Each carriage samples the same path at its own distance.
 const radius = 24,
   west = -388,
@@ -441,22 +447,22 @@ export function railPose(distance: number, span = 1) {
 // Use the same grove positions for instancing and sticky projectile contacts.
 const treeRandom = random(470)
 export const groves: (Point & { scale: number })[][] = []
-// Scattered groves keep the fields open and let distant trees be culled together.
-for (let i = 0; i < 60; i++) {
-  const cx = bounds.west + 26 + treeRandom() * (mapWidth - 76)
-  const cz = bounds.north + 26 + treeRandom() * (mapDepth - 52)
+// Keep the 172 trunk IDs between the original panels and tower additions.
+for (let i = 0; i < 43; i++) {
   const grove = []
-  for (let j = 0; j < 11; j++) {
-    const x = cx + (treeRandom() - 0.5) * 46,
-      z = cz + (treeRandom() - 0.5) * 46
-    if (x > -422 && z > city.north - 22 && z < 141) continue
-    if (Math.abs(x - city.west) < 14 || (x < city.west && Math.abs(z - city.north) < 14)) continue
-    const dx = Math.max(circuit.west - x, x - circuit.east) + circuit.radius
-    const dz = Math.max(circuit.north - z, z - circuit.south) + circuit.radius
-    if (Math.abs(Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) - circuit.radius) < 14) continue
+  for (let j = 0; j < 4; j++) {
+    const inset = 5 + treeRandom() * 10
+    const along = i + treeRandom()
+    const x = i < 17 ? bounds.west + inset : city.west + (((along - 17) % 13) * -city.west) / 13
+    const z =
+      i < 17
+        ? bounds.north + (along * mapDepth) / 17
+        : i < 30
+          ? bounds.north + inset
+          : bounds.south - inset
     grove.push({ x, y: ground(x, z) - 0.39, z, scale: 0.52 + treeRandom() * 1.3 })
   }
-  if (grove.length) groves.push(grove)
+  groves.push(grove)
 }
 
 // Append trunks after all legacy panel IDs. Their collision shape, removal
@@ -503,6 +509,25 @@ raiseTower(24, 11)
 raiseTower(41, 16)
 raiseTower(48, 13)
 raiseTower(50, 10)
+
+// Append the new blocks after every legacy ID. Leave the railway,
+// the existing shops and the sloping junctions clear.
+const firstExtension = buildings.length
+const firstPanel = parts.length
+for (const [col, x] of streets.slice(0, -1).entries()) {
+  for (const [row, z] of avenues.slice(0, -1).entries()) {
+    if (x >= -318 && z >= -255 && z < 87) continue
+    const cx = x + 26.5
+    const cz = z === 87 ? 111 : (z + avenues[row + 1]) / 2
+    if (z === -84 || (z === 87 && x >= -159)) continue
+    if (hills.some((h) => Math.hypot(cx - h.x, cz - h.z) < h.radius + 16)) continue
+    const style = (row + col * 3) % 6
+    building(cx, cz, 5, z === 87 || z === -312 ? 3 : 5, 3 + ((row + col) % 4), style)
+    for (const side of x === city.west ? [1] : [-1, 1]) part('palm', cx + side * 16, 3.4, cz - 6, 0.55, 6.8, 0.55, style % 4)
+  }
+}
+for (let id = firstExtension; id < buildings.length; id++) interior(id)
+cutHatches(parts.slice(firstPanel))
 
 export const buildingParts = buildings.map(() => [] as Part[])
 for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)

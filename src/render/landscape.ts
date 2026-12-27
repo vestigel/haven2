@@ -4,7 +4,6 @@ import { opening, inTunnel } from '../shared/subway.ts'
 import {
   avenues,
   buildings,
-  circuit,
   city,
   mapWidth,
   mapDepth,
@@ -80,35 +79,6 @@ export function streetTexture(size: number, map = false) {
     }
     ctx.restore()
   }
-  // The outer road loops back to Ocean Drive. Three junctions lead into town.
-  ctx.save()
-  ctx.beginPath()
-  const { west, north, east, south, radius } = circuit
-  ctx.roundRect(west, north, east - west, south - north, radius)
-  ctx.moveTo(city.west, north)
-  ctx.lineTo(city.west, south)
-  ctx.moveTo(west, city.north)
-  ctx.lineTo(city.west, city.north)
-  function stroke(color: string, width: number) {
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
-    ctx.stroke()
-  }
-  if (!map) {
-    stroke('#a9a582', 18)
-    stroke('#f6ecdb', 15.4)
-  }
-  stroke(asphalt, 14.6)
-  ctx.setLineDash([4, 5])
-  stroke('#ffc554', 0.34)
-  ctx.restore()
-  for (const [x, z] of [
-    [city.west, north],
-    [city.west, south],
-    [west, city.north],
-  ])
-    rect(asphalt, x - 7.3, z - 7.3, 14.6, 14.6)
-
   for (const x of streets) road(x, city.north, depth, 0)
   for (const z of avenues) road(city.west, z, width, -Math.PI / 2)
   for (const x of streets)
@@ -116,13 +86,7 @@ export function streetTexture(size: number, map = false) {
       ctx.save()
       ctx.translate(x, z)
       rect(asphalt, -8.1, -8.1, 16.2, 16.2)
-      const through = x === city.west || x === city.east
-      const approaches = [
-        through || z < city.south,
-        x > city.west || z === city.north,
-        through || z > city.north,
-        x < city.east,
-      ]
+      const approaches = [z < city.south, x > city.west, z > city.north, x < city.east]
       for (const present of approaches) {
         if (present) {
           rect(asphalt, -7.78, 7.7, 15.56, 3.3)

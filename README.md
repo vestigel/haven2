@@ -14,7 +14,7 @@ Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, ve
 
 ## Play together
 
-Open **Online** or **Solo** in the top bar to see everyone’s name and kill count. Names appear above characters. When you kill another player, you each see the other’s name. Your total counts player kills since joining and survives respawns. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. The player list updates as people join and leave. If the connection drops or the room is full, the game retries that room automatically. Choose **Play solo** on the retry screen to start a separate local city.
+Open **Online** or **Solo** in the top bar to see everyone’s name and kill count. Names appear above other players. Players and drones are visible up to 190 meters away. When you kill another player, you each see the other’s name. Your total counts player kills since joining and survives respawns. Pick a name and one of eight skin tones, then choose **Save and rejoin** to remember them in this browser. You can also copy an invite in a multiplayer room. **New room** gives your group its own city. Each room supports eight players, and anyone with the link can join. The default room is `ocean`. Use [Solo](https://haven2.port-haven.workers.dev/?room=solo) for a fresh local world. Check the status in the upper right. The player list updates as people join and leave. If the connection drops or the room is full, the game retries that room automatically. Choose **Play solo** on the retry screen to start a separate local city.
 
 | Action | Computer | Phone |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Open **Online** or **Solo** in the top bar to see everyone’s name and kill cou
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
 
-Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons while moving. In a car, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
+Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons while moving. In a car, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
 
 Three diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. Two cyan **Jetstreams** start on southern Ocean Drive. Each has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down.
 
@@ -49,9 +49,9 @@ Explosions and trains destroy building blocks. Tanks can drive through walls. Bu
 
 Six towers around the city have 10 to 16 storeys. Remove enough supports along one side and the storeys above tip toward the gap. Taking out all the supports at once drops the building straight down. Falling panels can hit people and vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
 
-Buildings finish repairing 10 minutes after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
+Buildings finish repairing one minute after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
 
-Ocean Drive continues into a loop through the rolling fields. The playable island spans 576 by 640 meters. The 318 by 342 meter street grid includes the North Quarter and runs west past Central Station. Open the map to see the roads back into town.
+The 424 by 513 meter street grid spans most of the 512 by 576 meter island. Look for hills at the northern and western junctions. A narrow, flat green strip borders the outer roads.
 
 Slot 3 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
 
@@ -69,7 +69,7 @@ Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadou
 
 ## Central Station
 
-Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. When a derailed carriage meets the track, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
+Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. The train stays derailed for 30 seconds before returning to service. If a carriage is touching the track then, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
 
 ## Development
 

@@ -42,10 +42,15 @@ function setup() {
   return { s, p, input, ticks, bomb }
 }
 
-test('the street grid doubles northward on a smaller island with stable panel IDs', () => {
-  assert.deepEqual([mapWidth, mapDepth], [576, 640])
-  assert.equal((city.east - city.west) * (city.south - city.north), 2 * 318 * 171)
-  assert.ok(buildings.filter((b) => b.z < -100).length >= 18)
+test('the street grid expands on a smaller island with stable panel IDs', () => {
+  assert.deepEqual([mapWidth, mapDepth], [512, 576])
+  assert.equal((city.east - city.west) * (city.south - city.north), 424 * 513)
+  assert.ok(buildings.some((b) => b.x < -318))
+  assert.ok(buildings.some((b) => b.z < -300))
+  for (const b of buildings) {
+    for (const x of [b.x - b.w / 2, b.x + b.w / 2])
+      for (const z of [b.z - b.d / 2, b.z + b.d / 2]) assert.equal(surface(x, z, [], 1), 0)
+  }
   assert.equal(parts[6807].building, 34)
   assert.ok(buildings.filter((b) => b.x < -159).length >= 17)
   const { s } = setup()
@@ -109,7 +114,7 @@ test('train stops below the grid, waits for riders and departs after reload', ()
     assert.equal(b.vx, 0)
     assert.ok(b.x - b.d / 2 > station.west && b.x + b.d / 2 < station.east)
   }
-  for (const x of streets.filter((x) => x < tunnel.east)) {
+  for (const x of streets.filter((x) => x > tunnel.west && x < tunnel.east)) {
     assert.equal(surface(x, line.z, [], 1), 0)
     assert.ok(surface(x, line.z, [], engine.y) <= -11)
   }
@@ -151,7 +156,7 @@ test('cars can drive through Central Station in both directions without hitting 
     input.move = 1
     for (let i = 0; i < 300 && (exit - car.x) * dir > 0; i++) {
       s.step()
-      assert.equal(car.hp, 100, `unexpected damage at x=${car.x}`)
+      assert.equal(car.hp, 150, `unexpected damage at x=${car.x}`)
       assert.ok(car.vx * dir > 0)
       if (car.x > tunnel.west && car.x < tunnel.east) assert.ok(car.y < tunnel.ceiling)
     }

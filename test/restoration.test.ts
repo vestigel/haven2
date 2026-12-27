@@ -32,6 +32,7 @@ test('a collapsed building carries people, vehicles, cargo and pickups verticall
   const { s, p, scene, sync } = room()
   const { x, z } = buildings[0]
   const roof = ladders[0].top
+  assert.equal(BUILDING_RESET, 60_000)
   const until = s.now + BUILDING_RESET
   for (const panel of buildingParts[0]) if (panel.kind === 'wall' && !panel.level) s.breakPart(panel, 'blast')
   s.resolveSupport()

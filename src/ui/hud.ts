@@ -600,12 +600,15 @@ export class Hud {
       used = new Set<string>()
     for (const b of s.bodies.values()) {
       if (!b.hp || (b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'boss')) continue
-      if (b === p && (isVehicle(ride) || dist(view.position, p) < 2.35)) continue
-      if (dist(p, b) >= (b.kind === 'drone' ? 50 : 95) || obscured(s.clouds, view.position, b, roomTime))
+      if (b === p) continue
+      if (
+        dist(p, b) >= (b.kind === 'drone' ? 100 : b.kind === 'player' ? 190 : 95) ||
+        obscured(s.clouds, view.position, b, roomTime)
+      )
         continue
       const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
       if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
-      if (b.kind === 'player' && b !== p && !opponentVisible(s, p, view.position, b)) continue
+      if (b.kind === 'player' && !opponentVisible(s, p, view.position, b)) continue
       const id = 'tag' + b.id
       used.add(id)
       let tag = document.getElementById(id)
@@ -619,13 +622,12 @@ export class Hud {
       tag.style.left = (1 + v.x) * 50 + '%'
       tag.style.top = (1 - v.y) * 50 + '%'
       tag.classList.toggle('target', b === lock)
-      tag.classList.toggle('self', b === p)
       const text =
         b.kind === 'drone'
           ? b.target === p.id
             ? '⚠ INCOMING'
             : 'DRONE'
-          : b.kind === 'player' && b !== p
+          : b.kind === 'player'
             ? b.name + ' · ' + score(b.kills)
             : b.name
       if (tag.firstChild!.nodeValue !== text) tag.firstChild!.nodeValue = text

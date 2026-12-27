@@ -35,7 +35,7 @@ try {
   await page.locator('#name').press('Enter')
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   const cursor = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).cursor)
-  await page.locator('#labels .self').filter({ hasText: 'Pilot' }).waitFor()
+  assert.equal(await page.locator('#labels').getByText('Pilot').count(), 0)
   const rect = await page.locator('#reticle').boundingBox()
   await page.mouse.move(450, 270)
   await page.mouse.click(450, 270)

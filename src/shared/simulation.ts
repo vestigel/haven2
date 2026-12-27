@@ -34,7 +34,6 @@ import {
   buildingParts,
   buildings,
   city,
-  circuit,
   northAvenues,
   initialDistance,
   westStreets,
@@ -66,6 +65,8 @@ import {
   crushed,
   isVehicle,
   BUILDING_RESET,
+  CAR_HP,
+  DERAIL_MS,
   LOOSE_BLOCK_MS,
   TANK_BLAST,
   type Nuke,
@@ -153,7 +154,7 @@ export class Simulation implements SceneState {
   train: Body[] = []
   constructor(now = Date.now(), save?: Save) {
     this.now = now
-    if (save && [1, 2, 3, 4].includes(save.version)) {
+    if (save && [1, 2, 3, 4, 5].includes(save.version)) {
       this.seq = save.seq
       this.clouds = save.clouds?.slice() ?? []
       if (save.marshalDrop) {
@@ -171,12 +172,14 @@ export class Simulation implements SceneState {
       this.distance = save.version === 1 ? initialDistance : save.distance
       this.stationUntil = save.stationUntil ?? 0
       this.derailed = save.derailed
+      if (save.version < 5 && this.derailed) this.derailed += DERAIL_MS - 23_000
       // Older maps could have more panels. Keep valid damage and loose blocks
       // without forwarding orphaned references to the renderer.
       this.removed = new Map(save.removed.filter(([id]) => parts[id]))
-      if (save.version < 3) {
+      if (save.version < 5) {
+        const previousReset = save.version < 3 ? RESET : 600_000
         for (const [id, until] of this.removed)
-          if (parts[id]?.building >= 0) this.removed.set(id, until - RESET + BUILDING_RESET)
+          if (parts[id]?.building >= 0) this.removed.set(id, until - previousReset + BUILDING_RESET)
       }
       this.craters = save.craters
       this.covers = save.covers?.filter((id) => buildings[id]) ?? []
@@ -187,6 +190,7 @@ export class Simulation implements SceneState {
         // Keep ground contact for timed panels so reloading doesn't restart their countdown.
         // Other bodies recheck contact in case the terrain changed.
         if (b.kind !== 'block' || parts[b.source].building < 0 || !b.until) b.grounded = false
+        if (save.version < 5 && b.kind === 'car' && b.hp) b.hp *= CAR_HP / 100
         b.boosting = false
         // Older rooms had free-roaming NPCs with no route. Upgrade them in place.
         // Clear old spawn positions that overlap the shop ladder and a palm.
@@ -257,7 +261,7 @@ export class Simulation implements SceneState {
     // The southern straight gives the Comet room to reach top speed.
     const fleet = [...this.bodies.values(), ...this.replacements]
     for (const [style, count, yaw, spots] of [
-      [COMET, 1, -Math.PI / 2, [-60, -70, -80, -90, -100].map((x) => [x, circuit.south])],
+      [COMET, 1, -Math.PI / 2, [-60, -70, -80, -90, -100].map((x) => [x, city.south])],
       [JETSTREAM, 2, Math.PI, [54, 120, 130, 140, 150].map((z) => [-6, z])],
     ] as const) {
       let remaining = count - fleet.filter((b) => b.kind === 'car' && b.style === style).length
@@ -289,7 +293,7 @@ export class Simulation implements SceneState {
     for (const [i, x] of streets.entries()) {
       for (const [j, z] of northAvenues.entries()) {
         const side = (i + j) % 2 ? -1 : 1
-        const spot = { x: x + side * 6, y: 0.74, z: z + 24 }
+        const spot = { x: x + side * 6, y: ground(x + side * 6, z + 24) + 0.74, z: z + 24 }
         if (!clear(this, spot, 2)) continue
         const car = this.create('car', spot.x, spot.y, spot.z, 2, CAR_HEIGHT, 4.45, (i + j) % 7)
         car.yaw = side === 1 ? 0 : Math.PI
@@ -343,7 +347,7 @@ export class Simulation implements SceneState {
     return {
       bodies,
       replacements,
-      version: 4,
+      version: 5,
       clouds: this.clouds.slice(),
       marshalDrop: this.marshalDrop,
       thrownTrain: this.thrownTrain,
@@ -661,7 +665,7 @@ export class Simulation implements SceneState {
         const z = city.north + this.rng() * (city.south - city.north)
         if (Math.abs(z + 46) < 7 || avenues.some((a) => Math.abs(a - z) < 12)) continue
         const height = b.kind === 'car' ? CAR_HEIGHT : b.h
-        next = body(b.id, b.kind, x, height / 2, z, b.w, height, b.d, b.style)
+        next = body(b.id, b.kind, x, ground(x, z) + height / 2, z, b.w, height, b.d, b.style)
         next.yaw = side > 0 ? 0 : Math.PI
       }
       if (
@@ -923,12 +927,13 @@ export class Simulation implements SceneState {
         a.z -= nz * 0.2 * mass
         const impact = b.kind === 'player' ? (toward >= 12 && speed > 0 ? toward : 0) : speed
         if (impact > 6) {
-          this.hurt(b, impact * (mass === 1 ? 2.4 : 6), a.owner)
+          const carCollision = a.kind === 'car' && b.kind === 'car'
+          if (!carCollision) this.hurt(b, impact * (mass === 1 ? 2.4 : 6), a.owner)
           if (mass === 1) {
             this.fx('crash', a, 1, void 0, speed > 18 ? 'crash_heavy' : void 0)
             a.spin += Math.sin(yaw - a.yaw) * speed * 0.22
             b.spin -= Math.sin(yaw - b.yaw) * speed * 0.22
-            this.hurt(a, speed * 2.4, b.owner)
+            if (!carCollision) this.hurt(a, speed * 2.4, b.owner)
           } else b.vy = impact * 0.47
         }
       }

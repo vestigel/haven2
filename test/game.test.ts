@@ -11,7 +11,7 @@ import {
   railAt,
   railPose,
   railOffset,
-  circuit,
+  city,
   parts,
   bounds,
   wedges,
@@ -46,9 +46,8 @@ test('a closed rail loop crosses the city and passes under solid ground', () => 
   }
   assert.ok(underground > 450)
 })
-test('rail grade and bank match both rails over the hills and descend beneath the city', () => {
-  let inclined = 0,
-    banked = 0
+test('rail grade and bank match both rails on the subway descent', () => {
+  let inclined = 0
   for (let d = 0; d < loop; d++) {
     const pose = railPose(d)
     for (const side of [-1, 1]) {
@@ -59,11 +58,10 @@ test('rail grade and bank match both rails over the hills and descend beneath th
     }
     if (inTunnel(pose.x, pose.z)) assert.ok(pose.y <= -11)
     if (Math.abs(pose.pitch) > 0.02) inclined++
-    if (Math.abs(pose.roll) > 0.04) banked++
   }
-  assert.ok(inclined > 30 && banked > 60)
+  assert.ok(inclined > 30)
   const { s, ticks } = game()
-  s.distance = 605
+  s.distance = 30
   ticks(1)
   const bed = railPose(s.distance, 9)
   assert.ok(Math.abs(bed.pitch) > 0.02)
@@ -71,17 +69,15 @@ test('rail grade and bank match both rails over the hills and descend beneath th
   assert.equal(s.train[0].roll, bed.roll)
   assert.equal(s.train[0].y, bed.y + 2)
 })
-test('the road circuit stays inland and the outer fields roll gradually', () => {
-  assert.ok(bounds.west < circuit.west - 50 && bounds.east > circuit.east + 50)
-  assert.ok(bounds.north < circuit.north - 50 && bounds.south > circuit.south + 50)
-  const hills = []
-  for (let z = bounds.north + 1; z < bounds.south; z++) {
-    const h = ground(circuit.west, z)
-    hills.push(h)
-    assert.ok(Math.abs(h - ground(circuit.west, z - 1)) < 0.5)
-    assert.ok(Math.abs(2 * h - ground(circuit.west, z - 1) - ground(circuit.west, z + 1)) < 0.02)
-  }
-  assert.ok(Math.max(...hills) - Math.min(...hills) > 15)
+test('the narrow green perimeter is flat and hills stay inside the grid', () => {
+  for (const gap of [city.west - bounds.west, city.north - bounds.north, bounds.south - city.south])
+    assert.ok(gap - 12 >= 16 && gap - 12 <= 24)
+  for (let z = bounds.north; z <= bounds.south; z += 2)
+    for (let x = bounds.west; x <= 30; x += 2)
+      if (x <= city.west || x >= city.east || z <= city.north || z >= city.south)
+        assert.equal(ground(x, z), 0)
+  assert.equal(ground(-371, -198), 10)
+  assert.equal(ground(-212, -312), 12)
 })
 test('train detonates cars, flings wrecks, resists damage and can be thrown', () => {
   const { s, p, ticks } = game(),
@@ -110,7 +106,9 @@ test('trampoline derails train, then it rejoins the loop', () => {
   assert.ok(s.derailed)
   ticks(120)
   assert.ok(Math.abs(e.z + 46) > 3)
-  ticks(600)
+  ticks(779)
+  assert.ok(s.derailed)
+  ticks(3)
   assert.equal(s.derailed, 0)
 })
 test('players can board and dismount a moving train without controlling its speed', () => {
@@ -139,7 +137,7 @@ test('players can board and dismount a moving train without controlling its spee
 test('chain explosions spare the shooter, deform terrain and expire on wall time', () => {
   const { s, p } = game()
   const [a, b, c] = [0, 4, 8].map((d) => s.create('car', p.x + d, 0.74, p.z, 2, 1.48, 4.45))
-  s.hurt(a, 101, p.id)
+  s.hurt(a, a.hp, p.id)
   assert.equal(p.hp, 100)
   assert.equal(b.hp, 0)
   assert.equal(c.hp, 0)
@@ -147,7 +145,7 @@ test('chain explosions spare the shooter, deform terrain and expire on wall time
   assert.ok(ground(c.x, z, s.craters) < -1)
   const reloaded = new Simulation(s.now + RESET + 1, s.save())
   assert.equal(reloaded.craters.length, 0)
-  assert.equal(reloaded.bodies.get(c.id)!.hp, 100)
+  assert.equal(reloaded.bodies.get(c.id)!.hp, 150)
   assert.notEqual(reloaded.bodies.get(c.id)!.z, z)
 })
 test('player health, infinite weapon selection and no fall or self damage', () => {
@@ -371,8 +369,8 @@ test('brief taps fire once even if both events arrive between ticks', () => {
 })
 test('loading an old room settles parked cars onto the new hills', () => {
   const { s } = game()
-  const x = -159,
-    z = -360
+  const x = -212,
+    z = -312
   Object.assign(s.bodies.get(1)!, { x, z, y: 0.74, grounded: true })
   const reloaded = new Simulation(s.now, s.save())
   reloaded.step()
@@ -380,11 +378,11 @@ test('loading an old room settles parked cars onto the new hills', () => {
   assert.ok(ground(x, z) > 10)
   assert.ok(Math.abs(car.y - ground(x, z) - 0.74) < 0.1)
 })
-test('cars keep tire contact on a gradual descent along the western road', () => {
+test('cars keep tire contact on a gradual descent in the North Hills', () => {
   const { s, p, input, ticks } = game()
   const car = s.bodies.get(1)!
-  const x = circuit.west,
-    z = 180
+  const x = -212,
+    z = -312
   Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -22, grounded: true })
   p.ride = car.id
   input.move = 0.65
@@ -397,8 +395,8 @@ test('cars keep tire contact on a gradual descent along the western road', () =>
 test('a car on a natural hill crest separates from the ground at speed', () => {
   const { s, p, ticks, input } = game()
   const car = s.bodies.get(1)!
-  const x = -385,
-    z = -319
+  const x = -212,
+    z = -304
   Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -42, grounded: true })
   input.move = 1
   p.ride = car.id
@@ -473,7 +471,7 @@ test('a shot at a wheel causes a flat, then enough damage ignites the car', () =
   assert.ok(car.tires)
   ticks(22)
   assert.ok(car.hp > 80)
-  ticks(155)
+  ticks(260)
   assert.equal(car.hp, 0)
 })
 test('a trampoline can send a live pipe bomb high enough to spare the road', () => {

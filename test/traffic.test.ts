@@ -46,7 +46,7 @@ test('traffic turns, a driver can take over, and a wreck returns to traffic afte
   s.interact(p)
   assert.equal(p.ride, car.id)
   assert.equal(car.target, 0)
-  s.hurt(car, 101, 0)
+  s.hurt(car, car.hp, 0)
   assert.equal(p.ride, 0)
   const wreck = position(car)
   s.now += 29999
@@ -58,7 +58,7 @@ test('traffic turns, a driver can take over, and a wreck returns to traffic afte
   assert.ok(dist(car, wreck) >= 35)
   assert.equal(p.held, 0)
   assert.equal(car.tires, 0)
-  assert.equal(car.hp, 100)
+  assert.equal(car.hp, 150)
   assert.ok(car.target)
   assert.ok(s.craters.length)
 })
@@ -216,7 +216,7 @@ test('legacy rooms gain the new fleet once and use the original time of destruct
   assert.equal(loaded.bodies.get(wreck.id)!.hp, 0)
   const restored = new Simulation(s.now + 30000, loaded.save())
   assert.equal(count(restored), count(s))
-  assert.equal(restored.bodies.get(wreck.id)!.hp, 100)
+  assert.equal(restored.bodies.get(wreck.id)!.hp, 150)
   assert.ok(dist(old, restored.bodies.get(wreck.id)!) >= 35)
 })
 
@@ -253,7 +253,7 @@ test('version 3 rooms retain their tanks, boss and train while adding traffic on
   const upgraded = new Simulation(10100, prior)
   for (const s of [upgraded, new Simulation(10200, upgraded.save())]) {
     const bodies = [...s.bodies.values()]
-    assert.equal(s.save().version, 4)
+    assert.equal(s.save().version, 5)
     assert.equal(bodies.filter(isTank).length, 3)
     assert.equal(s.bodies.get(tank.id)?.hp, 98000)
     assert.equal(bodies.filter((b) => b.kind === 'boss').length, 1)
@@ -264,4 +264,16 @@ test('version 3 rooms retain their tanks, boss and train while adding traffic on
     assert.equal(s.distance, prior.distance)
     assert.ok(s.nuke)
   }
+})
+
+test('a head-on collision transfers momentum without igniting damaged cars', () => {
+  const s = new Simulation(1000)
+  const a = s.create('car', 0, 0.74, -168, 2, 1.48, 4.45)
+  const b = s.create('car', 0, 0.74, -174, 2, 1.48, 4.45)
+  Object.assign(a, { hp: 1, vz: -45 })
+  Object.assign(b, { hp: 1, vz: 45, yaw: Math.PI })
+  s.step()
+  assert.ok(a.vz > 0 && b.vz < 0)
+  assert.equal(a.hp, 1)
+  assert.equal(b.hp, 1)
 })

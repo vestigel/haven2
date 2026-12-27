@@ -203,7 +203,7 @@ test('tanks drive through live cars and wrecks in either insertion order and fla
     s.restore()
     sync()
     assert.equal(scene.bodies.get(car.id)!.h, CAR_HEIGHT)
-    assert.equal(car.hp, 100)
+    assert.equal(car.hp, 150)
   }
 })
 
@@ -224,6 +224,11 @@ test('a train bounces a pedestrian player onto the roof and snaps back to the ra
   s.derailed = s.now + 18000
   const bed = railPose(700)
   Object.assign(engine, bed, { y: bed.y + 2 })
+  s.now = s.derailed - 1
+  moveTrain(s, STEP)
+  assert.ok(s.derailed)
+  Object.assign(engine, bed, { y: bed.y + 2 })
+  s.now = s.derailed
   moveTrain(s, STEP)
   assert.equal(s.derailed, 0)
   assert.ok(Math.abs(s.distance - 700) < 1)
@@ -234,6 +239,7 @@ test('a train bounces a pedestrian player onto the roof and snaps back to the ra
   moveTrain(s, STEP)
   assert.ok(s.derailed, 'street is above subway')
   Object.assign(engine, { y: railPose(stationDistance).y + 2, vy: 0 })
+  s.now = s.derailed
   moveTrain(s, STEP)
   assert.equal(s.derailed, 0)
   assert.ok(Math.abs(s.distance - stationDistance) < 1)

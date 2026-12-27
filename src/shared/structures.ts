@@ -37,8 +37,8 @@ function checkWalls(id: number, level: number, walls: Part[], load: number) {
 
   const b = buildings[id]
   // Spread the displaced load across the surviving supports. Each has
-  // reserve capacity for four extra floors' worth of its normal share.
-  let failed = load * missing > 4 * walls.length
+  // reserve capacity for eight extra floors' worth of its normal share.
+  let failed = load * missing > 8 * walls.length
   const left = new Set(walls)
   const start = ring.indexOf(walls[0])
   let gap = 0,
@@ -51,11 +51,9 @@ function checkWalls(id: number, level: number, walls: Part[], load: number) {
       continue
     }
     // A slab bridges a straight opening. Bending grows with the load and
-    // the square of the span. Losing both ends at a corner removes the
-    // cross-bracing, so even a two-panel opening there can start a fall.
+    // the square of the span. Reinforced corners bridge small gaps too.
     gap++
-    if (gap > 1 && (p.side !== ring[(start + i - 1) % ring.length].side || load * gap * gap >= 32))
-      failed = true
+    if (gap >= 4 && load * gap * gap >= 96) failed = true
     // Use the actual locations of lost supports, including the ends of
     // adjacent faces, to direct the top of the building into the opening.
     x += (p.x - b.x) / b.w

@@ -943,14 +943,6 @@ h1 {
   white-space: pre-line;
   line-height: 1.5;
 }
-#labels .self {
-  font-size: 12px;
-  padding: 2px 7px;
-  background: #1017229c;
-}
-#labels .self b {
-  display: none;
-}
 #eliminations {
   position: absolute;
   top: 29%;
