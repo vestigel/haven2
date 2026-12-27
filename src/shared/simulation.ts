@@ -8,7 +8,7 @@ import { collapse, dropPanels, climb } from './structures.ts'
 import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
-import { destroyBall, rollBall, shed } from './gravity.ts'
+import { destroyBall, rollBall } from './gravity.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
 import {
   add,
@@ -456,8 +456,7 @@ export class Simulation implements SceneState {
     cause: 'train' | 'blast' | 'crush' | 'ball' | 'normal' = 'normal',
     protectedCar = 0,
   ) {
-    if (amount <= 0) return
-    if (b.pieces) return shed(this, b, cause === 'blast' ? 3 : 1)
+    if (amount <= 0 || b.pieces) return
     if (b.kind === 'block' && parts[b.source]?.building >= 0) {
       if (cause === 'normal') return
       amount = b.hp
@@ -551,19 +550,13 @@ export class Simulation implements SceneState {
     for (const p of nearby(at.x, at.z, radius))
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
     this.resolveSupport()
-    // Resolve each ball once. A panel ejected by this blast must not take a
-    // second hit just because it was added to the world after its parent.
     const targets = [...this.bodies.values()].filter(
-      (b) => !b.holder || b.pieces || (b.kind === 'block' && !ballHolding(this, b)),
+      (b) => !b.pieces && (!b.holder || (b.kind === 'block' && !ballHolding(this, b))),
     )
     for (const b of targets) {
       if (b.kind === 'train' || b.id === protectedCar || b === at || !this.bodies.has(b.id)) continue
       if (b.kind === 'bomb' && followBomb(b, this)) continue
       const d = dist(at, b)
-      if (b.pieces) {
-        if (d < radius + b.w / 2) this.hurt(b, 1, owner, 'blast')
-        continue
-      }
       if (d >= radius) continue
       const power = 1 - d / radius
       if (source === 'car' && b.kind === 'player') continue

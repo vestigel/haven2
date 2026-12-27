@@ -13,9 +13,6 @@ const pieceDiameter = 2.6
 const maxDiameter = 3 * storey
 export const MAX_BALL_PIECES = Math.ceil((maxDiameter / pieceDiameter) ** 3)
 const speed = 48
-const shedInterval = 0.9
-// A hit on a charging ball should have time to scatter the piece clear of the beam.
-const scattered = new WeakMap<Body, number>()
 
 export function pullPart(sim: Simulation, part: Part, owner: number) {
   sim.breakPart(part, 'grab', owner)
@@ -87,7 +84,7 @@ export function gather(sim: Simulation, p: Body) {
   }
   const occupied = new Set([...sim.players()].map((q) => q.ride))
   for (const b of sim.bodies.values())
-    if (!b.holder && collectible(b) && !occupied.has(b.id) && (scattered.get(b) ?? 0) <= sim.now) consider(b)
+    if (!b.holder && collectible(b) && !occupied.has(b.id)) consider(b)
   for (const part of nearby(p.x, p.z, GRAB_RANGE, p.y, GRAB_RANGE)) {
     if (sim.removed.has(part.id)) continue
     // Strip the facade before pulling the floors out from under the player.
@@ -167,36 +164,9 @@ export function unlinkPiece(sim: Simulation, ball: Body, piece: Body) {
   else destroyBall(sim, ball)
 }
 
-function eject(sim: Simulation, ball: Body, yaw: number) {
-  const b = sim.bodies.get(ball.pieces!.at(-1)!)!
-  // Even the nearest corner of a diagonal panel must clear the pickup radius.
-  const box = hitbox(b)
-  const offset = ball.w / 2 + Math.hypot(box.w, box.d) / 2 + 0.2
-  Object.assign(b, add(ball, forward(yaw), offset))
-  b.y = Math.max(b.y, surface(b.x, b.z, sim.craters, b.y) + b.h / 2)
-  unlinkPiece(sim, ball, b)
-  if (ball.holder) scattered.set(b, sim.now + 800)
-  if (b.kind === 'npc' && b.hp) b.stun = 1.5
-  b.owner = ball.owner
-  impulse(b, yaw, 5, 3.5)
-  contain(b)
-}
-
-export function shed(sim: Simulation, ball: Body, count = 1) {
-  if (count >= ball.pieces!.length) return destroyBall(sim, ball)
-  while (count-- > 0) {
-    // Throw pieces behind the moving contact patch to avoid eating them again.
-    const side = ball.pieces!.length % 2 ? 1 : -1
-    eject(sim, ball, ball.yaw + Math.PI + side * 0.85)
-  }
-  // The hit can arrive after this tick's movement, just before a snapshot.
-  arrangePieces(sim, ball)
-}
-
 export function releaseBall(sim: Simulation, ball: Body, launch: boolean) {
   if (!launch || ball.pieces!.length < LAUNCH_PIECES) return destroyBall(sim, ball)
   ball.holder = 0
-  ball.cooldown = shedInterval
   impulse(ball, ball.yaw, speed, 0)
   sim.fx('launch', ball, 1, undefined, 'swish')
 }
@@ -230,12 +200,6 @@ function impact(sim: Simulation, ball: Body) {
 }
 
 export function rollBall(sim: Simulation, ball: Body, dt: number) {
-  ball.cooldown -= dt
-  while (ball.cooldown <= 0) {
-    shed(sim, ball)
-    if (!ball.pieces!.length) return
-    ball.cooldown += shedInterval
-  }
   const steps = Math.max(1, Math.ceil((speed * dt) / 0.8))
   const slice = dt / steps
   impact(sim, ball)

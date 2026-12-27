@@ -34,20 +34,19 @@ function setup() {
   return { s, p, fire, ticks, charge }
 }
 
-test('a rolling ball sheds a real piece without immediately collecting it again', () => {
+test('a rolling ball keeps every piece as it rolls', () => {
   const { s, p, ticks, fire, charge } = setup()
   const ball = charge()
   const width = ball.w
-  const last = s.bodies.get(ball.pieces!.at(-1)!)!
+  const ids = ball.pieces!.slice()
   fire(false)
   assert.equal(p.held, 0)
   assert.equal(ball.holder, 0)
   ticks(30)
   assert.ok(p.z - ball.z > 48)
-  assert.equal(last.holder, 0)
-  assert.ok(s.bodies.has(last.id) && last.z > ball.z)
-  assert.equal(ball.pieces!.length, LAUNCH_PIECES - 1)
-  assert.ok(ball.w < width)
+  assert.deepEqual(ball.pieces, ids)
+  for (const id of ids) assert.equal(s.bodies.get(id)?.holder, ball.id)
+  assert.equal(ball.w, width)
 })
 
 test('the hand action cancels a charge until fire is released', () => {
@@ -136,7 +135,7 @@ test('a rolling ball collects real scenery, crushes pedestrians and derails a ca
   assert.ok(s.bodies.has(ball.id))
 })
 
-test('rifle hits and explosions knock off cargo, and only moving balls replicate new transforms', () => {
+test('rifle hits and explosions leave rolling cargo intact on the server and client', () => {
   const { s, p, charge, fire, ticks } = setup()
   const ball = charge()
   const encoder = new Encoder()
@@ -153,20 +152,19 @@ test('rifle hits and explosions knock off cargo, and only moving balls replicate
   assert.equal(remote.holder, 0)
   for (const id of remote.pieces!) assert.ok(dist(view.bodies.get(id)!, s.bodies.get(id)!) < 0.05)
 
-  const width = ball.w
-  const piece = ball.pieces!.at(-1)!
+  const ids = ball.pieces!.slice()
+  const width = remote.w
   shoot(s, p, { ...idle(), pitch: 0 })
-  decode(view, encoder.snapshot(s, false))
-  assert.equal(view.bodies.get(piece)!.holder, 0)
-  assert.ok(remote.w < width && remote.w === remote.d && remote.w === remote.h)
-  assert.equal(remote.pieces!.length, LAUNCH_PIECES - 1)
-  for (const id of remote.pieces!) assert.ok(dist(view.bodies.get(id)!, s.bodies.get(id)!) < 0.05)
   s.explode({ x: ball.x, y: ball.y, z: ball.z }, 6, p.id)
-  assert.equal(ball.pieces!.length, LAUNCH_PIECES - 4)
   ticks(30)
   decode(view, encoder.snapshot(s, false))
-  assert.ok(!view.bodies.has(ball.id))
-  assert.ok(![...view.bodies.values()].some((b) => b.holder === ball.id))
+  assert.deepEqual(ball.pieces, ids)
+  assert.deepEqual(remote.pieces, ids)
+  assert.equal(remote.w, width)
+  for (const id of ids) {
+    assert.equal(view.bodies.get(id)?.holder, ball.id)
+    assert.ok(dist(view.bodies.get(id)!, s.bodies.get(id)!) < 0.05)
+  }
 })
 
 test('disconnects and room checkpoints never strand objects in a gravity ball', () => {
@@ -213,15 +211,14 @@ test('a large ball expires one minute from formation with no loose cargo on relo
   }
 })
 
-test('a lethal hit destroys the remaining charge instead of ejecting it', () => {
+test('a blast leaves a partial charge intact', () => {
   const { s, p, charge } = setup()
   const ball = charge(3)
   const ids = ball.pieces!.slice()
   s.hurt(ball, 1, p.id, 'blast')
-  assert.equal(p.held, 0)
-  assert.ok(!s.bodies.has(ball.id))
-  for (const id of ids) assert.ok(!s.bodies.has(id))
-  assert.equal(s.clouds.length, 1)
+  assert.equal(p.held, ball.id)
+  assert.deepEqual(ball.pieces, ids)
+  for (const id of ids) assert.equal(s.bodies.get(id)?.holder, ball.id)
 })
 
 test('a full ball destroys new contacts without creating loose pieces or replacing cargo', () => {
@@ -312,7 +309,7 @@ test('all four rails return the same rolling ball in multiplayer snapshots', () 
   }
 })
 
-test('a blast cannot destroy the panels it just knocked off the ball', () => {
+test('a blast leaves collected wall panels attached', () => {
   const { s, p, fire, charge } = setup()
   const ball = charge()
   fire(false)
@@ -322,7 +319,7 @@ test('a blast cannot destroy the panels it just knocked off the ball', () => {
   const panel = ball.pieces!.at(-1)!
   assert.equal(s.bodies.get(panel)?.kind, 'block')
   s.explode({ x: ball.x, y: ball.y, z: ball.z }, 10, p.id)
-  assert.equal(s.bodies.get(panel)?.holder, 0)
+  assert.equal(s.bodies.get(panel)?.holder, ball.id)
 })
 
 test('a sustained sweep gathers a car, pedestrian, palm and wall into the same sphere', () => {

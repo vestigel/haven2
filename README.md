@@ -52,7 +52,7 @@ Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a build
 
 **Hold fire in slot 4** to pull nearby wall panels, trees, vehicles, pedestrians and other objects into a ball. Sweep your aim to gather more. At five pieces the field turns green. Release fire to send it rolling in the direction you face. The colored field disappears on release. Below five, the ball stays suspended until you gather more. Press **E** or tap the hand button to destroy the ball.
 
-A rolling ball tears through buildings, wrecks vehicles, derails the train and kills any player it touches, including the shooter. It grows to 10.8 meters across, the height of three storeys. At full size it destroys objects it would otherwise pick up. It sheds one piece every 0.9 seconds and can grow back to full size. Shoot it to knock a piece loose or use an explosion to scatter several. It ricochets off the island edges at full speed and lasts up to one minute from the moment it forms, including charging time. When the ball expires or is destroyed, it and all remaining pieces vanish in a single cloud of dust. Listen for a stone rumble that gets louder as it approaches.
+A rolling ball tears through buildings, wrecks vehicles, derails the train and kills any player it touches, including the shooter. It grows to 10.8 meters across, the height of three storeys. At full size it destroys objects it would otherwise pick up. The ball keeps its cargo even when hit by gunfire or explosions. It ricochets off the island edges at full speed and lasts up to one minute from the moment it forms, including charging time. When the ball expires or is destroyed, it and all remaining pieces vanish in a single cloud of dust. Listen for a stone rumble that gets louder as it approaches.
 
 Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 
@@ -106,7 +106,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
 | Structural support, falling panels and ladder access | `src/shared/structures.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
-| Gravity ball collection, rolling contacts, growth and shedding | `src/shared/gravity.ts`, `src/render/gravity.ts` |
+| Gravity ball collection, rolling contacts and growth | `src/shared/gravity.ts`, `src/render/gravity.ts` |
 | Train schedule, carriages, riding, collisions and derailment | `src/shared/train.ts` |
 | Underground track, stairs, platform and tunnel | `src/shared/subway.ts`, `src/render/subway.ts` |
 | Sticky bomb contacts and moving targets | `src/shared/bombs.ts`, `src/shared/physics.ts` |
