@@ -71,11 +71,11 @@ const hints = [
   ]),
   tips([
     ['Hold F', 'Gather'],
-    ['E', 'Drop'],
+    ['E', 'Destroy'],
   ]),
   tips([
     ['Release F', 'Roll'],
-    ['E', 'Drop'],
+    ['E', 'Destroy'],
   ]),
 ]
 export class Hud {
@@ -216,7 +216,7 @@ export class Hud {
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
         '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
-        `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to drop it. Rolling balls kill on contact and derail trains. Shoot one to knock pieces off.</p>` +
+        `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains. Shoot one to knock pieces off.</p>` +
         '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
@@ -530,7 +530,7 @@ export class Hud {
         : ladder
           ? 'Climb ladder'
           : pieces
-            ? 'Drop ball'
+            ? 'Destroy ball'
             : p.held && !ride
               ? 'Place'
               : near?.kind === 'train'

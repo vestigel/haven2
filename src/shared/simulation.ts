@@ -8,7 +8,7 @@ import { collapse, dropPanels, climb } from './structures.ts'
 import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
-import { rollBall, shed } from './gravity.ts'
+import { destroyBall, rollBall, shed } from './gravity.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
 import {
   add,
@@ -99,6 +99,7 @@ const placements = [
 export type Save = {
   version: number
   bodies: Body[]
+  replacements?: Body[]
   removed: [number, number][]
   craters: Crater[]
   seq: number
@@ -115,6 +116,7 @@ export type Save = {
 }
 export class Simulation implements SceneState {
   bodies = new Map<number, Body>()
+  replacements: Body[] = []
   removed = new Map<number, number>()
   falling = new Map<number, number>()
   landing = new Map<number, number>()
@@ -171,7 +173,8 @@ export class Simulation implements SceneState {
           if (parts[id]?.building >= 0) this.removed.set(id, until - RESET + BUILDING_RESET)
       }
       this.craters = save.craters
-      let count = 0
+      this.replacements = save.replacements?.slice() ?? []
+      let count = this.replacements.filter((b) => b.kind === 'npc').length
       for (const b of save.bodies) {
         if (b.kind === 'drone' || b.kind === 'bomb' || (b.kind === 'block' && !parts[b.source])) continue
         // Keep ground contact for timed panels so reloading doesn't restart their countdown.
@@ -248,7 +251,8 @@ export class Simulation implements SceneState {
       [COMET, -Math.PI / 2, [-60, -70, -80, -90, -100].map((x) => [x, circuit.south])],
       [JETSTREAM, Math.PI, [54, 120, 130, 140, 150].map((z) => [-6, z])],
     ] as const) {
-      if ([...this.bodies.values()].some((b) => b.kind === 'car' && b.style === style)) continue
+      if ([...this.bodies.values(), ...this.replacements].some((b) => b.kind === 'car' && b.style === style))
+        continue
       for (const [x, z] of spots) {
         const y = ground(x, z, this.craters) + CAR_HEIGHT / 2
         if (!clear(this, { x, y, z }, 2.3)) continue
@@ -310,8 +314,26 @@ export class Simulation implements SceneState {
       this.bodies.set(n.id, n)
     }
   }
+  queueReplacement(piece: Body, queue = this.replacements) {
+    if (isVehicle(piece) || piece.kind === 'npc')
+      queue.push({ ...piece, holder: 0, hp: 0, until: this.now + RESPAWN })
+  }
   save(): Save {
+    // Balls are transient. Their cargo must never reload as loose bodies at
+    // the same coordinates. Preserve only the city's normal respawn cycle.
+    const replacements = this.replacements.map((b) => ({ ...b }))
+    const bodies: Body[] = []
+    for (const b of this.bodies.values()) {
+      if (b.kind === 'player' || b.kind === 'drone' || b.kind === 'bomb' || b.kind === 'ball') continue
+      if (ballHolding(this, b)) {
+        this.queueReplacement(b, replacements)
+        continue
+      }
+      bodies.push({ ...b, holder: 0, ride: 0, owner: 0, boosting: false })
+    }
     return {
+      bodies,
+      replacements,
       version: 4,
       clouds: this.clouds.slice(),
       marshalDrop: this.marshalDrop,
@@ -326,9 +348,6 @@ export class Simulation implements SceneState {
       derailed: this.derailed,
       removed: [...this.removed],
       craters: this.craters,
-      bodies: [...this.bodies.values()]
-        .filter((b) => b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'bomb' && b.kind !== 'ball')
-        .map((b) => ({ ...b, holder: 0, ride: 0, owner: 0, boosting: false })),
     }
   }
   create(kind: Body['kind'], x: number, y: number, z: number, w: number, h: number, d: number, style = 0) {
@@ -570,6 +589,14 @@ export class Simulation implements SceneState {
     }
   }
   restore() {
+    // Spread replacement spawn searches across ticks after a large ball expires.
+    const next = this.replacements[0]
+    if (next && next.until <= this.now) {
+      this.replacements.shift()
+      this.replace(next)
+      if (next.hp) this.bodies.set(next.id, next)
+      else this.replacements.push(next)
+    }
     if (this.clouds.length)
       this.clouds = this.clouds.filter(
         (c) => this.now - c.start < (c.building < 0 ? NUKE_DUST_MS : COLLAPSE_DUST_MS + 1000),
@@ -586,6 +613,10 @@ export class Simulation implements SceneState {
       this.craters = this.craters.filter((c) => c.until > this.now)
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
+      if (b.pieces && b.until <= this.now) {
+        destroyBall(this, b)
+        continue
+      }
       if (b.kind === 'block') {
         if (parts[b.source]?.building >= 0) {
           if (b.holder || !b.grounded || b.vy || velocity(b) >= 0.01) {

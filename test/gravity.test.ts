@@ -56,7 +56,8 @@ test('the hand action cancels a charge until fire is released', () => {
   ticks(25)
   assert.equal(p.held, 0)
   assert.ok(!s.bodies.has(ball.id))
-  for (const id of ids) assert.equal(s.bodies.get(id)!.holder, 0)
+  for (const id of ids) assert.ok(!s.bodies.has(id))
+  assert.equal(s.clouds.length, 1)
 })
 
 test('partial charges follow aim, ignore occupied and distant cars and can be topped up', () => {
@@ -171,10 +172,52 @@ test('disconnects and room checkpoints never strand objects in a gravity ball', 
   const ball = charge()
   const ids = ball.pieces!.slice()
   const saved = s.save()
-  assert.ok(!saved.bodies.some((b) => b.kind === 'ball' || b.holder))
+  assert.ok(!saved.bodies.some((b) => b.kind === 'ball' || b.holder || ids.includes(b.id)))
   s.leave(p.id)
   assert.ok(!s.bodies.has(ball.id))
-  for (const id of ids) assert.equal(s.bodies.get(id)!.holder, 0)
+  for (const id of ids) assert.ok(!s.bodies.has(id))
+  assert.equal(s.clouds.length, 1)
+})
+
+test('a large ball expires one minute from formation with no loose cargo on reload or clients', () => {
+  const { s, fire, charge } = setup()
+  const ball = charge()
+  const deadline = ball.until
+  assert.ok(deadline > s.now + 58_000 && deadline < s.now + 60_000)
+  fire(false)
+  for (let i = 0; i < 1000; i++) s.create('pad', ball.x, ball.y, ball.z, 1, 1, 1)
+  rollBall(s, ball, STEP)
+  const ids = new Set(ball.pieces!)
+  assert.equal(ids.size, 1000 + LAUNCH_PIECES)
+  const saved = s.save()
+  const reloaded = new Simulation(s.now, saved)
+  for (const id of ids) assert.ok(!reloaded.bodies.has(id))
+  s.now = deadline - 1
+  s.restore()
+  const encoder = new Encoder()
+  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  decode(view, encoder.snapshot(s, true))
+  assert.equal(view.bodies.get(ball.id)?.pieces?.length, ids.size)
+  s.now++
+  s.restore()
+  decode(view, encoder.snapshot(s, false))
+  for (const state of [s, view]) {
+    assert.ok(!state.bodies.has(ball.id))
+    for (const id of ids) assert.ok(!state.bodies.has(id))
+    assert.equal(state.clouds!.length, 1)
+    assert.equal(state.clouds![0].x, ball.x)
+  }
+})
+
+test('a lethal hit destroys the remaining charge instead of ejecting it', () => {
+  const { s, p, charge } = setup()
+  const ball = charge(3)
+  const ids = ball.pieces!.slice()
+  s.hurt(ball, 1, p.id, 'blast')
+  assert.equal(p.held, 0)
+  assert.ok(!s.bodies.has(ball.id))
+  for (const id of ids) assert.ok(!s.bodies.has(id))
+  assert.equal(s.clouds.length, 1)
 })
 
 test('rolling balls keep absorbing loose objects and map panels beyond 32 pieces', () => {
@@ -276,5 +319,16 @@ test('a sustained sweep gathers a car, pedestrian, palm and wall into the same s
   for (const block of blocks) {
     assert.ok(s.bodies.has(block.id))
     assert.ok(ball.pieces!.includes(block.id))
+  }
+  s.now = ball.until
+  s.restore()
+  assert.equal(p.held, 0)
+  for (const piece of [...blocks, car, npc]) assert.ok(!s.bodies.has(piece.id))
+  s.now += 31_000
+  s.restore()
+  s.restore()
+  for (const piece of [car, npc]) {
+    const replacement = s.bodies.get(piece.id)!
+    assert.ok(replacement.hp > 0 && !replacement.holder && dist(replacement, ball) > 25)
   }
 })

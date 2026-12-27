@@ -1,4 +1,4 @@
-import { nearby, surface, type Part } from './map.ts'
+import { buildings, nearby, surface, type Part } from './map.ts'
 import { add, forward, position, rayBox, touchesSphere } from './math.ts'
 import { contain, impulse } from './physics.ts'
 import { hitbox, isVehicle, type Body, type SceneState } from './state.ts'
@@ -7,6 +7,7 @@ import type { Simulation } from './simulation.ts'
 
 export const LAUNCH_PIECES = 5
 export const GRAB_RANGE = 28
+const ballLifetime = 60_000
 const chargeLimit = 16
 const speed = 48
 const shedInterval = 0.9
@@ -94,6 +95,7 @@ export function gather(sim: Simulation, p: Body) {
   let ball = held
   if (!ball?.pieces) {
     ball = sim.create('ball', p.x, p.y, p.z, 0, 0, 0)
+    ball.until = sim.now + ballLifetime
     ball.pieces = []
     ball.owner = ball.holder = p.id
     p.held = ball.id
@@ -128,17 +130,38 @@ export function aimBall(sim: Simulation, ball: Body, p: Body, dt: number) {
   arrangePieces(sim, ball)
 }
 
+// Remove cargo directly. Ejecting each member creates a pile of overlapping
+// colliders and repeatedly searches and resizes the same shrinking array.
+export function destroyBall(sim: Simulation, ball: Body) {
+  if (!sim.bodies.delete(ball.id)) return
+  const holder = sim.bodies.get(ball.holder)
+  if (holder?.held === ball.id) holder.held = 0
+  for (const id of ball.pieces!) {
+    const piece = sim.bodies.get(id)
+    if (!piece || piece.holder !== ball.id) continue
+    sim.bodies.delete(id)
+    sim.queueReplacement(piece)
+  }
+  ball.pieces!.length = 0
+  sim.clouds.push({
+    ...position(ball),
+    y: ball.y - ball.h / 2,
+    radius: ball.w / 2 + 1,
+    height: ball.h + 1,
+    // Use a distinct collapse dust key outside the building ID range.
+    building: buildings.length + ball.id,
+    start: sim.now,
+  })
+}
+
 // Expired parts and respawning wrecks must also leave the aggregate.
 export function unlinkPiece(sim: Simulation, ball: Body, piece: Body) {
   const ids = ball.pieces!
-  ids.splice(ids.indexOf(piece.id), 1)
+  if (ids.at(-1) === piece.id) ids.pop()
+  else ids.splice(ids.indexOf(piece.id), 1)
   piece.holder = 0
   if (ids.length) resize(ball)
-  else {
-    const p = sim.bodies.get(ball.holder)
-    if (p) p.held = 0
-    sim.bodies.delete(ball.id)
-  }
+  else destroyBall(sim, ball)
 }
 
 function eject(sim: Simulation, ball: Body, yaw: number) {
@@ -157,7 +180,8 @@ function eject(sim: Simulation, ball: Body, yaw: number) {
 }
 
 export function shed(sim: Simulation, ball: Body, count = 1) {
-  while (ball.pieces!.length && count-- > 0) {
+  if (count >= ball.pieces!.length) return destroyBall(sim, ball)
+  while (count-- > 0) {
     // Throw pieces behind the moving contact patch to avoid eating them again.
     const side = ball.pieces!.length % 2 ? 1 : -1
     eject(sim, ball, ball.yaw + Math.PI + side * 0.85)
@@ -167,12 +191,8 @@ export function shed(sim: Simulation, ball: Body, count = 1) {
 }
 
 export function releaseBall(sim: Simulation, ball: Body, launch: boolean) {
-  const count = ball.pieces!.length
+  if (!launch || ball.pieces!.length < LAUNCH_PIECES) return destroyBall(sim, ball)
   ball.holder = 0
-  if (!launch || count < LAUNCH_PIECES) {
-    for (let i = 0; i < count; i++) eject(sim, ball, (2 * Math.PI * i) / count)
-    return
-  }
   ball.cooldown = shedInterval
   impulse(ball, ball.yaw, speed, 0)
   sim.fx('launch', ball, 1, undefined, 'swish')
