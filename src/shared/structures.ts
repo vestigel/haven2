@@ -121,17 +121,24 @@ export function dropPanels(sim: Simulation, dt: number) {
   }
 }
 
+// A rising building owns its ladder before the static wall panels return.
+export function ladderTop(s: SceneState, id: number) {
+  const l = ladders[id]
+  const box = s.rising?.get(id)
+  if (!box) return l.anchors.some((anchor) => s.removed.has(anchor)) ? undefined : l.top
+  const top = box.y + box.h / 2
+  if (top > ground(l.x, l.z, s.craters) + 0.55) return top
+}
+
 export function ladderNear(s: SceneState, p: Body) {
   if (p.ride || p.held || p.ladder || p.hp <= 0) return 0
-  const index = ladders.findIndex((l) => {
+  const index = ladders.findIndex((l, id) => {
+    if (Math.abs(p.z - l.z) >= 0.85 || p.x >= l.x + 0.8 || p.x <= l.x - 1.65) return false
+    const top = ladderTop(s, id)
+    if (top === undefined) return false
     const feet = p.y - p.h / 2
-    const roof = Math.abs(feet - l.top) < 0.5
     return (
-      Math.abs(p.z - l.z) < 0.85 &&
-      p.x > l.x - (roof ? 1.65 : 0.55) &&
-      p.x < l.x + 0.8 &&
-      (roof || Math.abs(feet - ground(l.x, l.z, s.craters)) < 0.55) &&
-      !l.anchors.some((id) => s.removed.has(id))
+      Math.abs(feet - top) < 0.5 || (p.x > l.x - 0.55 && Math.abs(feet - ground(l.x, l.z, s.craters)) < 0.55)
     )
   })
   return index + 1
@@ -140,18 +147,19 @@ export function ladderNear(s: SceneState, p: Body) {
 // Automatic climbing remembers the approach axis, including strafing.
 // Players who interact directly can use the usual forward/back controls.
 export const CLIMB_SPEED = 9.6
-const climbAxes = new WeakMap<Body, { move: number; strafe: number }>()
+const climbAxes = new WeakMap<Body, { move: number; strafe: number; top: number }>()
 export function climb(s: SceneState, p: Body, i: Input, dt: number) {
   if (!p.ladder) {
     if (i.jump || p.vy > 0 || (!i.use && !i.move && !i.strafe)) return false
     const id = ladderNear(s, p)
     if (!id) return false
     const l = ladders[id - 1]
+    const top = ladderTop(s, id - 1)!
     if (i.use) {
-      climbAxes.set(p, { move: 1, strafe: 0 })
+      climbAxes.set(p, { move: 1, strafe: 0, top })
       i.use = false
     } else {
-      const direction = p.y > l.top ? -1 : 1
+      const direction = Math.abs(p.y - p.h / 2 - top) < 0.5 ? -1 : 1
       const dx = i.move * Math.sin(i.yaw) + i.strafe * Math.cos(i.yaw)
       const dz = i.strafe * Math.sin(i.yaw) - i.move * Math.cos(i.yaw)
       const fromSide =
@@ -162,30 +170,32 @@ export function climb(s: SceneState, p: Body, i: Input, dt: number) {
         dz * (l.z - p.z) >= 0
       if (dx * direction >= -0.1 && !fromSide) return false
       const scale = direction / Math.hypot(i.move, i.strafe)
-      climbAxes.set(p, { move: i.move * scale, strafe: i.strafe * scale })
+      climbAxes.set(p, { move: i.move * scale, strafe: i.strafe * scale, top })
     }
     p.ladder = id
   }
   const l = ladders[p.ladder - 1]
-  if (i.use || i.jump || l.anchors.some((id) => s.removed.has(id))) {
+  const top = ladderTop(s, p.ladder - 1)
+  if (i.use || i.jump || top === undefined) {
     p.ladder = 0
     p.vx = 4
     p.vy = i.jump ? 6 : 0
     i.jump = i.use = false
     return false
   }
-  const axis = climbAxes.get(p) ?? { move: 1, strafe: 0 }
+  const axis = climbAxes.get(p) ?? { move: 1, strafe: 0, top }
   const speed = Math.max(-1, Math.min(1, i.move * axis.move + i.strafe * axis.strafe))
   p.x = l.x
   p.z = l.z
   p.vx = p.vz = 0
   p.vy = speed * CLIMB_SPEED
-  p.y += p.vy * dt
+  p.y += top - axis.top + p.vy * dt
+  axis.top = top
   p.grounded = false
   const feet = p.y - p.h / 2
-  if ((feet >= l.top && speed > 0) || (feet <= ground(l.x, l.z, s.craters) && speed < 0)) {
+  if ((feet >= top && speed > 0) || (feet <= ground(l.x, l.z, s.craters) && speed < 0)) {
     p.x += speed > 0 ? -1.45 : 0.7
-    p.y = (speed > 0 ? l.top : ground(p.x, p.z, s.craters)) + p.h / 2
+    p.y = (speed > 0 ? top : ground(p.x, p.z, s.craters)) + p.h / 2
     p.ladder = 0
     p.vy = 0
     p.grounded = true

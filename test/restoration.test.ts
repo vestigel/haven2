@@ -1,3 +1,4 @@
+import { ladderNear } from '../src/shared/structures.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { stick } from '../src/shared/bombs.ts'
@@ -32,8 +33,7 @@ test('a collapsed building carries people, vehicles, cargo and pickups verticall
   const { x, z } = buildings[0]
   const roof = ladders[0].top
   const until = s.now + BUILDING_RESET
-  for (const panel of buildingParts[0])
-    if (panel.kind === 'wall' && !panel.level) s.breakPart(panel, 'blast')
+  for (const panel of buildingParts[0]) if (panel.kind === 'wall' && !panel.level) s.breakPart(panel, 'blast')
   s.resolveSupport()
   // Let the collapse finish before anyone arrives.
   s.falling.clear()
@@ -59,7 +59,10 @@ test('a collapsed building carries people, vehicles, cargo and pickups verticall
     s.step(STEP, until - RESTORE_MS * (1 - fraction))
     sync()
     for (const b of riders) standing(b, roof * fraction)
-    assert.deepEqual(riders.map(({ x, z }) => [x, z]), positions)
+    assert.deepEqual(
+      riders.map(({ x, z }) => [x, z]),
+      positions,
+    )
     assert.equal(driver.y, car.y + car.h / 2 - 0.35)
     assert.equal(s.nuke.y, roof * fraction + 1)
     assert.ok(Math.abs(bomb.y - bomb.h / 2 - roof * fraction) < 1e-6)
@@ -191,4 +194,42 @@ test('a crater at the terrain depth limit starts lifting immediately', () => {
   s.step()
   assert.ok(p.y - p.h / 2 > bottom)
   standing(p, ground(x, z, s.craters))
+})
+
+test('a fresh ladder carries climbers with the rising roof and reconnects after anchor damage', () => {
+  const { s, p, sync, scene } = room()
+  const l = ladders[0]
+  const input = s.inputs.get(p.id)!
+  const until = s.now + RESTORE_MS + 100
+  for (const q of buildingParts[0]) s.removed.set(q.id, until)
+  Object.assign(p, { x: l.x, z: l.z, y: p.h / 2 })
+  assert.equal(ladderNear(s, p), 0)
+  s.step(STEP, until - RESTORE_MS / 2)
+  sync(true)
+  assert.equal(ladderNear(scene, scene.bodies.get(p.id)!), 1)
+  input.use = true
+  s.player(p, input, STEP)
+  assert.equal(p.ladder, 1)
+  s.step(STEP, until - RESTORE_MS / 4)
+  assert.equal(p.ladder, 1)
+  assert.ok(Math.abs(p.y - p.h / 2 - l.top / 4) < 1e-6)
+  input.move = 1
+  for (let i = 0; i < 30 && p.ladder; i++) s.player(p, input, STEP)
+  standing(p, l.top * 0.75)
+  input.move = 0
+  s.step(STEP, until)
+  standing(p, l.top)
+  assert.equal(ladderNear(s, p), 1)
+  input.use = true
+  input.move = -1
+  for (let i = 0; i < 55 && (input.use || p.ladder); i++) s.player(p, input, STEP)
+  standing(p, 0)
+  s.breakPart(
+    buildingParts[0].find((q) => q.id === l.anchors[0])!,
+    'blast',
+  )
+  assert.equal(ladderNear(s, p), 0)
+  s.now += BUILDING_RESET
+  s.restore()
+  assert.equal(ladderNear(s, p), 1)
 })

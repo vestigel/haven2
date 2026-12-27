@@ -1,5 +1,16 @@
 import * as T from 'three'
-import { parts, buildings, storey, steps, ladderPanels, ladders, roofHatches, type Part } from '../shared/map.ts'
+import { ladderTop } from '../shared/structures.ts'
+import {
+  ground,
+  parts,
+  buildings,
+  storey,
+  steps,
+  ladderPanels,
+  ladders,
+  roofHatches,
+  type Part,
+} from '../shared/map.ts'
 import type { SceneState } from '../shared/state.ts'
 import { random, type Point } from '../shared/math.ts'
 import { Model, instances, sign } from './shapes.ts'
@@ -57,6 +68,12 @@ export function architecture(scene: T.Scene, low: boolean) {
   const templates = new Map<string, Part[]>(),
     entries: { m: T.InstancedMesh; i: number; pose: T.Matrix4 }[] = []
   const extras = new Map<number, T.Object3D>()
+  // Share an extra run of rungs down to the terrain depth limit. A blast
+  // crater can outlast the building reset by five minutes.
+  const extension = new Model()
+  for (const k of [-1, 1]) extension.box('#ffad26', 0, -4, k * 0.47, 0.11, 8, 0.11)
+  for (let y = -0.06; y > -8; y -= 0.34) extension.box('#fff1b7', 0, y, 0, 0.095, 0.075, 0.95)
+  const lower = extension.geometry()
   const blocks = buildings.map((b, id) => {
     const building = new T.Group()
     scene.add(building)
@@ -65,11 +82,14 @@ export function architecture(scene: T.Scene, low: boolean) {
     const l = ladders[id]
     const ladder = exteriorLadder(l.top).mesh(building, false)
     ladder.position.set(l.x - 0.31, 0, l.z)
+    const rungs = new T.Mesh(lower, ladder.material)
+    rungs.receiveShadow = true
+    ladder.add(rungs)
     const hatch = roofHatches[id]
     const lid = new Model()
     lid.box('#c4b9b0', hatch.x, hatch.y, hatch.z, hatch.w, hatch.h, hatch.d)
     const cover = lid.mesh(building, false)
-    return { building, far, ladder, cover }
+    return { building, far, ladder, rungs, cover }
   })
   const details: { mesh: T.InstancedMesh; full: T.BufferGeometry; simple: T.BufferGeometry }[] = []
   for (const p of parts) {
@@ -120,23 +140,26 @@ export function architecture(scene: T.Scene, low: boolean) {
   const fallingPose = new T.Matrix4()
   const damaged = new Set<number>()
   const dropping = new Set<number>()
-  return ({ removed, falling, rising, covers }: SceneState, player: Point) => {
+  return (state: SceneState, player: Point) => {
+    const { removed, falling, rising, covers } = state
     let changed = false
     damaged.clear()
     const hidden = (id: number) => removed.has(id) && !rising?.has(parts[id].building)
     for (const id of removed.keys()) if (hidden(id)) damaged.add(parts[id].building)
-    blocks.forEach(({ building, far, ladder, cover }, i) => {
+    blocks.forEach(({ building, far, ladder, rungs, cover }, i) => {
       const b = buildings[i]
       const distanceSq = (player.x - b.x) ** 2 + (player.z - b.z) ** 2
       const detailed = distanceSq < (low ? 74 : 110) ** 2 || damaged.has(i)
       building.visible = detailed
       far.visible = !detailed
-      ladder.visible = !ladders[i].anchors.some(hidden)
+      ladder.visible = ladderTop(state, i) !== undefined
       const box = rising?.get(i)
       const closed = !!box || !!covers?.includes(i)
       if (cover.visible !== closed) changed = true
       cover.visible = closed
       const offset = box ? box.y + box.h / 2 - ladders[i].top : 0
+      const l = ladders[i]
+      rungs.visible = detailed && ladder.visible && ground(l.x, l.z, state.craters) < offset
       if (building.position.y !== offset) {
         changed = true
         building.position.y = far.position.y = offset
