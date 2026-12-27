@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { contextPrompt } from '../src/ui/context.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { advanceDrop, panelPose } from '../src/shared/fall.ts'
 import { CLIMB_SPEED, dropPanels, ladderNear, unsupported } from '../src/shared/structures.ts'
@@ -54,11 +55,13 @@ test('each entrance, flight and exterior ladder can be used in both directions',
     walk(l.x, l.z, 0, 0, 0)
     for (const move of [1, -1]) {
       assert.equal(ladderNear(s, p), id + 1)
+      assert.equal(contextPrompt(s, p).prompt, 'Climb ladder')
       input.use = true
       input.move = move
       s.player(p, input, STEP)
       sync()
       assert.equal(view.bodies.get(p.id)!.ladder, id + 1)
+      assert.equal(contextPrompt(view, view.bodies.get(p.id)!).prompt, '')
       for (let n = 0; n < Math.ceil(l.top / (STEP * CLIMB_SPEED)); n++) s.player(p, input, STEP)
       assert.equal(p.ladder, 0)
       assert.ok(move > 0 ? p.x < l.x - 1 && p.y > l.top + 0.89 : p.x > l.x && p.y < 1, 'ladder ' + id)

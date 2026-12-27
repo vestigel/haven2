@@ -5,8 +5,7 @@ import { grappleTarget } from '../shared/grapple.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
 import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
-import { ladderNear } from '../shared/structures.ts'
-import { usable } from '../shared/simulation.ts'
+import { contextPrompt } from './context.ts'
 import {
   ballHolding,
   isVehicle,
@@ -562,25 +561,7 @@ export class Hud {
       $('#health b').style.width = p.hp + '%'
       $('#health span').textContent = '' + Math.ceil(p.hp)
     }
-    const ladder = ladderNear(s, p)
-    const near = ladder || p.ladder || ride || p.held ? undefined : usable(s, p)
-    const prompt = !p.hp
-      ? 'Respawning…'
-      : p.ladder
-        ? touch
-          ? 'Stick up / down'
-          : 'W / S to climb'
-        : ladder
-          ? 'Climb ladder'
-          : pieces
-            ? 'Destroy ball'
-            : p.held && !ride
-              ? 'Place'
-              : near?.kind === 'train'
-                ? 'Ride train'
-                : near?.kind === 'pad'
-                  ? 'Pick up trampoline'
-                  : ''
+    const { prompt, near } = contextPrompt(s, p)
     const ctx = $('#context')
     ctx.hidden = !prompt
     if (near && prompt && p.hp) {
