@@ -79,7 +79,7 @@ test('any missing tire disables steering, including in flight, but leaves thrott
   }
 })
 
-test('old rooms gain both models exactly once and the Comet has a clear high-speed run', () => {
+test('old rooms gain two Jetstreams and one Comet and the Comet has a clear high-speed run', () => {
   const save = new Simulation(1000).save()
   save.bodies = save.bodies.filter((b) => !isSpeedCar(b) && !isRocketCar(b))
   const s = new Simulation(2000, save)
@@ -95,12 +95,24 @@ test('old rooms gain both models exactly once and the Comet has a clear high-spe
   const saved = new Simulation(s.now, s.save())
   const fleet = [...saved.bodies.values()]
   assert.equal(fleet.filter(isSpeedCar).length, 1)
-  assert.equal(fleet.filter(isRocketCar).length, 1)
+  assert.equal(fleet.filter(isRocketCar).length, 2)
   assert.equal(saved.bodies.get(car.id)?.z, car.z)
   s.hurt(car, 200, 0)
   s.now += 30000
   s.restore()
   assert.ok(isSpeedCar(car) && car.hp === 100)
+})
+
+test('rooms with one Jetstream keep it and gain a second at a separate spot', () => {
+  const save = new Simulation(1000).save()
+  const jets = save.bodies.filter(isRocketCar)
+  assert.equal(jets.length, 2)
+  save.bodies = save.bodies.filter((b) => b.id !== jets[1].id)
+  const s = new Simulation(2000, save)
+  const restored = [...s.bodies.values()].filter(isRocketCar)
+  assert.equal(restored.length, 2)
+  assert.ok(s.bodies.has(jets[0].id))
+  assert.notDeepEqual(position(restored[0]), position(restored[1]))
 })
 
 test('Jetstream launches, pitches, turns, replicates thrust and lands on release', () => {

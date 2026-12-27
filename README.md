@@ -34,7 +34,7 @@ Open **Online** or **Solo** in the top bar to see everyone’s name and kill cou
 
 Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons while moving. In a car, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel until the ground repairs after 15 minutes.
 
-Two diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. The cyan **Jetstream** starts on southern Ocean Drive and has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down.
+Three diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. Two cyan **Jetstreams** start on southern Ocean Drive. Each has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down.
 
 Gold squares on the map mark three tanks. Drive over cars or wrecks to flatten them. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
 
@@ -60,7 +60,7 @@ Everyone spawns with all five weapons and unlimited ammo. Death keeps your loado
 
 ## Central Station
 
-Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The first rider can use **W** and **S** to change speed. The gravity gun can lift and throw an empty train. When a derailed carriage meets the track, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
+Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. When a derailed carriage meets the track, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
 
 ## Development
 

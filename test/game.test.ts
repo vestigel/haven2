@@ -113,7 +113,7 @@ test('trampoline derails train, then it rejoins the loop', () => {
   ticks(600)
   assert.equal(s.derailed, 0)
 })
-test('players can board and dismount a moving train', () => {
+test('players can board and dismount a moving train without controlling its speed', () => {
   const { s, p, input, ticks } = game(),
     e = s.train[0]
   p.x = e.x
@@ -122,6 +122,16 @@ test('players can board and dismount a moving train', () => {
   ticks(2)
   assert.equal(p.ride, e.id)
   assert.equal(p.x, e.x)
+  const start = s.distance
+  ticks(1)
+  const advance = s.distance - start
+  for (const move of [-1, 1]) {
+    input.move = move
+    const before = s.distance
+    ticks(1)
+    assert.ok(Math.abs(s.distance - before - advance) < 1e-8)
+  }
+  input.move = 0
   input.use = true
   ticks(1)
   assert.equal(p.ride, 0)

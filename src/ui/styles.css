@@ -135,7 +135,7 @@ section,
 #reticle,
 #notice,
 #context,
-#speed {
+#vehicle-status {
   position: absolute;
 }
 #place {
@@ -409,7 +409,7 @@ kbd i {
 #notice {
   top: 14%;
 }
-#speed {
+#vehicle-status {
   bottom: calc(var(--edge) + 127px);
   right: var(--edge);
   font: 400 23px Anton;
@@ -628,7 +628,7 @@ h1 {
   bottom: 26%;
   font-size: 13px;
 }
-.touch #speed {
+.touch #vehicle-status {
   bottom: 45%;
   font-size: 16px;
 }
@@ -695,7 +695,7 @@ h1 {
   .touch aside {
     top: calc(var(--top) + 64px);
   }
-  .touch #speed {
+  .touch #vehicle-status {
     top: calc(var(--top) + 134px);
     bottom: auto;
   }

@@ -137,7 +137,6 @@ export class Simulation implements SceneState {
   distance = initialDistance
   thrownTrain = false
   bossReturnsAt = 0
-  manualSpeed?: number
   nuke?: Nuke
   launchAt = 0
   nukeReady = 0
@@ -247,18 +246,19 @@ export class Simulation implements SceneState {
   specialCars() {
     // Existing rooms may already have moved or wrecked these cars.
     // The southern straight gives the Comet room to reach top speed.
-    for (const [style, yaw, spots] of [
-      [COMET, -Math.PI / 2, [-60, -70, -80, -90, -100].map((x) => [x, circuit.south])],
-      [JETSTREAM, Math.PI, [54, 120, 130, 140, 150].map((z) => [-6, z])],
+    const fleet = [...this.bodies.values(), ...this.replacements]
+    for (const [style, count, yaw, spots] of [
+      [COMET, 1, -Math.PI / 2, [-60, -70, -80, -90, -100].map((x) => [x, circuit.south])],
+      [JETSTREAM, 2, Math.PI, [54, 120, 130, 140, 150].map((z) => [-6, z])],
     ] as const) {
-      if ([...this.bodies.values(), ...this.replacements].some((b) => b.kind === 'car' && b.style === style))
-        continue
+      let remaining = count - fleet.filter((b) => b.kind === 'car' && b.style === style).length
       for (const [x, z] of spots) {
+        if (remaining <= 0) break
         const y = ground(x, z, this.craters) + CAR_HEIGHT / 2
         if (!clear(this, { x, y, z }, 2.3)) continue
         const b = this.create('car', x, y, z, 2, CAR_HEIGHT, 4.45, style)
         b.yaw = yaw
-        break
+        remaining--
       }
     }
   }

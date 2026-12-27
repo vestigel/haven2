@@ -52,7 +52,6 @@ export function bounceOntoRoof(p: Body, car: Body, now: number) {
 export function derail(sim: Simulation, carriage: Body) {
   if (sim.derailed || carriage.holder) return
   sim.derailed = sim.now + 23000
-  sim.manualSpeed = undefined
   sim.train[0].yaw += 0.56
   sim.fx('derail', carriage)
 }
@@ -71,20 +70,9 @@ export function moveTrain(sim: Simulation, dt: number) {
     sim.thrownTrain = false
   }
   const riders = [...sim.players()].filter((p) => p.hp && sim.bodies.get(p.ride)?.kind === 'train')
-  const driver = sim.derailed ? undefined : (riders.find((p) => p.id === engine.owner) ?? riders[0])
-  for (const car of sim.train) car.owner = driver?.id ?? 0
-  if (!driver) sim.manualSpeed = undefined
-  else {
-    const throttle = sim.inputs.get(driver.id)!.move
-    if (throttle) {
-      const current = sim.manualSpeed ?? Math.hypot(engine.vx, engine.vz)
-      sim.manualSpeed = clamp(current + throttle * dt * 7, 0, 32)
-      sim.stationUntil = 0
-    }
-  }
-  if (sim.manualSpeed !== undefined) {
-    sim.distance = (sim.distance + dt * sim.manualSpeed) % loop
-  } else if (!sim.derailed && sim.now >= sim.stationUntil) {
+  const owner = sim.derailed ? undefined : (riders.find((p) => p.id === engine.owner) ?? riders[0])
+  for (const car of sim.train) car.owner = owner?.id ?? 0
+  if (!sim.derailed && sim.now >= sim.stationUntil) {
     const remaining = (stationDistance - sim.distance + loop) % loop
     // Brake on approach, dwell for boarding, then accelerate out of the station.
     const approach = remaining > 0 ? Math.sqrt(4 * remaining) : TRAIN_SPEED

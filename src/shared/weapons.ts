@@ -202,7 +202,6 @@ export function hold(sim: Simulation, p: Body, b: Body) {
     if ([...sim.players()].some((q) => sim.bodies.get(q.ride)?.kind === 'train')) return
     sim.derailed = 0
     sim.thrownTrain = false
-    sim.manualSpeed = undefined
     for (const car of sim.train)
       Object.assign(car, { holder: p.id, owner: 0, grounded: false, vx: 0, vy: 0, vz: 0 })
   }

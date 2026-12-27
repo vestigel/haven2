@@ -96,6 +96,12 @@ test('train stops below the grid, waits for riders and departs after reload', ()
   input.use = true
   ticks(2)
   assert.equal(p.ride, engine.id)
+  const departure = s.stationUntil
+  input.move = 1
+  ticks(5)
+  assert.equal(s.stationUntil, departure)
+  assert.equal(s.distance, stationDistance)
+  input.move = 0
   assert.ok(camera(s, p, Math.PI / 2, -0.3).eye.y < tunnel.ceiling)
   input.use = true
   ticks(35)

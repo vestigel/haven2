@@ -54,7 +54,6 @@ const hints = [
     ['F', 'Launch'],
   ]),
   tips([
-    ['W/S', 'Speed'],
     ['E', 'Leave train'],
     ['Space', 'Jump'],
     ['F', 'Fire'],
@@ -294,7 +293,7 @@ export class Hud {
     ctx.lineWidth = 1.4
     ctx.strokeStyle = '#131f31'
     for (const b of s.bodies.values()) {
-      if (b === p || ballHolding(s, b)) continue
+      if (b === p || (!full && b.kind === 'player') || ballHolding(s, b)) continue
       if (b.pieces) {
         ctx.fillStyle = b.holder ? '#56faff' : '#ff952e'
         ctx.beginPath()
@@ -506,10 +505,8 @@ export class Hud {
         active ? 'Drone in flight' : lock ? 'Target · ' + lock.name : 'Needs another player',
       )
     }
-    const speed = ride ? Math.hypot(ride.vx, ride.vz, jet ? ride.vy : 0) : 0
     const model = jet ? 'Jetstream' : isSpeedCar(ride) ? 'Comet' : ''
-    const status = ride?.tires ? 'Steering lost' : model
-    label('#speed', ride ? (status ? status + ' · ' : '') + Math.round(speed * 3.6) + ' KM/H' : '')
+    label('#vehicle-status', ride?.tires ? 'Steering lost' : model)
     if (this.lastHealth !== p.hp) {
       if (this.lastHealth > p.hp) {
         $('#hurt').style.opacity = '1'
