@@ -17,7 +17,7 @@ export function pullPart(sim: Simulation, part: Part, owner: number) {
   sim.breakPart(part, 'grab', owner)
   const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
   b.source = part.id
-  b.until = sim.removed.get(part.id)!
+  if (part.building < 0) b.until = sim.removed.get(part.id)!
   return b
 }
 

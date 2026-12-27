@@ -62,6 +62,7 @@ import {
   crushed,
   isVehicle,
   BUILDING_RESET,
+  LOOSE_BLOCK_MS,
   TANK_BLAST,
   type Nuke,
   skinTones,
@@ -173,9 +174,10 @@ export class Simulation implements SceneState {
       let count = 0
       for (const b of save.bodies) {
         if (b.kind === 'drone' || b.kind === 'bomb' || (b.kind === 'block' && !parts[b.source])) continue
-        // Recheck contact on load. Older rooms can have parked cars or
-        // pedestrians below the new elevation of a field.
-        b.grounded = b.boosting = false
+        // Keep ground contact for timed panels so reloading doesn't restart their countdown.
+        // Other bodies recheck contact in case the terrain changed.
+        if (b.kind !== 'block' || parts[b.source].building < 0 || !b.until) b.grounded = false
+        b.boosting = false
         // Older rooms had free-roaming NPCs with no route. Upgrade them in place.
         // Clear old spawn positions that overlap the shop ladder and a palm.
         if (b.kind === 'pad' && b.x === 16 && b.z === 98) b.x = 20
@@ -184,8 +186,6 @@ export class Simulation implements SceneState {
         b.kills = b.aggressor = b.swing = 0
         contain(b)
         b.target ??= 0
-        if (save.version < 3 && b.kind === 'block' && parts[b.source]?.building >= 0)
-          b.until -= RESET - BUILDING_RESET
         if (save.version < 4) {
           // The old wreck deadline was 15 minutes and dead pedestrians had no timer.
           if (!b.hp && isVehicle(b)) b.until += RESPAWN - RESET
@@ -586,9 +586,20 @@ export class Simulation implements SceneState {
       this.craters = this.craters.filter((c) => c.until > this.now)
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
-      if (b.kind === 'block' && b.until <= this.now) {
-        if (b.holder) detachHeld(this, b)
-        this.bodies.delete(b.id)
+      if (b.kind === 'block') {
+        if (parts[b.source]?.building >= 0) {
+          if (b.holder || !b.grounded || b.vy || velocity(b) >= 0.01) {
+            b.until = 0
+            continue
+          }
+          // Older saves used the building repair deadline for loose panels.
+          if (!b.until || b.until > this.now + LOOSE_BLOCK_MS) b.until = this.now + LOOSE_BLOCK_MS
+        }
+        if (b.until <= this.now) {
+          if (b.holder) detachHeld(this, b)
+          this.bodies.delete(b.id)
+        }
+        continue
       }
       if (b.hp > 0 || b.until > this.now) continue
       if (b.kind === 'player') this.respawn(b, 5)

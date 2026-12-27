@@ -271,4 +271,10 @@ test('a sustained sweep gathers a car, pedestrian, palm and wall into the same s
     assert.ok(block && s.removed.has(block.source), kind)
     assert.ok(dist(block, ball) < ball.w / 2)
   }
+  s.now += 10_000
+  s.restore()
+  for (const block of blocks) {
+    assert.ok(s.bodies.has(block.id))
+    assert.ok(ball.pieces!.includes(block.id))
+  }
 })

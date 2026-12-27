@@ -45,6 +45,7 @@ export const isSpeedCar = (b?: Body) => b?.kind === 'car' && b.style === COMET
 export const TANK_HP = 100_000
 export const BOSS_HP = 2400
 export const BUILDING_RESET = 600_000
+export const LOOSE_BLOCK_MS = 10_000
 export const TANK_BLAST = 17
 export const NUKE_BLAST = 52
 export const NUKE_DUST_MS = 60_000

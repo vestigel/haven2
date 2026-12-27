@@ -157,6 +157,47 @@ test('a gravity gun saves the pulled block intact even as the building collapses
   assert.ok(!s.bodies.has(block.id))
 })
 
+test('a loose panel needs ten uninterrupted seconds at rest before it disappears', () => {
+  const { s, p, input, sync, view } = city()
+  Object.assign(input, { yaw: -Math.PI / 2, pitch: -0.05, weapon: 4 })
+  p.weapon = 4
+  shoot(s, p, input)
+  s.resolveSupport()
+  const block = s.bodies.get(p.held)!
+  const repair = s.now + BUILDING_RESET
+  s.now += 11_000
+  s.restore()
+  assert.equal(p.held, block.id)
+  release(s, p, true)
+  s.now += 11_000
+  s.restore()
+  assert.ok(s.bodies.has(block.id))
+
+  Object.assign(block, { grounded: true, vx: 0, vy: 0, vz: 0 })
+  s.restore()
+  s.now += 9000
+  hold(s, p, block)
+  s.restore()
+  release(s, p, false)
+  block.grounded = true
+  s.restore()
+  s.now += 9999
+  s.restore()
+  sync(true)
+  assert.ok(view.bodies.has(block.id))
+  const restored = new Simulation(s.now, s.save())
+  for (const room of [s, restored]) {
+    room.now++
+    room.restore()
+    assert.ok(!room.bodies.has(block.id))
+    assert.equal(room.removed.get(block.source), repair)
+  }
+  assert.equal(p.held, 0)
+  sync()
+  assert.ok(!view.bodies.has(block.id))
+  assert.ok(view.removed.has(block.source))
+})
+
 test('a thrown pedestrian dies on a hard landing and remains down', () => {
   const { s, p } = city()
   const n = s.create('npc', p.x, 0.87, p.z - 2, 0.68, 1.74, 0.68)
