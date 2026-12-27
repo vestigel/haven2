@@ -51,7 +51,7 @@ const load = async (touch = false, retry = false) => {
   await page.locator('#play').click()
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   if (retry && entry) {
-    assert.equal(checks, 1)
+    assert.ok(checks >= 2) // Check at startup and again before retrying.
     assert.equal(attempts, 2)
   }
   return page

@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  // Server-only releases must also invalidate the previous browser build.
+  build: {
+    rollupOptions: { output: { entryFileNames: `assets/[name]-[hash]-${Date.now().toString(36)}.js` } },
+  },
   plugins: [
     {
       name: 'haven-version',

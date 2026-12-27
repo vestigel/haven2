@@ -9,6 +9,11 @@ import { idle, type SceneState } from '../src/shared/state.ts'
 import { decode, type Packet } from '../src/shared/wire.ts'
 const origin = process.argv[2] || 'http://localhost:3000'
 const key = 'test-' + Date.now()
+const manifest = await fetch(new URL('/version.json', origin))
+// Vite's development server has no production manifest.
+const version = manifest.headers.get('content-type')?.includes('application/json')
+  ? ((await manifest.json()) as { version: string }).version
+  : 'dev'
 async function until(cond: () => unknown, label: string) {
   const start = Date.now()
   while (!cond()) {
@@ -17,9 +22,9 @@ async function until(cond: () => unknown, label: string) {
   }
 }
 async function join(name: string) {
-  const ws = new WebSocket(origin.replace('http', 'ws') + '/room/' + key + '?name=' + name + '&tone=6', {
-    origin,
-  })
+  const url = new URL('/room/' + key, origin.replace('http', 'ws'))
+  url.search = new URLSearchParams({ name, tone: '6', version }).toString()
+  const ws = new WebSocket(url, { origin })
   const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
   let id = 0
   ws.on('message', (frame) => {

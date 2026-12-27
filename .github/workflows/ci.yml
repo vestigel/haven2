@@ -44,4 +44,5 @@ jobs:
 
           npm run test:room -- "$origin"
           npm run test:browser -- "$origin/"
+          node test/update.mjs "$origin/"
           npm run test:controls -- "$origin/"

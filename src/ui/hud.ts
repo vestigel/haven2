@@ -145,7 +145,21 @@ export class Hud {
     label('#loading small', this.server.status + ' · ' + room + (retry ? ' · Retrying…' : ''))
     $('#loading a').hidden = !retry
   }
+  requireUpdate() {
+    if (document.pointerLockElement) document.exitPointerLock()
+    this.controls.paused = true
+    this.controls.reset()
+    const dialog = $<HTMLDialogElement>('#panel')
+    $('#close').hidden = true
+    $('h1').textContent = 'Haven 2 updated'
+    $('#content').innerHTML =
+      '<p>Refresh the page to play the latest version.</p><button class="primary" id="refresh">Refresh to play</button>'
+    if (!dialog.open) dialog.showModal()
+    $('#refresh').onclick = () => location.reload()
+    $('#refresh').focus()
+  }
   menu(tab: string) {
+    if (this.server.outdated) return
     const dialog = $<HTMLDialogElement>('#panel'),
       body = $('#content')
     if (this.tab === 'join') {

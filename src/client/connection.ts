@@ -1,4 +1,4 @@
-import { checkForUpdate } from './version.ts'
+import { checkForUpdate, clientVersion } from './version.ts'
 import { arrangePieces } from '../shared/gravity.ts'
 import { contain } from '../shared/physics.ts'
 import { Simulation } from '../shared/simulation.ts'
@@ -45,7 +45,36 @@ export class Connection {
   lastInput?: Input
   elapsed = 0
   lastPacket = 0
-  start() {
+  outdated = false
+  private pendingCheck?: Promise<void>
+  private requireUpdate() {
+    this.outdated = true
+    this.socket?.close()
+    this.socket = undefined
+    this.local = undefined
+  }
+  private checkVersion() {
+    if (!import.meta.env.PROD || this.outdated) return
+    return (this.pendingCheck ??= checkForUpdate().then((changed) => {
+      this.pendingCheck = undefined
+      if (changed) this.requireUpdate()
+    }))
+  }
+  watchVersion() {
+    if (!import.meta.env.PROD) return
+    const check = () => {
+      if (!document.hidden) void this.checkVersion()
+    }
+    check()
+    window.setInterval(check, 15000)
+    window.addEventListener('online', check)
+    window.addEventListener('focus', check)
+    window.addEventListener('pageshow', check)
+    document.addEventListener('visibilitychange', check)
+  }
+  async start() {
+    if (room === 'solo') await this.checkVersion()
+    if (this.outdated) return
     if (!nickname) nickname = 'Guest'
     if (room === 'solo') this.offline()
     else this.connect()
@@ -67,7 +96,9 @@ export class Connection {
         '?name=' +
         encodeURIComponent(nickname) +
         '&tone=' +
-        tone,
+        tone +
+        '&version=' +
+        encodeURIComponent(clientVersion),
     ))
     // A slow initial snapshot should retry the same room, even on a first visit.
     // Use a fresh deadline on reconnect, when the previous avatar still exists.
@@ -97,12 +128,16 @@ export class Connection {
     ws.onclose = (e) => {
       clearTimeout(watchdog)
       if (this.local || ws !== this.socket) return
+      if (e.code === 4002) return this.requireUpdate()
       this.status = e.code === 4001 ? 'Room full' : 'Reconnecting'
-      setTimeout(async () => {
-        if (this.local || ws !== this.socket) return
-        if (import.meta.env.PROD && e.code !== 4001 && (await checkForUpdate())) return
-        if (!this.local && ws === this.socket) this.connect()
-      }, e.code === 4001 ? 5000 : 1700)
+      setTimeout(
+        async () => {
+          if (this.local || ws !== this.socket) return
+          await this.checkVersion()
+          if (!this.local && ws === this.socket) this.connect()
+        },
+        e.code === 4001 ? 5000 : 1700,
+      )
     }
   }
   send(i: Input) {

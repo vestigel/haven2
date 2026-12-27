@@ -4,6 +4,8 @@
 
 ![A player standing on Ocean Drive near a yellow coupe, a ramp and the passing train](docs/ocean-drive.png)
 
+When a new release goes live, Haven 2 stops play and shows **Refresh to play**. Refreshing rejoins the same multiplayer room or starts a fresh solo world.
+
 ## Mouse and sound
 
 Click once in the world to capture the mouse. Move the mouse to turn the camera, with the crosshair fixed in the center. Click again to fire. Press **Esc** to release the mouse and use the menus. Moving with WASD or turning with the arrow keys hides the pointer even without mouse capture. Browsers without pointer lock support still accept ordinary mouse motion and the arrow keys.
@@ -75,7 +77,7 @@ The development server at [localhost:3000](http://localhost:3000/) runs Vite and
 
 ## Build and test
 
-[GitHub Actions](https://github.com/vestigel/haven2/actions/workflows/ci.yml) runs the unit tests, TypeScript check, production build and all three integration checks on pull requests and pushes to `main`. You can also select **Run workflow** to check a branch manually. The integration checks use Chromium and a local Wrangler preview on the runner. They require no Cloudflare credentials and do not deploy.
+[GitHub Actions](https://github.com/vestigel/haven2/actions/workflows/ci.yml) runs the unit tests, TypeScript check, production build and all four integration checks on pull requests and pushes to `main`. You can also select **Run workflow** to check a branch manually. The integration checks use Chromium and a local Wrangler preview on the runner. They require no Cloudflare credentials and do not deploy.
 
 To reproduce a CI failure locally, run the relevant commands below after `npm ci`.
 
@@ -90,6 +92,7 @@ The preview command starts Workers and SQLite-backed Durable Objects locally at 
 ```sh
 npm run test:room -- http://localhost:8787
 npm run test:browser -- http://localhost:8787/
+node test/update.mjs http://localhost:8787/
 npm run test:controls -- http://localhost:8787/
 ```
 

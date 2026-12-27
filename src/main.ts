@@ -49,6 +49,7 @@ const world = new World(canvas, touch)
 const server = new Connection()
 const hud = new Hud(controls, server, () => sound.toggle(), sound.muted)
 // Build the map texture before starting the multiplayer connection timeout.
+server.watchVersion()
 if (nickname) server.start()
 else hud.menu('join')
 let last = performance.now()
@@ -60,6 +61,12 @@ document.addEventListener('visibilitychange', () => {
   }
 })
 function run(now: number) {
+  if (server.outdated) {
+    sound.muted = true
+    void sound.ctx?.suspend()
+    hud.requireUpdate()
+    return
+  }
   const dt = Math.min(0.08, Math.max(0.001, (now - last) * 0.001))
   last = now
   const before = server.scene.bodies.get(server.id)
