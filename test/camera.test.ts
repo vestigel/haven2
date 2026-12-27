@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { body, camera, type SceneState } from '../src/shared/state.ts'
+import { opponentVisible } from '../src/shared/weapons.ts'
 import { buildingParts, stairSteps, storey } from '../src/shared/map.ts'
 import { dist, forward, rayBox } from '../src/shared/math.ts'
 
@@ -59,4 +60,20 @@ test('an overhead slab blocks a vehicle camera even if its normal pivot is above
   assert.ok(eye.y < slab.y - slab.h / 2)
   s.bodies.delete(3)
   assert.ok(camera(s, p, 0, -0.7).eye.y > eye.y)
+})
+
+test('opponent badges follow camera visibility as cover moves', () => {
+  const { s, p } = scene()
+  Object.assign(p, { x: 0, z: 16 })
+  const eye = { x: 0, y: 2, z: 18 }
+  const opponent = body(2, 'player', 0, 0.94, 10, 0.72, 1.88, 0.72)
+  s.bodies.set(opponent.id, opponent)
+  const visible = () => opponentVisible(s, p, eye, opponent)
+  assert.equal(visible(), true)
+
+  const wall = body(3, 'block', 0, 1, 14, 4, 2, 0.2)
+  s.bodies.set(wall.id, wall)
+  assert.equal(visible(), false)
+  wall.z = 8
+  assert.equal(visible(), true)
 })

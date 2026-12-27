@@ -20,7 +20,7 @@ import {
   type Body,
   type SceneState,
 } from '../shared/state.ts'
-import { armedBombs } from '../shared/weapons.ts'
+import { armedBombs, opponentVisible } from '../shared/weapons.ts'
 import { obscured } from '../render/clouds.ts'
 import { streetTexture } from '../render/landscape.ts'
 import { touch, type Controls } from '../client/input.ts'
@@ -560,6 +560,7 @@ export class Hud {
       if (dist(p, b) >= (b.kind === 'drone' ? 50 : 95) || obscured(s.clouds, view.position, b)) continue
       const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
       if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
+      if (b.kind === 'player' && b !== p && !opponentVisible(s, p, view.position, b)) continue
       const id = 'tag' + b.id
       used.add(id)
       let tag = document.getElementById(id)

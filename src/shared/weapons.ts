@@ -6,13 +6,24 @@ import { deployDrone } from './drones.ts'
 import type { Simulation } from './simulation.ts'
 import { add, facing, forward, position, rayBox, raySphere, type Box, type Point } from './math.ts'
 import { nearby, surface, stairSteps, parts, type Part } from './map.ts'
-import { camera, hitbox, isTank, MAX_BOMBS, type Body, type Input, type SceneState } from './state.ts'
+import { camera, hitbox, isTank, isVehicle, MAX_BOMBS, type Body, type Input, type SceneState } from './state.ts'
 import { impulse } from './physics.ts'
 
 export function focus(sim: SceneState, p: Body, i: Input, limit = 120) {
   const { eye, front } = camera(sim, p, i.yaw, i.pitch)
   return trace(sim, p, eye, front, limit)
 }
+export function opponentVisible(sim: SceneState, viewer: Body, eye: Point, target: Body) {
+  // Aim at the upper body so a floating tag cannot give away someone behind a wall.
+  const dx = target.x - eye.x,
+    dy = target.y + target.h * 0.3 - eye.y,
+    dz = target.z - eye.z
+  const d = Math.hypot(dx, dy, dz)
+  if (!d) return true
+  const hit = trace(sim, viewer, eye, { x: dx / d, y: dy / d, z: dz / d }, d).object
+  return hit === target || (isVehicle(hit) && hit.id === target.ride)
+}
+
 export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit: number) {
   let distance = limit,
     object: Body | undefined,
