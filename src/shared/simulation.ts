@@ -9,6 +9,7 @@ import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
 import { destroyBall, rollBall } from './gravity.ts'
+import { landGrapple, swing } from './grapple.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
 import {
   add,
@@ -44,6 +45,7 @@ import {
   ballHolding,
   body,
   hitbox,
+  GRAPPLE,
   idle,
   MOVE_SCALE,
   NUKE_RESPAWN,
@@ -484,6 +486,8 @@ export class Simulation implements SceneState {
         this.eliminations.push({ killer: owner, victim: b.id, killerName: killer.name, victimName: b.name })
       }
       release(this, b, false)
+      b.hook = undefined
+      b.grappleFlight = false
       b.ride = b.ladder = 0
       b.until = this.now + 2600
       return
@@ -703,20 +707,29 @@ export class Simulation implements SceneState {
     if (p.hp <= 0) return
     p.immune -= dt
     p.cooldown -= dt
+    if (p.grappleReadyAt && this.now >= p.grappleReadyAt) p.grappleReadyAt = 0
     p.weapon = i.weapon
     p.yaw = i.yaw
     p.pitch = i.pitch
     if (i.respawn) this.respawn(p, 3)
+    if (
+      p.hook &&
+      (!i.fire || p.weapon !== GRAPPLE || this.queuedFire.has(p.id) || this.removed.has(p.hook.part))
+    )
+      p.hook = undefined
     if (climb(this, p, i, dt)) {
+      landGrapple(p, this.now)
       this.queuedFire.delete(p.id)
       i.use = i.jump = i.drop = i.respawn = false
       return
     }
     if (i.use) this.interact(p)
+    if (p.held) p.hook = undefined
     if (i.drop) release(this, p, false)
     const ride = this.bodies.get(p.ride)
     if (isTank(ride)) p.weapon = 2
     if (ride) {
+      landGrapple(p, this.now)
       if (isVehicle(ride)) {
         if (isRocketCar(ride)) flyCar(ride, i.move, i.strafe, i.brake || i.jump, dt)
         else drive(ride, i.move, i.strafe, i.brake || i.jump, dt)
@@ -730,13 +743,17 @@ export class Simulation implements SceneState {
         impulse(p, i.yaw, 7, 10)
       }
     } else {
-      const dir = forward(i.yaw),
-        spd = (MOVE_SCALE * (i.sprint ? 11 : 7)) / Math.max(1, Math.hypot(i.move, i.strafe))
-      const grip = p.grounded ? 0.48 : 0.075
-      p.vx = mix(p.vx, (dir.x * i.move - dir.z * i.strafe) * spd, grip)
-      p.vz = mix(p.vz, (dir.z * i.move + dir.x * i.strafe) * spd, grip)
+      if (p.grappleFlight) swing(p, i, dt)
+      else {
+        const dir = forward(i.yaw),
+          spd = (MOVE_SCALE * (i.sprint ? 11 : 7)) / Math.max(1, Math.hypot(i.move, i.strafe))
+        const grip = p.grounded ? 0.48 : 0.075
+        p.vx = mix(p.vx, (dir.x * i.move - dir.z * i.strafe) * spd, grip)
+        p.vz = mix(p.vz, (dir.z * i.move + dir.x * i.strafe) * spd, grip)
+      }
       if (i.jump && p.grounded) p.vy = 8.8
       if (integrate(p, this, dt, () => false)) this.fx('bounce', p)
+      if (p.grounded) landGrapple(p, this.now)
     }
     updateWeapon(this, p, i, dt)
     i.use = i.jump = i.drop = i.respawn = false
@@ -872,6 +889,7 @@ export class Simulation implements SceneState {
         if (!isVehicle(b) && b.kind !== 'boss' && b.y > a.y + a.h * 0.5 + 0.43 && b.vy <= 0) {
           b.y = a.y + a.h * 0.5 + b.h * 0.5
           b.grounded = true
+          landGrapple(b, this.now)
           b.vy = 0
           continue
         }

@@ -108,10 +108,16 @@ try {
   console.log('R triggered the remote')
   await page.keyboard.press('5')
   await page.waitForSelector('#slots button:nth-child(5).active')
+  await page.keyboard.press('6')
+  await page.waitForSelector('#slots button[aria-label="Grapple gun"].active')
+  await page.keyboard.down('f')
+  await until(() => inputs.some((i) => i.weapon === 6 && i.fire))
+  await page.keyboard.up('f')
+  await until(() => inputs.at(-1)?.weapon === 6 && !inputs.at(-1).fire)
   await page.getByRole('button', { name: 'Toggle sound' }).click()
   assert.equal(await page.evaluate(() => localStorage.mute), '1')
   assert.deepEqual(errors, [])
-  console.log('Mouse released, drone selectable, sound muted')
+  console.log('Mouse released, drone selected, grapple trigger pressed and released, sound muted')
 } finally {
   await browser.close()
 }

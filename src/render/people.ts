@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { tunnel } from '../shared/subway.ts'
-import { skinTones, type Body } from '../shared/state.ts'
+import { GRAPPLE, skinTones, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 import { ground, type Crater } from '../shared/map.ts'
 
@@ -9,7 +9,15 @@ const ink = '#172136',
   white = '#fff5db'
 function gun(parent: T.Object3D, i: number) {
   const m = new Model()
-  if (i === 5) {
+  if (i === GRAPPLE) {
+    m.box(ink, 0, -0.04, 0, 0.12, 0.28, 0.14, -0.25)
+    m.box('#ffad1a', 0, 0.05, -0.12, 0.21, 0.2, 0.45)
+    m.cyl(ink, 0, 0, -0.35, 0.115, 0.26, Math.PI / 2)
+    m.cyl('#afff52', 0, 0, -0.43, 0.12, 0.045, Math.PI / 2)
+    m.cyl(ink, 0, 0.045, 0.015, 0.155, 0.29, 0, Math.PI / 2)
+    m.cyl('#afff52', 0, 0.045, 0.015, 0.104, 0.31, 0, Math.PI / 2)
+    m.cyl('#394961', 0, 0.045, 0.015, 0.055, 0.33, 0, Math.PI / 2)
+  } else if (i === 5) {
     m.box(ink, 0, 0, 0, 0.44, 0.13, 0.31)
     m.box('#4feaba', 0, 0.073, -0.03, 0.29, 0.02, 0.19)
     for (const k of [-1, 1]) m.cyl(ink, k * 0.18, 0.15, -0.12, 0.014, 0.27)
@@ -35,6 +43,43 @@ function gun(parent: T.Object3D, i: number) {
     m.box('#111827', 0, 0.207, -0.048, 0.084, 0.075, 0.109)
   }
   m.mesh(parent)
+}
+// The right shoulder is the pivot for the whole assembly. Keep the hook
+// head full size as the line spools out, even when looking away mid-swing.
+function grappleLine(weapon: T.Group, arm: T.Group, parent: T.Group) {
+  const cable = new Model()
+  cable.cyl('#cbff51', 0, 0, -0.5, 0.034, 1, -Math.PI / 2)
+  const line = cable.mesh(weapon)
+  line.position.z = -0.47
+  const claw = new Model()
+  claw.cyl(ink, 0, 0, 0.08, 0.07, 0.22, Math.PI / 2)
+  claw.cyl('#ffb423', 0, 0, 0, 0.135, 0.18, -Math.PI / 2, 0, 6, 0)
+  for (const side of [-1, 1]) {
+    claw.box(ink, side * 0.12, 0, 0.06, 0.06, 0.09, 0.26, 0, side * 1.09)
+    claw.box('#ffc434', side * 0.21, 0, 0.13, 0.055, 0.08, 0.14, 0, -side * 0.38)
+  }
+  const head = claw.mesh(weapon)
+  const delta = new T.Vector3(),
+    inverse = new T.Quaternion()
+  let reach = 0
+  return (dt: number, hook: Body['hook']) => {
+    if (hook) {
+      delta
+        .copy(hook)
+        .sub(parent.position)
+        .applyQuaternion(inverse.copy(parent.quaternion).invert())
+        .sub(arm.position)
+      const yaw = Math.atan2(-delta.x, -delta.z)
+      const pitch = Math.atan2(delta.y, Math.hypot(delta.x, delta.z))
+      reach = Math.min(reach + dt * 360, Math.max(0, delta.length() - 1.04))
+      arm.rotation.set(Math.PI / 2 + pitch, yaw, 0, 'YXZ')
+      weapon.rotation.set(pitch, yaw, 0, 'YXZ')
+      weapon.position.copy(arm.position).add(delta.setLength(0.57))
+    } else reach = 0
+    line.visible = reach > 0
+    line.scale.z = reach
+    head.position.z = -0.47 - reach
+  }
 }
 export function person(parent: T.Group, b: Body) {
   const boss = b.kind === 'boss'
@@ -128,6 +173,7 @@ export function person(parent: T.Group, b: Body) {
     bat.cyl('#ab432e', 0, 0.83, 0, 0.076, 0.055)
     bat.mesh(weapon)
   }
+  const grapple = player && b.weapon === GRAPPLE ? grappleLine(weapon, segments[4], parent) : undefined
   let phase = 0,
     rag: Ragdoll | undefined
   const base = segments.map((s) => s.position.clone())
@@ -149,7 +195,7 @@ export function person(parent: T.Group, b: Body) {
     const speed = p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
     phase += dt * Math.min(14, speed * 3.3)
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
-    const lift = Math.abs(swing) * 0.072
+    const lift = p.grappleFlight ? 0 : Math.abs(swing) * 0.072
     torso.position.y = -0.13 + lift
     head.position.y = 0.545 + lift
     head.rotation.x = p.pitch * 0.61
@@ -168,6 +214,13 @@ export function person(parent: T.Group, b: Body) {
           : swing * -k
       arm.rotation.order = 'YXZ'
       arm.rotation.y = player && !p.ladder ? (i ? 0.05 : -0.87) : 0
+      if (p.hook) {
+        leg.rotation.x = k * 0.44 - 0.35
+        if (!i) {
+          arm.rotation.x = -0.5
+          arm.rotation.y = 0
+        }
+      }
     }
     if (!player) {
       if (p.aggressor) {
@@ -181,6 +234,7 @@ export function person(parent: T.Group, b: Body) {
     weapon.position.set(0.43, 0.37 + 0.57 * Math.sin(p.pitch), -0.49 * Math.cos(p.pitch))
     weapon.rotation.x = p.pitch - 0.15
     weapon.rotation.y = -0.12
+    grapple?.(dt, p.hook)
   }
 }
 // Verlet joints. The server owns the center of mass and collisions while the

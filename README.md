@@ -29,7 +29,8 @@ Open **Online** or **Solo** in the top bar to see everyone’s name and kill cou
 | Jump, jump off a ladder or handbrake | Space | Up arrow |
 | Launch and boost the Jetstream | Hold Space | Hold Boost |
 | Climb, dive or steer in flight | W/S and A/D | Left stick |
-| Select weapon | 1–5, scroll or click a slot | Tap a slot |
+| Swing with the grapple gun in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
+| Select weapon | 1–6, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
 | Controls, rooms or respawn | Esc or menu button | Menu button |
@@ -58,7 +59,9 @@ A rolling ball tears through buildings, wrecks vehicles, derails the train and k
 
 Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones do not spawn automatically or in solo play.
 
-Everyone spawns with all five weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+Slot 6 is the **grapple gun**. On foot, aim near a roofline or a building corner. A green diamond marks the closest visible edge near the crosshair. Hold fire to hook it and steer with WASD or the left stick. Release on the rising side of the swing to carry your speed into the air. You can hook another building before you land, or switch weapons to let go and shoot in midair. Landing starts a five-second cooldown for the grapple gun. The timer appears on slot 6.
+
+Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Central Station
 
@@ -109,6 +112,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
 | Structural support, falling panels and ladder access | `src/shared/structures.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
+| Grapple targeting, cable tension, air steering and landing | `src/shared/grapple.ts` |
 | Gravity ball collection, rolling contacts and growth | `src/shared/gravity.ts`, `src/render/gravity.ts` |
 | Train schedule, carriages, riding, collisions and derailment | `src/shared/train.ts` |
 | Underground track, stairs, platform and tunnel | `src/shared/subway.ts`, `src/render/subway.ts` |
@@ -121,7 +125,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `clouds.ts`, `nuke.ts`, `traffic.ts` |
 | Vehicle models, damage states, characters and articulated ragdolls | `src/render/vehicles.ts`, `src/render/people.ts` |
-| Gameplay and replication regressions | `test/gravity.test.ts`, `test/game.test.ts`, `test/gameplay.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
+| Gameplay and replication regressions | `test/grapple.test.ts`, `test/gravity.test.ts`, `test/game.test.ts`, `test/gameplay.test.ts`, `test/city.test.ts`, `test/structures.test.ts`, `test/traffic.test.ts`, `test/driving.test.ts`, `test/camera.test.ts`, `test/room.ts`, `test/browser.mjs`, `test/controls.mjs` |
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 

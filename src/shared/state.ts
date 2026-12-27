@@ -15,7 +15,15 @@ export function displayName(name: string) {
   )
 }
 
-export const weapons = ['Assault rifle', 'Launcher', 'Pipe bomb', 'Gravity gun', 'Attack drone']
+export const weapons = [
+  'Assault rifle',
+  'Launcher',
+  'Pipe bomb',
+  'Gravity gun',
+  'Attack drone',
+  'Grapple gun',
+]
+export const GRAPPLE = 6
 export const skinTones = [
   '#ffe0c2',
   '#a9603e',
@@ -155,6 +163,9 @@ export type Body = Box & {
   aggressor: number
   swing: number
   cooldown: number
+  hook?: Point & { part: number; length: number }
+  grappleFlight: boolean
+  grappleReadyAt: number
   target: number
   stun: number
   immune: number
@@ -204,6 +215,9 @@ export function body(
     aggressor: 0,
     swing: 0,
     cooldown: 0,
+    hook: undefined,
+    grappleFlight: false,
+    grappleReadyAt: 0,
     target: 0,
     stun: 0,
     immune: 0,

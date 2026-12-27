@@ -256,6 +256,17 @@ nav button,
   top: 14px;
   left: 14px;
 }
+#hook-target {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 3px solid var(--lime);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1.5px var(--ink),
+    inset 0 0 0 1px var(--ink);
+}
 aside {
   bottom: var(--edge);
   left: var(--edge);
@@ -343,6 +354,15 @@ section {
   background: var(--lime);
   border-color: #e0ff9f;
   box-shadow: 0 2px 13px #aaff182e;
+}
+#slots button[data-cooldown] svg {
+  opacity: 0.32;
+}
+#slots button[data-cooldown]::after {
+  content: attr(data-cooldown) 's';
+  position: absolute;
+  font: 400 17px Anton;
+  letter-spacing: 0.5px;
 }
 #slots svg {
   transform: rotate(-12deg);
@@ -776,7 +796,7 @@ h1 {
     -webkit-text-stroke-width: 0.7px;
   }
 }
-#slots button:last-child svg {
+#slots button:nth-child(5) svg {
   transform: none;
 }
 #labels .target {

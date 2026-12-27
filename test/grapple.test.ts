@@ -1,0 +1,137 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { grappleTarget } from '../src/shared/grapple.ts'
+import { buildingParts, parts } from '../src/shared/map.ts'
+import { dist, position } from '../src/shared/math.ts'
+import { Simulation } from '../src/shared/simulation.ts'
+import { GRAPPLE, idle, STEP, type Input, type SceneState } from '../src/shared/state.ts'
+import { decode, Encoder } from '../src/shared/wire.ts'
+
+const cast = { ...idle(), weapon: GRAPPLE, yaw: -0.405, pitch: 0.38, fire: true }
+
+function street() {
+  const s = new Simulation(1000)
+  const p = s.bodies.get(s.join('Pilot'))!
+  // Keep the real Ocean Drive buildings, without passing traffic.
+  s.bodies.clear()
+  s.bodies.set(p.id, p)
+  Object.assign(p, { x: -1, z: 17, y: p.h / 2, grounded: true })
+  function ticks(n: number, input?: Input) {
+    if (input) s.input(p.id, { ...input })
+    for (let j = 0; j < n; j++) {
+      s.now += STEP * 1000
+      s.player(p, s.inputs.get(p.id)!, STEP)
+    }
+  }
+  return { s, p, ticks }
+}
+
+test('aim assist snaps a near miss to the visible roof rim and skips missing or blocked edges', () => {
+  const { s, p } = street()
+  Object.assign(p, { x: 1, z: 3 })
+  const aim = () => grappleTarget(s, p, -Math.PI / 2, 1)
+  const hook = aim()!
+  const tile = parts[hook.part]
+  assert.equal(tile.kind, 'roof')
+  assert.equal(tile.building, 0)
+  assert.equal(hook.x, -13)
+  assert.equal(hook.y, tile.y + tile.h / 2)
+  assert.ok(Math.abs(hook.z - tile.z) < tile.d / 2, 'snap anywhere along the edge')
+  s.removed.set(tile.id, 5000)
+  assert.notEqual(aim()?.part, tile.id)
+  for (const part of buildingParts[0]) s.removed.set(part.id, 5000)
+  assert.equal(aim(), undefined)
+  s.removed.clear()
+  s.create('block', -6, 10, 3, 1, 30, 36)
+  assert.equal(aim(), undefined)
+})
+
+test('a head-on cast at the wall carries the player up past the roof instead of stopping on the wall', () => {
+  const { p, ticks } = street()
+  Object.assign(p, { x: 1, z: 3 })
+  ticks(1, { ...cast, yaw: -Math.PI / 2, pitch: 0.05 })
+  const height = p.hook!.y
+  ticks(45)
+  assert.ok(p.hook && !p.grounded)
+  assert.ok(p.y > height && p.vy > 0)
+})
+
+test('a fixed pivot turns a dive into an upswing, then a release carries speed to the next building', () => {
+  const { s, p, ticks } = street()
+  ticks(1, cast)
+  const pivot = position(p.hook!)
+  const first = parts[p.hook!.part].building
+  ticks(35)
+  assert.ok(!p.grounded && p.vy < 0)
+  ticks(9)
+  assert.deepEqual(position(p.hook!), pivot)
+  assert.ok(p.vy > 0)
+  assert.ok(Math.abs(dist(p, pivot) - p.hook!.length) < 0.05)
+  const { vx, vz } = p
+  ticks(1, { ...cast, fire: false })
+  assert.equal(p.hook, undefined)
+  assert.equal(p.vx, vx)
+  assert.equal(p.vz, vz)
+  assert.ok(p.vy > 0 && !p.grounded)
+  assert.equal(p.grappleReadyAt, 0)
+  ticks(1, { ...cast, yaw: -0.3, pitch: 0.1 })
+  assert.notEqual(parts[p.hook!.part].building, first)
+  ticks(10)
+  ticks(1, { ...cast, weapon: 1 })
+  assert.equal(p.hook, undefined)
+  assert.ok(!p.grounded)
+  assert.ok(s.effects.some((e) => e.type === 'shot' && e.sound === 'rifle'))
+})
+
+test('misses are free and only landing starts the five-second grapple cooldown', () => {
+  const { s, p, ticks } = street()
+  ticks(1, { ...cast, yaw: Math.PI / 2 })
+  assert.equal(p.hook, undefined)
+  assert.equal(p.grappleReadyAt, 0)
+  ticks(1, idle())
+  ticks(6, cast)
+  assert.ok(p.hook)
+  ticks(1, { ...cast, fire: false })
+  ticks(1, { ...idle(), fire: true })
+  assert.ok(!p.grounded && s.effects.some((e) => e.type === 'shot'))
+  ticks(1, idle())
+  for (let j = 0; !p.grounded && j < 150; j++) ticks(1)
+  assert.ok(p.grounded)
+  const readyAt = s.now + 5000
+  assert.equal(p.grappleReadyAt, readyAt)
+  assert.equal(p.grappleFlight, false)
+  Object.assign(p, { x: -1, z: 17, y: p.h / 2, vx: 0, vz: 0 })
+  s.now = readyAt - 1
+  s.input(p.id, { ...cast })
+  s.player(p, s.inputs.get(p.id)!, STEP)
+  assert.equal(p.hook, undefined)
+  s.input(p.id, idle())
+  s.input(p.id, { ...cast })
+  s.now = readyAt
+  s.player(p, s.inputs.get(p.id)!, STEP)
+  assert.ok(p.hook)
+})
+
+test('snapshots follow attachment, loss of the supporting panel and landing', () => {
+  const { s, p, ticks } = street()
+  const encoder = new Encoder()
+  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  function sync(full = false) {
+    decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, full))))
+    return scene.bodies.get(p.id)!
+  }
+  ticks(8, cast)
+  const remote = sync(true)
+  assert.equal(remote.weapon, GRAPPLE)
+  assert.equal(remote.hook!.part, p.hook!.part)
+  assert.ok(dist(remote.hook!, p.hook!) < 0.01)
+  s.breakPart(parts[p.hook!.part], 'blast')
+  ticks(1)
+  assert.equal(sync().hook, undefined)
+  assert.ok(remote.grappleFlight && !remote.grounded)
+  ticks(100)
+  assert.ok(sync().grappleReadyAt > s.now)
+  assert.equal(remote.grappleFlight, false)
+  ticks(1, { ...idle(), respawn: true })
+  assert.equal(sync().grappleReadyAt, 0)
+})

@@ -14,6 +14,7 @@ import {
   type SceneState,
 } from './state.ts'
 
+export const GRAVITY = 19
 export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
 }
@@ -217,7 +218,7 @@ function integrateSlice(
   }
   rampFaces(b, previous, onImpact)
   if (projectile && followBomb(b, s)) return false
-  b.vy -= 19 * dt
+  b.vy -= GRAVITY * dt
   b.y += b.vy * dt
   let landingVy = 0
   let floor = surface(b.x, b.z, s.craters, b.y)

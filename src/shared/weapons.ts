@@ -3,10 +3,21 @@ import { aimBall, gather, GRAB_RANGE, LAUNCH_PIECES, pullPart, releaseBall, unli
 import { detach } from './bombs.ts'
 import { nearSubway } from './subway.ts'
 import { deployDrone } from './drones.ts'
+import { attach, grappleTarget } from './grapple.ts'
 import type { Simulation } from './simulation.ts'
 import { add, facing, forward, position, rayBox, raySphere, type Box, type Point } from './math.ts'
 import { nearby, surface, stairSteps, parts, type Part } from './map.ts'
-import { camera, hitbox, isTank, isVehicle, MAX_BOMBS, type Body, type Input, type SceneState } from './state.ts'
+import {
+  camera,
+  GRAPPLE,
+  hitbox,
+  isTank,
+  isVehicle,
+  MAX_BOMBS,
+  type Body,
+  type Input,
+  type SceneState,
+} from './state.ts'
 import { impulse } from './physics.ts'
 
 export function focus(sim: SceneState, p: Body, i: Input, limit = 120) {
@@ -234,7 +245,9 @@ export function updateWeapon(sim: Simulation, p: Body, i: Input, dt: number) {
   if (p.weapon !== 4 || fired) gravityPress.delete(p)
   if (p.weapon !== 4) {
     if (held?.pieces) release(sim, p, false)
-    if ((fired || (i.fire && p.weapon !== 5)) && p.cooldown <= 0) shoot(sim, p, i)
+    if (p.weapon === GRAPPLE) {
+      if (fired) shoot(sim, p, i)
+    } else if ((fired || (i.fire && p.weapon !== 5)) && p.cooldown <= 0) shoot(sim, p, i)
   } else if (i.use || i.drop || i.respawn) gravityPress.set(p, 'wait')
   else if ((fired || i.fire) && p.cooldown <= 0) {
     const press = gravityPress.get(p)
@@ -261,7 +274,16 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
   const ride = sim.bodies.get(p.ride)
   const tank = isTank(ride)
   const weapon = tank ? 2 : i.weapon
-  p.cooldown = tank ? 1.25 : [0.105, 0.88, 0.66, 0.32, 0.6][weapon - 1]
+  if (weapon === GRAPPLE && !p.held) {
+    if (sim.now < p.grappleReadyAt || p.hook || i.respawn) return
+    const hook = grappleTarget(sim, p, i.yaw, i.pitch)
+    if (hook) {
+      attach(p, hook, i)
+      sim.fx('throw', p)
+    }
+    return
+  }
+  p.cooldown = tank ? 1.25 : [0.105, 0.88, 0.66, 0.32, 0.6, 0.32][weapon - 1]
   if (p.held) {
     release(sim, p, !tank)
     return

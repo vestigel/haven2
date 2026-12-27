@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
-import { NUKE_BLAST, idle, isTank, STEP, type SceneState } from '../src/shared/state.ts'
+import { NUKE_BLAST, idle, isTank, STEP, weapons, type SceneState } from '../src/shared/state.ts'
 import { dist, position } from '../src/shared/math.ts'
 import { ground, buildings, nearby } from '../src/shared/map.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
@@ -72,7 +72,7 @@ test('the tank overrides every weapon and remote, with normal fire restored on e
   assert.equal(p.ride, tank.id)
   const bomb = s.create('bomb', 20, 1, 20, 0.2, 0.2, 0.2)
   bomb.owner = p.id
-  for (let weapon = 1; weapon <= 5; weapon++) {
+  for (let weapon = 1; weapon <= weapons.length; weapon++) {
     p.cooldown = 0
     s.player(p, { ...idle(), weapon, fire: true, detonate: true, pitch: 0 }, STEP)
     const rocket = [...s.bodies.values()].find((b) => b.kind === 'rocket')!

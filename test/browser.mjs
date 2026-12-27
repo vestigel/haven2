@@ -86,6 +86,8 @@ try {
   assert.notEqual(await second.locator('#stick b').evaluate((b) => b.style.transform), 'translate(0px, 0px)')
   await touch('touchEnd', [])
   log('touch weapon switched while the stick stayed engaged')
+  await second.getByRole('button', { name: 'Grapple gun' }).tap()
+  await second.waitForSelector('#slots button:nth-child(6).active')
   await second.getByRole('button', { name: 'Pipe bomb' }).tap()
   await second.locator('#fire').tap()
   await second.waitForSelector('#remote')
