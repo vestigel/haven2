@@ -52,8 +52,12 @@ function row(b: Body) {
 }
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
 type FallingSpan = { tip: Topple; drop: number; ids: number[] }
+// A room can outlive the browser build that created it. Panel IDs only
+// describe the same structure when both sides have the same tower layout.
+export const layout = [parts.length, ...buildings.map((b) => b.floors)].join('/')
 export type Packet = {
   you?: number
+  layout?: string
   nuke?: SceneState['nuke']
   marshalNuke?: SceneState['marshalNuke']
   clouds?: SceneState['clouds']
@@ -89,6 +93,7 @@ export class Encoder {
       effects: sim.effects.splice(0, 128),
       derailed: !!sim.derailed,
     }
+    if (full) packet.layout = layout
     const clouds = sim.clouds.map(cloudKey).join(',')
     if (full || clouds !== this.cloudKey) packet.clouds = sim.clouds.slice()
     this.cloudKey = clouds

@@ -4,7 +4,7 @@ import { advanceDrop } from '../shared/fall.ts'
 import { contain } from '../shared/physics.ts'
 import { Simulation } from '../shared/simulation.ts'
 import { angle, dist, mix } from '../shared/math.ts'
-import { decode, type Packet } from '../shared/wire.ts'
+import { decode, layout, type Packet } from '../shared/wire.ts'
 import {
   displayName,
   STEP,
@@ -105,8 +105,12 @@ export class Connection {
     // Use a fresh deadline on reconnect, when the previous avatar still exists.
     const watchdog = setTimeout(() => ws.close(), 12000)
     ws.onmessage = (e) => {
-      if (this.local || ws !== this.socket) return
+      if (this.local || ws !== this.socket || ws.readyState !== WebSocket.OPEN) return
       const data: Packet = JSON.parse(e.data)
+      // The edge checks the asset manifest, but a room still running the
+      // previous simulation could leave newer floors visible and intangible.
+      // Retry the room before accepting any of its world state.
+      if ((data.you || data.layout !== undefined) && data.layout !== layout) return ws.close()
       if (data.you) {
         clearTimeout(watchdog)
         this.id = data.you

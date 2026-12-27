@@ -28,6 +28,9 @@ const load = async (touch = false, retry = false) => {
     })
     await page.routeWebSocket('**/room/**', (socket) => {
       if (++attempts === 1) return socket.close({ code: 1013 })
+      // An older room may accept the browser but know only the original
+      // panel IDs. It must be retried before entering the world.
+      if (attempts === 2) return socket.send(JSON.stringify({ you: 1, create: [], update: [], gone: [] }))
       socket.connectToServer()
     })
   }
@@ -52,7 +55,7 @@ const load = async (touch = false, retry = false) => {
   await page.waitForSelector('#loading[hidden]', { state: 'attached' })
   if (retry && entry) {
     assert.ok(checks >= 2) // Check at startup and again before retrying.
-    assert.equal(attempts, 2)
+    assert.equal(attempts, 3)
   }
   return page
 }

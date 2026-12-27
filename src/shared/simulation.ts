@@ -6,7 +6,7 @@ import { cancelStrike, hideNuke, levelBuildings, updateNuke } from './nuke.ts'
 import { detach, followBomb } from './bombs.ts'
 import { inTunnel, onStairs, opening, nearSubway, tunnel } from './subway.ts'
 import { collapse, dropPanels, climb } from './structures.ts'
-import type { Topple } from './fall.ts'
+import { panelPose, strikeTime, type Topple } from './fall.ts'
 import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
@@ -215,9 +215,10 @@ export class Simulation implements SceneState {
       if (save.version < 4) this.expandFleet()
       this.specialCars()
       this.populate(count)
+      const damaged = new Set<number>()
+      for (const id of this.removed.keys()) if (parts[id].building >= 0) damaged.add(parts[id].building)
+      for (const id of damaged) collapse(this, id, true)
       this.restore()
-      for (const id of this.removed.keys()) if (parts[id]?.building >= 0) this.damaged.add(parts[id].building)
-      this.resolveSupport()
       return
     }
     for (const [x, z, c, yaw] of placements) {
@@ -552,6 +553,13 @@ export class Simulation implements SceneState {
     }
     for (const p of nearby(at.x, at.z, radius))
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
+    for (const [id, drop] of this.falling) {
+      const pose = panelPose(parts[id], drop, this.toppling.get(id))
+      if (dist(at, pose) < radius * 0.91) {
+        this.stopFall(id)
+        if (this.effects.length < 80) this.fx('debris', pose)
+      }
+    }
     this.resolveSupport()
     const targets = [...this.bodies.values()].filter(
       (b) => !b.pieces && (!b.holder || (b.kind === 'block' && !ballHolding(this, b))),
@@ -769,12 +777,23 @@ export class Simulation implements SceneState {
       }
       if (b.kind === 'rocket') {
         const slices = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy, b.vz) * dt) / 0.25))
+        // Falling panels have left the static index. Sweep once per rocket,
+        // then let the usual substeps resolve any nearer obstruction first.
+        let impact = Infinity
+        if (this.falling.size) {
+          const end = { ...b, x: b.x + b.vx * dt, y: b.y + b.vy * dt, z: b.z + b.vz * dt }
+          for (const [id, drop] of this.falling) {
+            const pose = panelPose(parts[id], drop, this.toppling.get(id))
+            impact = Math.min(impact, strikeTime(b, end, pose))
+          }
+        }
         for (let slice = 0; slice < slices; slice++) {
           b.x += (b.vx * dt) / slices
           b.y += (b.vy * dt) / slices
           b.z += (b.vz * dt) / slices
           if (
             b.until < now ||
+            (slice + 1) / slices >= impact ||
             b.y - b.h / 2 <= surface(b.x, b.z, this.craters, b.y) ||
             [...this.rising.values()].some((box) => overlap(b, box)) ||
             nearSubway(b.x, b.z, 1).some((wall) => overlap(b, wall)) ||
