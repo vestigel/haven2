@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
 import { NUKE_BLAST, idle, isTank, STEP, weapons, type SceneState } from '../src/shared/state.ts'
 import { dist, position } from '../src/shared/math.ts'
-import { ground, buildings, nearby } from '../src/shared/map.ts'
+import { bounds, ground, buildings, nearby } from '../src/shared/map.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
 import { hold } from '../src/shared/weapons.ts'
 import { circuits } from '../src/shared/traffic.ts'
@@ -104,10 +104,14 @@ test('hidden pickup waits for a rival, warns the room, and follows one moving op
   Object.assign(a, position(pickup))
   s.step()
   assert.equal(s.nuke?.target, 0)
-  const b = s.bodies.get(s.join('Two'))!
-  Object.assign(b, { x: 31, y: 0.94, z: 16, immune: 0 })
+  // Keep both rivals inside the map, above buildings and out of the Marshal's range.
+  // Join the farther rival first to exercise nearest-opponent selection.
+  const direction = pickup.x < (bounds.west + bounds.east) / 2 ? 1 : -1
+  const offset = direction * 2 * NUKE_BLAST
   const c = s.bodies.get(s.join('Three'))!
-  Object.assign(c, { x: -510, y: 35, z: pickup.z < -80 ? 230 : -390 })
+  Object.assign(c, { x: pickup.x + 2 * offset, y: 100, z: pickup.z })
+  const b = s.bodies.get(s.join('Two'))!
+  Object.assign(b, { x: pickup.x + offset, y: 100, z: pickup.z, immune: 0 })
   const encoder = new Encoder()
   const view: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
   const start = s.now
