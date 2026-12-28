@@ -9,7 +9,7 @@ export class Controls {
   look = 0
   paused = false
   firstFire = false
-  inTank = false
+  weaponsLocked = false
   stick = { x: 0, y: 0 }
   constructor(canvas: HTMLCanvasElement, menu: (tab: string) => void, sound: () => void) {
     this.canvas = canvas
@@ -23,7 +23,7 @@ export class Controls {
         i.fire = true
         this.firstFire = true
       }
-      if (!this.inTank && /^Digit[1-9]$/.test(code) && Number(code.at(-1)) <= weapons.length)
+      if (!this.weaponsLocked && /^Digit[1-9]$/.test(code) && Number(code.at(-1)) <= weapons.length)
         i.weapon = Number(code.at(-1))
     }
     const aim = (dx: number, dy: number) => {
@@ -71,7 +71,7 @@ export class Controls {
     })
     window.addEventListener('blur', () => this.reset())
     document.addEventListener('wheel', (e) => {
-      if (!this.paused && !this.inTank) cycle(Math.sign(e.deltaY))
+      if (!this.paused && !this.weaponsLocked) cycle(Math.sign(e.deltaY))
     })
     canvas.addEventListener('contextmenu', (e) => e.preventDefault())
     const pointers = new Map<number, { x: number; y: number }>()
@@ -186,7 +186,8 @@ export class Controls {
     this.stick = { x: 0, y: 0 }
   }
   frame(dt: number, ride?: Body) {
-    this.inTank = isTank(ride)
+    this.weaponsLocked = isTank(ride) || isRocketCar(ride)
+    if (isRocketCar(ride)) this.state.fire = this.state.detonate = this.firstFire = false
     const i = this.state,
       down = (s: string) => Number(this.keys.has(s))
     i.move = clamp(down('KeyW') - down('KeyS') - this.stick.y, -1, 1)
@@ -204,7 +205,7 @@ export class Controls {
       i.yaw = angle(i.yaw, ride.yaw, Math.min(1, dt * 6))
       const flight = isRocketCar(ride) && !ride.grounded
       const tilt = flight ? Math.atan2(ride.vy, Math.hypot(ride.vx, ride.vz) + 8) * 0.65 : 0
-      i.pitch += ((this.inTank ? -0.11 : -0.31 + tilt) - i.pitch) * dt * 3
+      i.pitch += ((isTank(ride) ? -0.11 : -0.31 + tilt) - i.pitch) * dt * 3
     }
     return i
   }

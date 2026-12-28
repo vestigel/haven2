@@ -270,19 +270,33 @@ export class Simulation implements SceneState {
     // Existing rooms may already have moved or wrecked these cars.
     // The southern straight gives the Comet room to reach top speed.
     const fleet = [...this.bodies.values(), ...this.replacements]
-    for (const [style, count, yaw, spots] of [
-      [COMET, 1, -Math.PI / 2, [-60, -70, -80, -90, -100].map((x) => [x, city.south])],
-      [JETSTREAM, 2, Math.PI, [54, 120, 130, 140, 150].map((z) => [-6, z])],
-    ] as const) {
-      let remaining = count - fleet.filter((b) => b.kind === 'car' && b.style === style).length
+    const park = (style: number, yaw: number, spots: number[][], existing?: Body) => {
       for (const [x, z] of spots) {
-        if (remaining <= 0) break
         const y = ground(x, z, this.craters) + CAR_HEIGHT / 2
         if (!clear(this, { x, y, z }, 2.3)) continue
-        const b = this.create('car', x, y, z, 2, CAR_HEIGHT, 4.45, style)
-        b.yaw = yaw
-        remaining--
+        const car = existing ?? this.create('car', x, y, z, 2, CAR_HEIGHT, 4.45, style)
+        Object.assign(car, { x, y, z, yaw })
+        return car
       }
+    }
+    if (!fleet.some((b) => b.kind === 'car' && b.style === COMET))
+      park(
+        COMET,
+        -Math.PI / 2,
+        [-60, -70, -80, -90, -100].map((x) => [x, city.south]),
+      )
+
+    const north = [-340, -328, -286, -274].map((z) => [-377, z])
+    const south = [54, 120, 130, 140, 150].map((z) => [-6, z])
+    const jets = fleet.filter(isRocketCar)
+    // Relocate the old second starter if it is still parked on Ocean Drive.
+    const parked = jets.find((b) => b.hp && b.x === -6 && b.z === 120 && !velocity(b))
+    if (parked && jets.length === 2 && jets.every((b) => b.z > 0)) park(JETSTREAM, Math.PI, north, parked)
+    while (jets.length < 2) {
+      const spots = jets.some((b) => b.z > 0) ? [...north, ...south] : [...south, ...north]
+      const jet = park(JETSTREAM, Math.PI, spots)
+      if (!jet) break
+      jets.push(jet)
     }
   }
   westCars() {
@@ -736,7 +750,8 @@ export class Simulation implements SceneState {
   player(p: Body, i: Input, dt: number) {
     if (i.detonate) {
       i.detonate = false
-      if (p.hp > 0 && !isTank(this.bodies.get(p.ride))) this.clearBombs(p.id, true)
+      const ride = this.bodies.get(p.ride)
+      if (p.hp > 0 && !isTank(ride) && !isRocketCar(ride)) this.clearBombs(p.id, true)
     }
     if (p.hp <= 0) return
     p.immune -= dt

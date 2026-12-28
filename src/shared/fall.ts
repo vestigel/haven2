@@ -16,13 +16,13 @@ export function panelPose(p: Part, drop: number, tip?: Topple) {
 
   const b = buildings[p.building]
   const { x, z, level } = tip
-  const base = level * storey
+  const base = b.base + level * storey
   const radius = (Math.abs(x) * b.w + Math.abs(z) * b.d) / 2
   const along = (p.x - b.x) * x + (p.z - b.z) * z
   const height = p.y - base
   // Tip as one piece. The leading edge crushes down while the upper
   // storeys swing out over it. After a quarter turn the rubble drops freely.
-  const turn = 1.5 * Math.max(radius, b.floors * storey - base)
+  const turn = 1.5 * Math.max(radius, (b.floors - level) * storey)
   const progress = Math.min(1, drop / turn)
   const angle = (Math.PI / 2) * progress
   const sin = Math.sin(angle)
@@ -47,8 +47,9 @@ export function panelPose(p: Part, drop: number, tip?: Topple) {
 export function landingHeight(state: SceneState, p: Part, before: Box, after: Box) {
   const base = ground(after.x, after.z, state.craters)
   const previous = before.y - before.h / 2
-  const level = Math.floor((previous + 0.001) / storey)
-  const y = level * storey
+  const foundation = buildings[p.building].base
+  const level = Math.floor((previous - foundation + 0.001) / storey)
+  const y = foundation + level * storey
   if (y > base && after.y - after.h / 2 <= y && level <= (state.toppling?.get(p.id)?.level ?? p.level)) {
     for (const q of nearby(after.x, after.z, 0, y, 0.001))
       if (q.building === p.building && q.kind === 'floor' && q.level === level && !state.removed.has(q.id))

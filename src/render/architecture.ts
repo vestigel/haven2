@@ -79,10 +79,10 @@ export function architecture(scene: T.Scene, low: boolean) {
     const building = new T.Group()
     scene.add(building)
     const far = skyline(id).mesh(scene, false)
-    far.position.set(b.x, 0, b.z)
+    far.position.set(b.x, b.base, b.z)
     const l = ladders[id]
-    const ladder = exteriorLadder(l.top).mesh(building, false)
-    ladder.position.set(l.x - 0.31, 0, l.z)
+    const ladder = exteriorLadder(l.top - b.base).mesh(building, false)
+    ladder.position.set(l.x - 0.31, b.base, l.z)
     const rungs = new T.Mesh(lower, ladder.material)
     rungs.receiveShadow = true
     ladder.add(rungs)
@@ -126,7 +126,7 @@ export function architecture(scene: T.Scene, low: boolean) {
     })
   }
   const motel = new T.Group()
-  motel.position.set(0, 0, -3.6)
+  motel.position.set(0, buildings[0].base, -3.6)
   scene.add(motel)
   const m = new Model()
   m.box('#a63333', -11.96, 8.7, -7.1, 2.08, 9.7, 0.5)
@@ -162,11 +162,12 @@ export function architecture(scene: T.Scene, low: boolean) {
       cover.visible = closed
       const offset = box ? box.y + box.h / 2 - ladders[i].top : 0
       const l = ladders[i]
-      rungs.visible = detailed && ladder.visible && ground(l.x, l.z, state.craters) < offset
+      rungs.visible = detailed && ladder.visible && ground(l.x, l.z, state.craters) < b.base + offset
       if (building.position.y !== offset) {
         changed = true
-        building.position.y = far.position.y = offset
-        if (i === 0) motel.position.y = offset
+        building.position.y = offset
+        far.position.y = b.base + offset
+        if (i === 0) motel.position.y = b.base + offset
       }
     })
     for (const { mesh, full, simple } of details) {

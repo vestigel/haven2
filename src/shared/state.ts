@@ -304,7 +304,9 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
     (p.y < tunnel.ceiling ||
       buildings.some(
         (b) =>
-          Math.abs(p.x - b.x) < b.w / 2 + 1 && Math.abs(p.z - b.z) < b.d / 2 + 1 && p.y < b.floors * storey,
+          Math.abs(p.x - b.x) < b.w / 2 + 1 &&
+          Math.abs(p.z - b.z) < b.d / 2 + 1 &&
+          p.y < b.base + b.floors * storey,
       ))
   const flight = isRocketCar(ride) && !ride?.grounded
   const length = flight

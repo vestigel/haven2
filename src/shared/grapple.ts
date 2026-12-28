@@ -8,7 +8,7 @@ const range = 80
 const reelSpeed = 29
 const blocks = buildings.map((b) => {
   const h = b.floors * storey + 0.34
-  return { ...b, h, y: h / 2 }
+  return { ...b, h, y: b.base + h / 2 }
 })
 const aimCone = Math.cos((20 * Math.PI) / 180)
 type Edge = { point: Point; axis: keyof Point; end: number; part: number }
@@ -25,7 +25,7 @@ const edges = buildings.map((b, id) => {
     const { x, y, z, w, h, d } = tile
     const top = y + h / 2
     // A low corner would drag the player straight into the street.
-    if (top <= 6) continue
+    if (top <= b.base + 6) continue
     for (const sign of [-1, 1]) {
       const sideX = x + (sign * w) / 2
       const sideZ = z + (sign * d) / 2
@@ -36,7 +36,7 @@ const edges = buildings.map((b, id) => {
         if (rimZ) segment(tile.id, 'x', x - w / 2, top, sideZ, x + w / 2)
       } else {
         // Either of the two perpendicular walls can support the corner.
-        const bottom = Math.max(6, y - h / 2)
+        const bottom = Math.max(b.base + 6, y - h / 2)
         if (w > d && rimX) segment(tile.id, 'y', sideX, bottom, b.z + (Math.sign(z - b.z) * b.d) / 2, top)
         if (d > w && rimZ) segment(tile.id, 'y', b.x + (Math.sign(x - b.x) * b.w) / 2, bottom, sideZ, top)
       }

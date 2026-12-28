@@ -28,9 +28,9 @@ function startingHeight(id: number, sim: Simulation, until: number) {
     if (c.until - RESET > until - RESTORE_MS) continue
     const dx = Math.max(0, Math.abs(c.x - b.x) - b.w / 2)
     const dz = Math.max(0, Math.abs(c.z - b.z) - b.d / 2)
-    depth += craterDepth(c, dx, dz, 8 - depth)
+    depth += craterDepth(c, dx, dz, b.base + 8 - depth)
   }
-  return -depth
+  return b.base - depth
 }
 
 // Passengers, held pieces and attached bombs follow their own hosts.

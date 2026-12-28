@@ -54,15 +54,42 @@ export function craterDepth(c: Crater, dx: number, dz: number, limit: number, fa
   return t < 1 ? Math.min(limit, c.radius * 0.32 * (1 - t) ** 2 * falloff) * (c.depthScale ?? 1) : 0
 }
 
-const hills = [
-  { x: -212, z: -312, radius: 42, height: 12 },
-  { x: -53, z: -312, radius: 39, height: 8 },
-  { x: -371, z: -198, radius: 44, height: 10 },
-]
 const smooth = (x: number) => {
   const t = clamp(x, 0, 1)
   return t * t * (3 - 2 * t)
 }
+// Level a building's footprint at its center elevation, including enough
+// clearance for the doorway, ladder and 2 m terrain mesh. Blasts cut it later.
+export function createTerrain(hills: { x: number; z: number; radius: number; height: number }[]) {
+  const pads: { x: number; z: number; w: number; d: number; base: number }[] = []
+  function natural(x: number, z: number) {
+    let h = 0
+    for (const hill of hills) {
+      const r = Math.hypot(x - hill.x, z - hill.z)
+      if (r < hill.radius) h += hill.height * smooth(1 - r / hill.radius)
+    }
+    return h - smooth((x - 30) / 20) * 0.78
+  }
+  function foundation(x: number, z: number, w: number, d: number) {
+    const base = natural(x, z)
+    const reach = Math.hypot(w, d) / 2 + 8
+    if (x + reach > 30 || hills.some((h) => Math.hypot(x - h.x, z - h.z) < h.radius + reach))
+      pads.push({ x, z, w, d, base })
+    return base
+  }
+  function height(x: number, z: number) {
+    let h = natural(x, z)
+    for (const pad of pads) {
+      const gap = Math.max(Math.abs(x - pad.x) - pad.w / 2, Math.abs(z - pad.z) - pad.d / 2)
+      if (gap <= 2) return pad.base
+      if (gap < 8) h += (pad.base - h) * smooth((8 - gap) / 6)
+    }
+    return h
+  }
+  return { foundation, height }
+}
+const terrain = createTerrain([])
+
 export function ground(x: number, z: number, craters: Crater[] = [], inside = false) {
   if (onStairs(x, z)) return stairHeight(x)
   if (inside && inStation(x, z) && z >= station.edge) return station.platform
@@ -70,16 +97,7 @@ export function ground(x: number, z: number, craters: Crater[] = [], inside = fa
   return terrainHeight(x, z, craters)
 }
 export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
-  // Rounded crests at intersections in the new districts. Each slope
-  // ends before the surrounding blocks and the perimeter roads.
-  let h = 0
-  for (const hill of hills) {
-    const dx = x - hill.x,
-      dz = z - hill.z
-    const r2 = dx * dx + dz * dz
-    if (r2 < hill.radius ** 2) h += hill.height * smooth(1 - Math.sqrt(r2) / hill.radius)
-  }
-  h -= smooth((x - 30) / 20) * 0.78
+  let h = terrain.height(x, z)
   // Protect the lining, including the lips of the open cuts, from stacked blasts.
   let bottom = -8
   if (x >= line.west - 2 && x <= line.east + 2 && z >= line.north - 2 && z <= station.south + 2) {
@@ -183,11 +201,19 @@ export function nearby(x: number, z: number, r: number, y = 0, halfHeight = Infi
 export const storey = 3.6
 export const ladders: { x: number; z: number; top: number; anchors: number[] }[] = []
 export const ladderPanels = new Set<number>()
-export const buildings: { x: number; z: number; w: number; d: number; floors: number; style: number }[] = []
+export const buildings: {
+  x: number
+  z: number
+  w: number
+  d: number
+  base: number
+  floors: number
+  style: number
+}[] = []
 // The roof temporarily spans the stair opening while the building rises.
 export function risingBox(id: number, top: number): Box {
-  const { x, z, w, d } = buildings[id]
-  const h = Math.max(0.34, top)
+  const { x, z, w, d, base } = buildings[id]
+  const h = Math.max(0.34, top - base)
   return { x, z, w, d, h, y: top - h / 2 }
 }
 
@@ -195,7 +221,7 @@ function building(x: number, z: number, nx: number, nz: number, floors: number, 
   const id = buildings.length,
     w = nx * 4,
     d = nz * 4
-  buildings.push({ x, z, w, d, floors, style })
+  buildings.push({ x, z, w, d, floors, style, base: terrain.foundation(x, z, w, d) })
   for (let l = 0; l < floors; l++) {
     for (let s = 0; s < 4; s++) {
       const horizontal = s % 2 === 0,
@@ -506,28 +532,41 @@ raiseTower(41, 16)
 raiseTower(48, 13)
 raiseTower(50, 10)
 
-// Append the new blocks after every legacy ID. Leave the railway,
-// the existing shops and the sloping junctions clear.
-const firstExtension = buildings.length
-const firstPanel = parts.length
-for (const [col, x] of streets.slice(0, -1).entries()) {
-  for (const [row, z] of avenues.slice(0, -1).entries()) {
-    if (x >= -318 && z >= -255 && z < 87) continue
-    const cx = x + 26.5
-    const cz = z === 87 ? 111 : (z + avenues[row + 1]) / 2
-    if (z === -84 || (z === 87 && x >= -159)) continue
-    if (hills.some((h) => Math.hypot(cx - h.x, cz - h.z) < h.radius + 16)) continue
-    const style = (row + col * 3) % 6
-    building(cx, cz, 5, z === 87 || z === -312 ? 3 : 5, 3 + ((row + col) % 4), style)
-    for (const side of x === city.west ? [1] : [-1, 1])
-      part('palm', cx + side * 16, 3.4, cz - 6, 0.55, 6.8, 0.55, style % 4)
+// Finish the original extension (including stairs and hatches) before
+// filling the twelve formerly vacant lots, preserving all saved panel IDs.
+for (const infill of [false, true]) {
+  const firstExtension = buildings.length
+  const firstPanel = parts.length
+  for (const [col, x] of streets.slice(0, -1).entries()) {
+    for (const [row, z] of avenues.slice(0, -1).entries()) {
+      if (x >= -318 && z >= -255 && z < 87) continue
+      const cx = x + 26.5
+      const cz = z === 87 ? 111 : (z + avenues[row + 1]) / 2
+      if (z === -84 || (z === 87 && x >= -159)) continue
+      const vacant = (row < 2 && [3, 4, 6, 7].includes(col)) || (col < 2 && (row === 2 || row === 3))
+      if (vacant !== infill) continue
+      const style = (row + col * 3) % 6
+      building(cx, cz, 5, z === 87 || z === -312 ? 3 : 5, 3 + ((row + col) % 4), style)
+      for (const side of x === city.west ? [1] : [-1, 1])
+        part('palm', cx + side * 16, 3.4, cz - 6, 0.55, 6.8, 0.55, style % 4)
+    }
   }
+  for (let id = firstExtension; id < buildings.length; id++) interior(id)
+  cutHatches(parts.slice(firstPanel))
 }
-for (let id = firstExtension; id < buildings.length; id++) interior(id)
-cutHatches(parts.slice(firstPanel))
 
 export const buildingParts = buildings.map(() => [] as Part[])
-for (const p of parts) if (p.building >= 0) buildingParts[p.building].push(p)
+// Generate in local storeys, then translate everything before baking stair
+// treads. The spatial index stores references and only keys on x and z.
+for (const p of parts) {
+  if (p.building < 0) continue
+  p.y += buildings[p.building].base
+  buildingParts[p.building].push(p)
+}
+for (const [id, b] of buildings.entries()) {
+  ladders[id].top += b.base
+  roofHatches[id].y += b.base
+}
 
 // A building can still have standing wall stubs when every elevated deck is gone.
 export function leveled(id: number, removed: Map<number, number>) {

@@ -120,7 +120,7 @@ export class Hud {
       .join('')
     document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((b, i) => {
       const select = () => {
-        if (!controls.inTank && !controls.paused) controls.state.weapon = i + 1
+        if (!controls.weaponsLocked && !controls.paused) controls.state.weapon = i + 1
       }
       // A second touch on a slot won't generate a click while the stick is captured.
       b.onpointerdown = (e) => {
@@ -239,7 +239,7 @@ export class Hud {
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
+        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land. Exit the Jetstream to use weapons or detonate bombs.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
         `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains.</p>` +
         '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         '<p>In slot 6, aim near a roof edge or corner. The green diamond shows where the hook will catch. Hold fire to swing and steer with movement. Release on the upswing to fly. Hook another building or switch weapons and shoot in midair. Landing starts a five-second grapple cooldown.</p>' +
@@ -502,16 +502,19 @@ export class Hud {
       $('#jump').setAttribute('aria-label', jet ? 'Hold to boost' : 'Jump')
       $('#jump').innerHTML = jet ? 'Boost' : '<i>' + icon('jump') + '</i>'
     }
-    const weapon = tank ? -2 : i.weapon
+    const weapon = jet ? 0 : tank ? -2 : i.weapon
     if (this.lastWeapon !== weapon) {
       this.lastWeapon = weapon
       if (weapon === 4 && touch) this.notify('Hold fire to gather a ball')
-      $('#slots').hidden = tank
+      $('#slots').hidden = tank || jet
+      $('#weapon').hidden = jet
+      $('#reticle').hidden = jet
+      $('#fire').hidden = jet
       Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j + 1 === i.weapon))
       $('#weapon span').textContent = tank ? 'Tank rocket' : weapons[i.weapon - 1]
     }
     const count = armedBombs(s, p.id).length
-    $('#remote').hidden = tank || !count || !p.hp
+    $('#remote').hidden = tank || jet || !count || !p.hp
     if (count) label('#remote b', String(count))
     if (weapon === 3) label('#weapon span', count >= MAX_BOMBS ? 'Remote full' : 'Pipe bomb')
     if (weapon === 4) {

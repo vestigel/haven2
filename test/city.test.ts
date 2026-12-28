@@ -4,6 +4,7 @@ import { Simulation, usable } from '../src/shared/simulation.ts'
 import { camera, STEP, type SceneState } from '../src/shared/state.ts'
 import {
   surface,
+  createTerrain,
   mapWidth,
   mapDepth,
   city,
@@ -49,7 +50,7 @@ test('the street grid expands on a smaller island with stable panel IDs', () => 
   assert.ok(buildings.some((b) => b.z < -300))
   for (const b of buildings) {
     for (const x of [b.x - b.w / 2, b.x + b.w / 2])
-      for (const z of [b.z - b.d / 2, b.z + b.d / 2]) assert.equal(surface(x, z, [], 1), 0)
+      for (const z of [b.z - b.d / 2, b.z + b.d / 2]) assert.equal(surface(x, z, [], 1), b.base)
   }
   assert.equal(parts[6807].building, 34)
   assert.ok(buildings.filter((b) => b.x < -159).length >= 17)
@@ -60,6 +61,38 @@ test('the street grid expands on a smaller island with stable panel IDs', () => 
   assert.equal(parts[3610].building, 16)
   assert.equal(parts[3611].building, 17)
   assert.equal([...new Simulation(s.now, s.save()).bodies.values()].length, s.bodies.size - 1)
+})
+
+test('former hill lots have buildings appended after the saved city panels', () => {
+  assert.equal(parts[20677].building, 77)
+  for (const [x, z] of [
+    [-371, -198],
+    [-212, -312],
+    [-53, -312],
+  ]) {
+    for (const dx of [-26.5, 26.5])
+      for (const dz of [-28.5, 28.5]) {
+        const id = buildings.findIndex((b) => b.x === x + dx && b.z === z + dz)
+        assert.ok(id >= 78)
+        assert.ok(buildingParts[id].some((p) => p.kind === 'entry'))
+        assert.ok(buildingParts[id].every((p) => p.id > 20677))
+        assert.equal(ladders[id].top, roofHatches[id].y + 0.17)
+      }
+  }
+})
+
+test('a hillside lot levels the footprint and access paths at the center elevation', () => {
+  const terrain = createTerrain([{ x: -212, z: -312, radius: 42, height: 12 }])
+  const x = -191,
+    z = -312
+  const crest = terrain.height(-212, z)
+  const base = terrain.foundation(x, z, 20, 12)
+  assert.equal(base, 6)
+  for (const dx of [-12, 0, 12])
+    for (const dz of [-8, 0, 8]) assert.equal(terrain.height(x + dx, z + dz), base)
+  assert.equal(terrain.height(-212, z), crest)
+  assert.ok(terrain.height(x - 15, z) > base)
+  assert.ok(terrain.height(x + 15, z) < base)
 })
 
 test('the taller towers keep legacy IDs and have continuous access to the new roofs', () => {

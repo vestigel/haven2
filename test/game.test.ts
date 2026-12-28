@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
 import {
   ground,
+  terrainHeight,
   inTunnel,
   loop,
   railAt,
@@ -18,6 +19,7 @@ import {
   district,
 } from '../src/shared/map.ts'
 import { idle, hitbox, parseInput, MAX_BOMBS, RESET, type SceneState } from '../src/shared/state.ts'
+import { line } from '../src/shared/subway.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
 import { dist } from '../src/shared/math.ts'
 
@@ -69,15 +71,17 @@ test('rail grade and bank match both rails on the subway descent', () => {
   assert.equal(s.train[0].roll, bed.roll)
   assert.equal(s.train[0].y, bed.y + 2)
 })
-test('the narrow green perimeter is flat and hills stay inside the grid', () => {
+test('the city and narrow green perimeter are flat above the subway', () => {
   for (const gap of [city.west - bounds.west, city.north - bounds.north, bounds.south - city.south])
     assert.ok(gap - 12 >= 16 && gap - 12 <= 24)
   for (let z = bounds.north; z <= bounds.south; z += 2)
-    for (let x = bounds.west; x <= 30; x += 2)
-      if (x <= city.west || x >= city.east || z <= city.north || z >= city.south)
-        assert.equal(ground(x, z), 0)
-  assert.equal(ground(-371, -198), 10)
-  assert.equal(ground(-212, -312), 12)
+    for (let x = bounds.west; x <= 30; x += 2) assert.equal(terrainHeight(x, z), 0)
+  for (const [x, z] of [
+    [-371, -198],
+    [-212, -312],
+    [-53, -312],
+  ])
+    assert.equal(ground(x, z), 0)
 })
 test('train detonates cars, flings wrecks, resists damage and can be thrown', () => {
   const { s, p, ticks } = game(),
@@ -371,23 +375,23 @@ test('brief taps fire once even if both events arrive between ticks', () => {
   ticks(6)
   assert.equal(s.effects.filter((e) => e.type === 'shot').length, 1)
 })
-test('loading an old room settles parked cars onto the new hills', () => {
+test('a parked car saved atop a former hill settles onto the flat road', () => {
   const { s } = game()
   const x = -212,
     z = -312
-  Object.assign(s.bodies.get(1)!, { x, z, y: 0.74, grounded: true })
+  Object.assign(s.bodies.get(1)!, { x, z, y: 12.74, grounded: true })
   const reloaded = new Simulation(s.now, s.save())
-  reloaded.step()
+  for (let i = 0; i < 45; i++) reloaded.step()
   const car = reloaded.bodies.get(1)!
-  assert.ok(ground(x, z) > 10)
+  assert.ok(car.grounded)
   assert.ok(Math.abs(car.y - ground(x, z) - 0.74) < 0.1)
 })
-test('cars keep tire contact on a gradual descent in the North Hills', () => {
+test('cars keep tire contact on a gradual descent into the subway', () => {
   const { s, p, input, ticks } = game()
   const car = s.bodies.get(1)!
-  const x = -212,
-    z = -312
-  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -12, grounded: true })
+  const x = line.west,
+    z = line.z
+  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: Math.PI / 2, vx: 12, grounded: true })
   car.y = wheelHeight(car, s).height + car.h / 2
   p.ride = car.id
   input.move = 0.3
@@ -395,14 +399,14 @@ test('cars keep tire contact on a gradual descent in the North Hills', () => {
     ticks(1)
     assert.ok(car.grounded)
   }
-  assert.ok(ground(x, z) - ground(x, car.z) > 7)
+  assert.ok(ground(x, z) - ground(car.x, z, [], true) > 7)
 })
-test('a car on a natural hill crest separates from the ground at speed', () => {
+test('a fast car lifts off at the crest of the subway descent', () => {
   const { s, p, ticks, input } = game()
   const car = s.bodies.get(1)!
-  const x = -212,
-    z = -304
-  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: 0, vz: -42, grounded: true })
+  const x = line.west - 8,
+    z = line.z
+  Object.assign(car, { x, z, y: ground(x, z) + 0.74, yaw: Math.PI / 2, vx: 42, grounded: true })
   input.move = 1
   p.ride = car.id
   ticks(15)

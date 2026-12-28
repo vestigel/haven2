@@ -3,7 +3,18 @@ import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
 import { cruise, trafficCar } from '../src/shared/traffic.ts'
 import { drive, flyCar, integrate, velocity } from '../src/shared/physics.ts'
-import { body, idle, isRocketCar, isSpeedCar, JETSTREAM, STEP, type SceneState } from '../src/shared/state.ts'
+import {
+  body,
+  idle,
+  isRocketCar,
+  isSpeedCar,
+  JETSTREAM,
+  STEP,
+  weapons,
+  type SceneState,
+} from '../src/shared/state.ts'
+import { district } from '../src/shared/map.ts'
+import { shoot } from '../src/shared/weapons.ts'
 import { position } from '../src/shared/math.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
 
@@ -113,6 +124,50 @@ test('rooms with one Jetstream keep it and gain a second at a separate spot', ()
   assert.equal(restored.length, 2)
   assert.ok(s.bodies.has(jets[0].id))
   assert.notDeepEqual(position(restored[0]), position(restored[1]))
+})
+
+test('the two Jetstreams start in separate districts and the old southern pair splits on load', () => {
+  const save = new Simulation(1000).save()
+  const jets = save.bodies.filter(isRocketCar)
+  assert.deepEqual(jets.map(district), ['Ocean Drive', 'North Hills'])
+  Object.assign(jets[1], { x: -6, z: 120 })
+  const restored = new Simulation(2000, save)
+  const cars = [...restored.bodies.values()].filter(isRocketCar)
+  assert.deepEqual(cars.map(district), ['Ocean Drive', 'North Hills'])
+  assert.equal(cars[1].id, jets[1].id)
+  Object.assign(cars[1], { x: -100, z: 45 })
+  const moved = new Simulation(3000, restored.save())
+  assert.deepEqual(position(moved.bodies.get(cars[1].id)!), position(cars[1]))
+})
+
+test('Jetstreams consume taps, held fire and the remote until the driver exits', () => {
+  const s = new Simulation(1000)
+  const p = s.bodies.get(s.join('Pilot'))!
+  const jet = [...s.bodies.values()].find(isRocketCar)!
+  Object.assign(p, position(jet))
+  s.interact(p)
+  assert.equal(p.ride, jet.id)
+  const bomb = s.create('bomb', 20, 1, 20, 0.2, 0.2, 0.2)
+  bomb.owner = p.id
+  for (let weapon = 1; weapon <= weapons.length; weapon++) {
+    const input = { ...idle(), weapon, fire: true, detonate: true }
+    s.input(p.id, input)
+    s.player(p, input, STEP)
+    shoot(s, p, input)
+    assert.ok(p.cooldown <= 0)
+    assert.ok(!s.queuedFire.has(p.id) && !p.held && !p.hook)
+    assert.ok(s.bodies.has(bomb.id))
+  }
+  s.input(p.id, { ...idle(), fire: true, weapon: 2 })
+  s.input(p.id, { ...idle(), weapon: 2, brake: true })
+  s.player(p, s.inputs.get(p.id)!, STEP)
+  assert.ok(jet.boosting)
+  assert.ok(!s.queuedFire.has(p.id))
+  assert.ok(!s.effects.length)
+  s.interact(p)
+  s.player(p, { ...idle(), fire: true, detonate: true }, STEP)
+  assert.ok(!s.bodies.has(bomb.id))
+  assert.ok(s.effects.some((e) => e.type === 'shot'))
 })
 
 test('Jetstream launches, pitches, turns, replicates thrust and lands on release', () => {

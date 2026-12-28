@@ -12,6 +12,7 @@ import {
   DERAIL_MS,
   GRAPPLE,
   hitbox,
+  isRocketCar,
   isTank,
   isVehicle,
   MAX_BOMBS,
@@ -246,6 +247,11 @@ export function bulletDamage(object: Body, damage: number) {
 const gravityPress = new WeakMap<Body, 'gather' | 'wait'>()
 export function updateWeapon(sim: Simulation, p: Body, i: Input, dt: number) {
   const fired = sim.queuedFire.delete(p.id)
+  if (isRocketCar(sim.bodies.get(p.ride))) {
+    gravityPress.delete(p)
+    i.fire = false
+    return
+  }
   const held = sim.bodies.get(p.held)
   if (p.weapon !== 4 || fired) gravityPress.delete(p)
   if (p.weapon !== 4) {
@@ -277,6 +283,7 @@ export function updateWeapon(sim: Simulation, p: Body, i: Input, dt: number) {
 
 export function shoot(sim: Simulation, p: Body, i: Input) {
   const ride = sim.bodies.get(p.ride)
+  if (isRocketCar(ride)) return
   const tank = isTank(ride)
   const weapon = tank ? 2 : i.weapon
   if (weapon === GRAPPLE && !p.held) {

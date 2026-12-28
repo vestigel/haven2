@@ -7,7 +7,7 @@ import { BUILDING_RESET, NUKE_BLAST, NUKE_RESPAWN, type Body, type Nuke } from '
 // On the ground floor past the stairs. No map marker gives away the building.
 const hideouts = buildings
   .filter((b) => b.d >= 16)
-  .map((b, id) => ({ id, x: b.x + b.w / 2 - 2, y: 1, z: b.z - b.d / 2 + 2 }))
+  .map((b, id) => ({ id, x: b.x + b.w / 2 - 2, y: b.base + 1, z: b.z - b.d / 2 + 2 }))
 const pickupRadius = 1.65
 
 export function hideNuke(s: Simulation): Nuke {
