@@ -1,5 +1,4 @@
 import { checkForUpdate, clientVersion } from './version.ts'
-import { arrangePieces } from '../shared/gravity.ts'
 import { advanceDrop } from '../shared/fall.ts'
 import { grind } from '../shared/grind.ts'
 import { loop } from '../shared/map.ts'
@@ -7,6 +6,7 @@ import { contain } from '../shared/physics.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, layout, type Packet } from '../shared/wire.ts'
 import {
+  ballHolding,
   displayName,
   ROOM_PATH,
   STEP,
@@ -207,6 +207,11 @@ export class Connection {
       }
     }
     for (const [id, b] of src.bodies) {
+      // Keep cargo in the replicated state, but only interpolate and draw the ball.
+      if (ballHolding(src, b)) {
+        scene.bodies.delete(id)
+        continue
+      }
       const old = scene.bodies.get(id)
       if (!old || dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07) {
         scene.bodies.set(id, { ...b })
@@ -234,7 +239,6 @@ export class Connection {
       if (b.pieces && !b.holder) contain(old)
     }
     for (const id of scene.bodies.keys()) if (!src.bodies.has(id)) scene.bodies.delete(id)
-    for (const b of scene.bodies.values()) if (b.pieces) arrangePieces(scene, b)
     return scene.bodies.get(this.id)
   }
 }

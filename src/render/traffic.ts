@@ -2,11 +2,11 @@ import * as T from 'three'
 import { CAR_HEIGHT, colors, skinTones, type Body, type SceneState } from '../shared/state.ts'
 import { shirts } from './people.ts'
 
-export function drawDistance(s: SceneState, b: Body, cargo: boolean) {
+export function drawDistance(s: SceneState, b: Body) {
   // The vehicle replaces its driver's avatar on screen.
   if (b.kind === 'player' || b.kind === 'drone' || (b.owner && s.bodies.get(b.owner)?.ride === b.id))
     return 190
-  if (cargo || b.kind === 'train') return 180
+  if (b.kind === 'train') return 180
   return b.kind === 'npc' ? 46 : 95
 }
 

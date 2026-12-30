@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene, InstancedMesh, Raycaster, Vector3, type Object3D } from 'three'
+import { Group, Mesh, Scene, InstancedMesh, Raycaster, Vector3, type Object3D } from 'three'
 import { Clouds } from '../src/render/clouds.ts'
 import { Resolution } from '../src/render/resolution.ts'
 import { architecture, partModel } from '../src/render/architecture.ts'
 import { distantTile } from '../src/render/landscape.ts'
 import { drawDistance } from '../src/render/traffic.ts'
-import { body } from '../src/shared/state.ts'
+import { gravityField } from '../src/render/gravity.ts'
+import { body, idle } from '../src/shared/state.ts'
 import { buildingParts, buildings, ladders, parts, risingBox, terrainBottom } from '../src/shared/map.ts'
 
 test('simultaneous impacts have separate translucent billows and a limited screen tint', () => {
@@ -116,8 +117,53 @@ test('players, their occupied vehicles and drones draw out to 190 meters', () =>
   const car = body(2, 'car', 0, 1, 0, 2, 1.48, 4.45)
   const drone = body(3, 'drone', 0, 1, 0, 1, 1, 1)
   const s = { bodies: new Map([[player.id, player]]), removed: new Map<number, number>(), craters: [] }
-  assert.equal(drawDistance(s, car, false), 95)
+  assert.equal(drawDistance(s, car), 95)
   player.ride = car.id
   car.owner = player.id
-  for (const b of [player, car, drone]) assert.equal(drawDistance(s, b, false), 190)
+  for (const b of [player, car, drone]) assert.equal(drawDistance(s, b), 190)
+})
+
+test('a gravity ball replaces collected actors with one mesh regardless of load', async (t) => {
+  Object.assign(globalThis, {
+    location: { href: 'http://localhost/' },
+    localStorage: { getItem: () => null },
+  })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'location')
+    Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+  const { Connection } = await import('../src/client/connection.ts')
+  const client = new Connection()
+  const car = body(1, 'car', 0, 1, 0, 2, 1.48, 4.45)
+  client.target.bodies.set(car.id, car)
+  client.frame(0.016, idle())
+  assert.ok(client.scene.bodies.has(car.id))
+
+  const ball = body(2, 'ball', 0, 3, 0, 4, 4, 4)
+  client.target.bodies.set(ball.id, ball)
+  car.holder = ball.id
+  ball.pieces = [car.id]
+  ball.holder = 10000
+  const group = new Group()
+  const update = gravityField(group)
+  const visible = () => group.children.filter((child) => child.visible)
+  update(0, ball)
+  const held = visible()
+  assert.ok(held.length > 1)
+  for (let id = 3; id <= 1000; id++) {
+    client.target.bodies.set(id, { ...car, id })
+    ball.pieces.push(id)
+  }
+  ball.w = ball.h = ball.d = 26
+  client.frame(0.016, idle())
+  assert.deepEqual([...client.scene.bodies.keys()], [ball.id])
+  assert.equal(client.target.bodies.size, 1000)
+  ball.holder = 0
+  update(0, ball)
+  assert.equal(group.scale.x, 13)
+  const [surface] = visible()
+  assert.equal(visible().length, 1)
+  assert.ok(surface instanceof Mesh && held.includes(surface))
+  assert.ok(surface.geometry.getAttribute('color'))
+  assert.ok(surface.geometry.index.count / 3 < 2000)
 })

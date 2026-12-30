@@ -3,7 +3,6 @@ import { tunnel } from '../shared/subway.ts'
 import { ground, mapWidth, mapDepth, parts, type Crater } from '../shared/map.ts'
 import { dist, type Point } from '../shared/math.ts'
 import {
-  ballHolding,
   NUKE_BLAST,
   isVehicle,
   CAR_HEIGHT,
@@ -14,7 +13,7 @@ import {
   type Input,
 } from '../shared/state.ts'
 import { architecture, partModel } from './architecture.ts'
-import { gravityField, orientPiece } from './gravity.ts'
+import { gravityField } from './gravity.ts'
 import { landscape } from './landscape.ts'
 import { Clouds } from './clouds.ts'
 import { NuclearEffects } from './nuke.ts'
@@ -27,7 +26,6 @@ import { Resolution } from './resolution.ts'
 type Actor = {
   aim?: ReturnType<typeof tank>
   mesh: T.Group
-  cargo?: { scale: T.Vector3; from?: Point; age: number }
   key: string
   update?: (dt: number, b: Body, craters: Crater[]) => void
 }
@@ -314,46 +312,29 @@ export class World {
     for (const [id, actor] of this.actors) if (!s.bodies.has(id)) this.remove(id, actor)
     for (const b of s.bodies.values()) {
       let a = this.actors.get(b.id)
-      const ball = ballHolding(s, b)
       const distance = dist(b, p)
       const radius = Math.max(b.w, b.h, b.d) * 0.8 + 1
       this.bounds.center.copy(b)
       this.bounds.radius = radius
       if (
-        // Keep the field visible at distant rails. Only its individual cargo needs a cutoff.
-        (!b.pieces && distance > drawDistance(s, b, !!ball)) ||
+        (!b.pieces && distance > drawDistance(s, b)) ||
         (b !== p && !this.frustum.intersectsSphere(this.bounds)) ||
-        (!ball && this.traffic.add(b, distance, this.low))
+        this.traffic.add(b, distance, this.low)
       ) {
         if (a) a.mesh.visible = false
         continue
       }
       const key =
         b.kind +
-        (ball ? '/ball/' : '') +
         (b.kind === 'player' ? b.weapon : isVehicle(b) ? [b.tires, b.hp < 55, b.hp <= 0].join() : b.source)
       if (!a || a.key !== key) {
-        const from = a?.mesh.visible ? a.mesh.position : b.kind === 'block' ? parts[b.source] : undefined
         if (a) this.remove(b.id, a)
         a = this.actor(b, key)
-        if (ball) a.cargo = { scale: a.mesh.scale.clone(), from, age: 0 }
       }
       const g = a.mesh
       g.visible = !(b.ride && isVehicle(s.bodies.get(b.ride)))
       if (!g.visible) continue
       g.position.copy(b)
-      if (ball && a.cargo) {
-        const cargo = a.cargo
-        g.scale.copy(cargo.scale)
-        if (b.kind === 'car') g.scale.y = b.h / CAR_HEIGHT
-        orientPiece(g, b, ball)
-        // Pull scenery out of its original position along the pickup beam.
-        if (ball.holder && cargo.from && cargo.age < 0.18 && dist(cargo.from, b) < 36) {
-          g.position.lerp(cargo.from, (1 - cargo.age / 0.18) ** 2)
-          cargo.age += dt
-        }
-        continue
-      }
       if (b.kind === 'car') g.scale.y = b.h / CAR_HEIGHT
       const yaw = b.ladder ? -Math.PI / 2 : b === p ? input.yaw : b.yaw
       g.rotation.set(
