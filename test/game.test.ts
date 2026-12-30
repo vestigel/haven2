@@ -296,7 +296,7 @@ test('only a player deploys a drone, it targets another player and spares its ow
   assert.ok(dist(q, drone) < d)
   ticks(50)
   assert.ok(!s.bodies.has(drone.id))
-  assert.ok(q.hp < 100)
+  assert.equal(q.hp, 50)
   assert.equal(p.hp, 100)
   assert.ok(![...s.bodies.values()].some((b) => b.kind === 'drone'))
 })

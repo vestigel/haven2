@@ -635,7 +635,8 @@ export class Simulation implements SceneState {
       if (jump) impulse(b, facing(at, b), power * 4, 17 + 6 * power)
       else impulse(b, facing(at, b), power * 19, power * 12)
       if (b.hp <= 0) continue
-      const amount = (isVehicle(b) ? 285 : 145) * power * damage
+      let amount = (isVehicle(b) ? 285 : 145) * power * damage
+      if (source === 'drone' && b.kind === 'player') amount = Math.min(amount, 50)
       this.hurt(b, amount, owner, 'blast', protectedCar)
     }
   }
