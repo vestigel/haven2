@@ -11,8 +11,9 @@ import {
   risingBox,
   roofHatches,
   surface,
+  terrainBottom,
 } from './map.ts'
-import { clamp, mix, type Point } from './math.ts'
+import { clamp, mix, type Box, type Point } from './math.ts'
 import { wheelHeight } from './physics.ts'
 import type { Simulation } from './simulation.ts'
 import { hitbox, isVehicle, RESET, type Body } from './state.ts'
@@ -28,7 +29,7 @@ function startingHeight(id: number, sim: Simulation, until: number) {
     if (c.until - RESET > until - RESTORE_MS) continue
     const dx = Math.max(0, Math.abs(c.x - b.x) - b.w / 2)
     const dz = Math.max(0, Math.abs(c.z - b.z) - b.d / 2)
-    depth += craterDepth(c, dx, dz, b.base + 8 - depth)
+    depth += craterDepth(c, dx, dz, b.base - terrainBottom - depth)
   }
   return b.base - depth
 }
@@ -40,7 +41,7 @@ function independent(b: Body) {
 
 // Move a stack from the bottom up before collision resolution. Otherwise a
 // rising block penetrates the one above it and pushes it out sideways.
-function lift(bodies: Body[], height: (b: Body) => number, roof = false) {
+function lift(bodies: Body[], height: (b: Body) => number, structure = false) {
   const supports: { body: Body; oldTop: number }[] = []
   bodies.sort((a, b) => a.y - a.h / 2 - (b.y - b.h / 2))
   for (const b of bodies) {
@@ -54,8 +55,8 @@ function lift(bodies: Body[], height: (b: Body) => number, roof = false) {
     }
     if (b.y >= floor + b.h / 2) continue
     if (b.kind === 'block' || isVehicle(b)) supports.push({ body: b, oldTop: b.y + b.h / 2 })
-    // A ground mount would otherwise pull the bomb back through the roof.
-    if (roof && b.kind === 'bomb') stick(b)
+    // A ground mount would otherwise pull the bomb back through the building.
+    if (structure && b.kind === 'bomb') stick(b)
     b.y = floor + b.h / 2
     b.vy = Math.max(0, b.vy)
     b.grounded = !b.vy
@@ -65,6 +66,19 @@ function lift(bodies: Body[], height: (b: Body) => number, roof = false) {
 function liftPickups(sim: Simulation, floor: (p: Point) => number) {
   for (const token of [sim.marshalDrop, sim.marshalNuke, sim.nuke])
     if (token && !token.target) token.y = Math.max(token.y, floor(token) + 1)
+}
+
+// Match the collision footprint, including vehicles parked across its edge.
+function liftOnto(sim: Simulation, box: Box) {
+  const top = box.y + box.h / 2
+  const inside = (p: Point & { w?: number; d?: number }) =>
+    Math.abs(p.x - box.x) < (box.w + (p.w ?? 0)) / 2 &&
+    Math.abs(p.z - box.z) < (box.d + (p.d ?? 0)) / 2 &&
+    !(p.y < tunnel.ceiling && inTunnel(p.x, p.z))
+  liftPickups(sim, (p) => (inside(p) ? top : -Infinity))
+  const bodies: Body[] = []
+  for (const b of sim.bodies.values()) if (independent(b) && inside(hitbox(b))) bodies.push(b)
+  lift(bodies, () => top, true)
 }
 
 function restoreCraters(sim: Simulation) {
@@ -119,28 +133,28 @@ export function restoreTerrain(sim: Simulation) {
   for (const [id, until] of repairs) {
     const panels = buildingParts[id]
     // A missing panel or upper storey must not displace an occupied building.
-    if (!leveled(id, sim.removed)) continue
+    if (!leveled(id, sim.removed)) {
+      repairs.delete(id)
+      continue
+    }
     // Fold any foundation or wall fragments into the same moving structure.
     for (const part of panels) if (!sim.removed.has(part.id)) sim.removed.set(part.id, until)
     const remaining = clamp((until - sim.now) / RESTORE_MS, 0, 1)
     const top = mix(ladders[id].top, startingHeight(id, sim, until), remaining)
     const box = risingBox(id, top)
     if (remaining > 0) sim.rising.set(id, box)
-    // Match the collision footprint, including vehicles parked across its edge.
-    const inside = (p: Point & { w?: number; d?: number }) =>
-      Math.abs(p.x - box.x) < (box.w + (p.w ?? 0)) / 2 &&
-      Math.abs(p.z - box.z) < (box.d + (p.d ?? 0)) / 2 &&
-      !(p.y < tunnel.ceiling && inTunnel(p.x, p.z))
-    liftPickups(sim, (p) => (inside(p) ? top : -Infinity))
-    const bodies = [...sim.bodies.values()].filter((b) => independent(b) && inside(hitbox(b)))
-    lift(bodies, () => top, true)
+    liftOnto(sim, box)
     if (!remaining && occupiedHatch(sim, id)) sim.covers.push(id)
   }
   if (!expired) return
   for (const [id, time] of sim.removed)
     if (time <= sim.now) {
+      const part = parts[id]
+      // A standing building can also regain individual tiles over a crater.
+      if (sim.craters.length && part.kind === 'floor' && !part.level && !repairs.has(part.building))
+        liftOnto(sim, part)
       sim.removed.delete(id)
-      sim.destroyed.delete(parts[id].building)
+      sim.destroyed.delete(part.building)
       sim.stopFall(id)
     }
 }

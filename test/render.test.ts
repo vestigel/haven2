@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene, InstancedMesh } from 'three'
+import { Scene, InstancedMesh, Raycaster, Vector3, type Object3D } from 'three'
 import { Clouds } from '../src/render/clouds.ts'
 import { Resolution } from '../src/render/resolution.ts'
-import { partModel } from '../src/render/architecture.ts'
+import { architecture, partModel } from '../src/render/architecture.ts'
 import { distantTile } from '../src/render/landscape.ts'
 import { drawDistance } from '../src/render/traffic.ts'
 import { body } from '../src/shared/state.ts'
-import { parts } from '../src/shared/map.ts'
+import { buildingParts, buildings, ladders, parts, risingBox, terrainBottom } from '../src/shared/map.ts'
 
 test('simultaneous impacts have separate translucent billows and a limited screen tint', () => {
   const scene = new Scene()
@@ -53,6 +53,40 @@ test('distant buildings and palms use at most half as many triangles as nearby o
     const simple = partModel(part, true)
     assert.ok(simple.index.length > 0 && simple.index.length * 2 <= full.index.length, kind)
   }
+})
+
+test('near and distant foundations reach the crater floor even when joining after destruction', (t) => {
+  // Only the motel sign needs a canvas to construct the city meshes.
+  const context = { canvas: {}, fillRect() {}, fillText() {} }
+  Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => context }) } })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'document')
+  })
+  const scene = new Scene()
+  const draw = architecture(scene, false)
+  const b = buildings[0]
+  const x = b.x + b.w / 2
+  const eye = new Vector3(x + 2, terrainBottom + 0.1, b.z)
+  const ray = new Raycaster(eye, new Vector3(-1, 0, 0), 0, 5)
+  const state = {
+    bodies: new Map(),
+    removed: new Map(buildingParts[0].map((p) => [p.id, 1])),
+    rising: new Map(),
+    craters: [{ x, y: b.base, z: b.z, radius: 32, until: 60000 }],
+  }
+  function distance(offset: number) {
+    draw(state, { x: eye.x, y: eye.y, z: eye.z - offset })
+    scene.updateMatrixWorld()
+    const visible: Object3D[] = []
+    scene.traverseVisible((object) => visible.push(object))
+    return ray.intersectObjects(visible, false)[0]?.distance
+  }
+  assert.equal(distance(0), undefined)
+  state.rising.set(0, risingBox(0, ladders[0].top - 1))
+  for (const offset of [0, 150]) assert.equal(distance(offset), 2)
+  state.rising.clear()
+  state.removed.clear()
+  for (const offset of [0, 150]) assert.equal(distance(offset), 2)
 })
 
 test('distant terrain keeps all edge vertices and covers the whole tile with fewer triangles', () => {

@@ -36,6 +36,7 @@ export const ramps = [
   { x: -238, z: -45, w: 7, d: 9, h: 3 },
 ]
 export const RESTORE_MS = 5000
+export const terrainBottom = -8
 export type Crater = Point & { radius: number; until: number; depthScale?: number }
 
 // Keep the radius fixed. Only the depth changes, independently for each blast.
@@ -99,7 +100,7 @@ export function ground(x: number, z: number, craters: Crater[] = [], inside = fa
 export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
   let h = terrain.height(x, z)
   // Protect the lining, including the lips of the open cuts, from stacked blasts.
-  let bottom = -8
+  let bottom = terrainBottom
   if (x >= line.west - 2 && x <= line.east + 2 && z >= line.north - 2 && z <= station.south + 2) {
     if (inTunnel(x, z)) bottom = tunnel.ceiling + 0.6
     else if (z >= line.north - 1 && z <= line.south + 1) return 0
@@ -174,13 +175,16 @@ function part(
 ) {
   const p = { kind, x, y, z, w, h, d, style, level, side, building, id: parts.length }
   parts.push(p)
+  return p
+}
+function indexPart(p: Part) {
+  const { x, z, w, d } = p
   for (let a = Math.floor((x - w / 2) / 10); a <= Math.floor((x + w / 2) / 10); a++)
     for (let b = Math.floor((z - d / 2) / 10); b <= Math.floor((z + d / 2) / 10); b++) {
       const k = a * 1000 + b
       if (!grid.has(k)) grid.set(k, [])
       grid.get(k)!.push(p)
     }
-  return p
 }
 export function nearby(x: number, z: number, r: number, y = 0, halfHeight = Infinity) {
   const result = new Set<Part>()
@@ -210,10 +214,10 @@ export const buildings: {
   floors: number
   style: number
 }[] = []
-// The roof temporarily spans the stair opening while the building rises.
+// The solid footprint reaches from the deepest crater to the moving roof.
 export function risingBox(id: number, top: number): Box {
-  const { x, z, w, d, base } = buildings[id]
-  const h = Math.max(0.34, top - base)
+  const { x, z, w, d } = buildings[id]
+  const h = Math.max(0.34, top - terrainBottom)
   return { x, z, w, d, h, y: top - h / 2 }
 }
 
@@ -383,8 +387,7 @@ for (const [row, z] of northAvenues.entries()) {
   }
 }
 for (let i = firstNorth; i < buildings.length; i++) interior(i)
-// Cut the hatch from the existing roof tiles in place. The original tile only
-// shrinks, so its grid cells still cover it. Append all new IDs after the old map.
+// Cut the hatch from the existing roof tiles in place. Append all new IDs after the old map.
 export const roofHatches: Box[] = []
 function cutHatches(panels: Part[]) {
   const roofs = panels.filter((p) => p.kind === 'roof')
@@ -498,8 +501,7 @@ for (const grove of groves)
     part('pine', x, y + scale * 2, z, 0.78 * scale, 4 * scale, 0.78 * scale)
 
 // Insert full storeys below the roof of selected towers, after the last
-// saved part ID. Raising the roof and its flight keeps every existing ID
-// and grid cell, since the spatial index uses only x and z.
+// saved part ID. Raising the roof and its flight keeps every existing ID.
 function raiseTower(id: number, floors: number) {
   const b = buildings[id]
   const extra = floors - b.floors
@@ -560,8 +562,7 @@ for (const infill of [false, true]) {
 }
 
 export const buildingParts = buildings.map(() => [] as Part[])
-// Generate in local storeys, then translate everything before baking stair
-// treads. The spatial index stores references and only keys on x and z.
+// Generate in local storeys, then translate before indexing and baking stair treads.
 for (const p of parts) {
   if (p.building < 0) continue
   p.y += buildings[p.building].base
@@ -571,6 +572,15 @@ for (const [id, b] of buildings.entries()) {
   ladders[id].top += b.base
   roofHatches[id].y += b.base
 }
+
+// Rendering and collisions share the foundation under each installed floor tile.
+// Keep the original slab in parts for blast distances and loose blocks.
+export const installedParts = parts.map((p) => {
+  if (p.kind !== 'floor' || p.level) return p
+  const h = buildings[p.building].base - terrainBottom
+  return { ...p, h, y: terrainBottom + h / 2 }
+})
+for (const p of installedParts) indexPart(p)
 
 // A building can still have standing wall stubs when every elevated deck is gone.
 export function leveled(id: number, removed: Map<number, number>) {

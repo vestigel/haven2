@@ -1,4 +1,4 @@
-import { buildings, nearby, surface, type Part } from './map.ts'
+import { buildings, nearby, parts, surface, type Part } from './map.ts'
 import { add, forward, position, rayBox, touchesSphere } from './math.ts'
 import { contain, impulse } from './physics.ts'
 import { hitbox, isVehicle, type Body, type SceneState } from './state.ts'
@@ -11,7 +11,8 @@ const ballLifetime = 60_000
 const pieceDiameter = 2.6
 const speed = 48
 
-export function pullPart(sim: Simulation, part: Part, owner: number) {
+export function pullPart(sim: Simulation, source: Part, owner: number) {
+  const part = parts[source.id]
   sim.breakPart(part, 'grab', owner)
   const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
   b.source = part.id
@@ -79,8 +80,9 @@ export function gather(sim: Simulation, p: Body) {
   }
   const occupied = new Set([...sim.players()].map((q) => q.ride))
   for (const b of sim.bodies.values()) if (!b.holder && collectible(b) && !occupied.has(b.id)) consider(b)
-  for (const part of nearby(p.x, p.z, GRAB_RANGE, p.y, GRAB_RANGE)) {
-    if (sim.removed.has(part.id)) continue
+  for (const { id } of nearby(p.x, p.z, GRAB_RANGE, p.y, GRAB_RANGE)) {
+    if (sim.removed.has(id)) continue
+    const part = parts[id]
     // Strip the facade before pulling the floors out from under the player.
     consider(part, part.kind === 'floor' || part.kind === 'roof' ? 200 : 0)
   }

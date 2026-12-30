@@ -602,8 +602,10 @@ export class Simulation implements SceneState {
       if (this.craters.length > 48) this.craters.shift()
       this.record(owner, 'depth', Math.max(0, floor - ground(at.x, at.z, this.craters)))
     }
-    for (const p of nearby(at.x, at.z, radius))
+    for (const { id } of nearby(at.x, at.z, radius)) {
+      const p = parts[id]
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
+    }
     for (const [id, drop] of this.falling) {
       const pose = panelPose(parts[id], drop, this.toppling.get(id))
       if (dist(at, pose) < radius * 0.91) {

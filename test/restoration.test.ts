@@ -2,10 +2,12 @@ import { ladderNear } from '../src/shared/structures.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { stick } from '../src/shared/bombs.ts'
+import { pullPart } from '../src/shared/gravity.ts'
 import { buildingParts, buildings, ground, ladders, RESTORE_MS } from '../src/shared/map.ts'
 import { wheelHeight } from '../src/shared/physics.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { BUILDING_RESET, RESET, STEP, type Body, type SceneState } from '../src/shared/state.ts'
+import { trace } from '../src/shared/weapons.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
 
 function room() {
@@ -114,6 +116,21 @@ test('a standing building stays put when a single panel is repaired', () => {
   standing(p, 0)
 })
 
+test('repairing a foundation tile lifts a player out of the crater to the ground floor', () => {
+  const { s, p } = room()
+  const b = buildings[0]
+  const tile = buildingParts[0].find(
+    (q) => q.kind === 'floor' && !q.level && q.x === b.x - 2 && q.z === b.z + 4,
+  )!
+  const { x, z } = tile
+  s.craters.push({ x, y: b.base, z, radius: 16, until: s.now + RESET })
+  s.breakPart(tile, 'blast')
+  Object.assign(p, { x, z, y: ground(x, z, s.craters) + p.h / 2 })
+  s.step(STEP, s.now + BUILDING_RESET)
+  assert.deepEqual([p.x, p.z], [x, z])
+  standing(p, b.base)
+})
+
 test('craters fill in place and carry wheel contacts, players, sleeping props and bombs to grade', () => {
   const { s, p, scene, sync } = room()
   const x = -365,
@@ -183,6 +200,35 @@ test('a stack in a crater rises intact when a building returns through it', () =
       assert.deepEqual([b.x, b.z], [x, z])
     }
   }
+})
+
+test('a building stays solid down to the crater floor during and after its rise', () => {
+  const { s, p, scene, sync } = room()
+  const b = buildings[0]
+  const x = b.x + b.w / 2
+  const z = b.z
+  const until = s.now + RESTORE_MS
+  for (const panel of buildingParts[0]) s.removed.set(panel.id, until)
+  s.craters.push({ x, y: b.base, z, radius: 32, until: s.now + RESET })
+  const bottom = ground(x, z, s.craters)
+  const eye = { x: x + 2, y: bottom + 1, z }
+  const inward = { x: -1, y: 0, z: 0 }
+  for (const fraction of [0.25, 0.9, 1]) {
+    s.now = until - RESTORE_MS * (1 - fraction)
+    s.restore()
+    sync(fraction === 0.25)
+    for (const state of [s, scene]) {
+      assert.equal(ground(x, z, state.craters), bottom)
+      assert.equal(trace(state, p, eye, inward, 5).point.x, x)
+    }
+  }
+  const tile = trace(s, p, eye, inward, 5).part!
+  assert.equal(tile.kind, 'floor')
+  const block = pullPart(s, tile, p.id)
+  assert.equal(block.h, 0.2)
+  assert.equal(block.y + block.h / 2, b.base)
+  s.bodies.delete(block.id)
+  assert.equal(trace(s, p, eye, inward, 5).point.x, eye.x - 5)
 })
 
 test('a crater at the terrain depth limit starts lifting immediately', () => {

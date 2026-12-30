@@ -3,6 +3,7 @@ import { panelPose } from '../shared/fall.ts'
 import { ladderTop } from '../shared/structures.ts'
 import {
   ground,
+  installedParts,
   parts,
   buildings,
   storey,
@@ -10,6 +11,7 @@ import {
   ladderPanels,
   ladders,
   roofHatches,
+  terrainBottom,
   type Part,
 } from '../shared/map.ts'
 import type { SceneState } from '../shared/state.ts'
@@ -18,6 +20,7 @@ import { Model, instances, sign } from './shapes.ts'
 const pi = Math.PI
 const wallColors = ['#ffe6c6', '#f49776', '#75c8b8', '#fada75', '#eeeeeb', '#dc9e8f']
 const accents = ['#ff604c', '#fcede1', '#217585', '#f37954', '#44989c', '#f7ebc7']
+const concrete = '#ddc6a2'
 
 // One mesh for a distant, intact building. It is replaced immediately when
 // damaged, keeping gaps and collapsing floors visible from across town.
@@ -25,6 +28,8 @@ function skyline(id: number) {
   const b = buildings[id],
     m = new Model()
   const h = b.floors * storey
+  const depth = b.base - terrainBottom
+  m.box(concrete, 0, -depth / 2, 0, b.w, depth, b.d)
   m.box(wallColors[b.style], 0, h / 2, 0, b.w, h, b.d)
   m.box('#f1e2ce', 0, h + 0.17, 0, b.w + 0.12, 0.34, b.d + 0.12)
   for (let i = 0; i < b.floors; i++) {
@@ -69,11 +74,11 @@ export function architecture(scene: T.Scene, low: boolean) {
   const templates = new Map<string, Part[]>(),
     entries: { m: T.InstancedMesh; i: number; pose: T.Matrix4 }[] = []
   const extras = new Map<number, T.Object3D>()
-  // Share an extra run of rungs down to the terrain depth limit. A blast
-  // crater can outlast the building reset by five minutes.
+  // Share an extra run of rungs down to the terrain depth limit.
   const extension = new Model()
-  for (const k of [-1, 1]) extension.box('#ffad26', 0, -4, k * 0.47, 0.11, 8, 0.11)
-  for (let y = -0.06; y > -8; y -= 0.34) extension.box('#fff1b7', 0, y, 0, 0.095, 0.075, 0.95)
+  for (const k of [-1, 1])
+    extension.box('#ffad26', 0, terrainBottom / 2, k * 0.47, 0.11, -terrainBottom, 0.11)
+  for (let y = -0.06; y > terrainBottom; y -= 0.34) extension.box('#fff1b7', 0, y, 0, 0.095, 0.075, 0.95)
   const lower = extension.geometry()
   const blocks = buildings.map((b, id) => {
     const building = new T.Group()
@@ -93,7 +98,7 @@ export function architecture(scene: T.Scene, low: boolean) {
     return { building, far, ladder, rungs, cover }
   })
   const details: { mesh: T.InstancedMesh; full: T.BufferGeometry; simple: T.BufferGeometry }[] = []
-  for (const p of parts) {
+  for (const p of installedParts) {
     const area = p.building >= 0 ? p.building : Math.floor(p.x / 40) + ',' + Math.floor(p.z / 45)
     const key =
       area + '/' + p.kind + p.style + (p.level ? 'u' : 'g') + (ladderPanels.has(p.id) ? 'ladder' : '')
@@ -109,12 +114,6 @@ export function architecture(scene: T.Scene, low: boolean) {
       group.map((p) => ({ ...p, rot: (p.side * pi) / 2, scale: p.kind === 'pine' ? p.h / part.h : 1 })),
       part.kind !== 'pine',
     )
-    if (part.kind === 'wall' || part.kind === 'palm' || part.kind === 'roof') {
-      // Use full bounds for both levels. Only geometry changes, so the same
-      // per-panel transforms still hide destroyed parts at either distance.
-      m.computeBoundingSphere()
-      details.push({ mesh: m, full: m.geometry, simple: partModel(part, true).geometry() })
-    }
     group.forEach((p, i) => {
       const pose = new T.Matrix4()
       m.getMatrixAt(i, pose)
@@ -124,6 +123,11 @@ export function architecture(scene: T.Scene, low: boolean) {
       }
       entries[p.id] = { m, i, pose }
     })
+    // Cache intact bounds before the first snapshot can hide every instance.
+    // Otherwise a building destroyed on join can stay culled after repair.
+    m.computeBoundingSphere()
+    if (part.kind === 'wall' || part.kind === 'palm' || part.kind === 'roof')
+      details.push({ mesh: m, full: m.geometry, simple: partModel(part, true).geometry() })
   }
   const motel = new T.Group()
   motel.position.set(0, buildings[0].base, -3.6)
@@ -226,13 +230,14 @@ export function partModel(p: Part, distant = false) {
   const m = new Model()
   const s = p.style
   if (p.kind === 'floor') {
-    m.box('#ddc6a2', 0, 0, 0, p.w, p.h, p.d)
+    const top = p.h / 2 + 0.002
+    m.box(concrete, 0, 0, 0, p.w, p.h, p.d)
     m.face(
       '#efe1c7',
-      [-p.w / 2 + 0.02, 0.102, -p.d / 2 + 0.02],
-      [-p.w / 2 + 0.02, 0.102, p.d / 2 - 0.02],
-      [p.w / 2 - 0.02, 0.102, p.d / 2 - 0.02],
-      [p.w / 2 - 0.02, 0.102, -p.d / 2 + 0.02],
+      [-p.w / 2 + 0.02, top, -p.d / 2 + 0.02],
+      [-p.w / 2 + 0.02, top, p.d / 2 - 0.02],
+      [p.w / 2 - 0.02, top, p.d / 2 - 0.02],
+      [p.w / 2 - 0.02, top, -p.d / 2 + 0.02],
     )
   }
   if (p.kind === 'entry') {
