@@ -74,6 +74,8 @@ test('partial charges follow aim, ignore occupied and distant cars and can be to
   const ball = charge(LAUNCH_PIECES - 1)
   fire(false)
   const width = ball.w
+  // Face east from outside the grab radius of the western apartment walls.
+  p.x = -444
   const driver = s.bodies.get(s.join('Driver'))!
   const car = s.create('car', p.x + 9, 0.74, p.z, 2, 1.48, 4.45)
   driver.ride = car.id
@@ -144,7 +146,7 @@ test('a rolling ball collects real scenery, crushes pedestrians and derails a ca
   assert.ok(s.bodies.has(ball.id))
 })
 
-test('rifle hits and explosions leave rolling cargo intact on the server and client', () => {
+test('rifle hits and explosions preserve cargo and its replicated size and count', () => {
   const { s, p, charge, fire, ticks } = setup()
   const ball = charge()
   const encoder = new Encoder()
@@ -152,14 +154,15 @@ test('rifle hits and explosions leave rolling cargo intact on the server and cli
   decode(view, encoder.snapshot(s, true))
   const remote = view.bodies.get(ball.id)!
   assert.equal(remote.holder, p.id)
-  assert.deepEqual(remote.pieces, ball.pieces)
+  assert.equal(remote.pieceCount, ball.pieces!.length)
+  assert.equal(remote.pieces, undefined)
   fire(false)
   ticks(4)
   const delta = encoder.snapshot(s, false)
   assert.ok(delta.update.every(([id]) => !ball.pieces!.includes(id)))
   decode(view, delta)
   assert.equal(remote.holder, 0)
-  for (const id of remote.pieces!) assert.ok(dist(view.bodies.get(id)!, s.bodies.get(id)!) < 0.05)
+  assert.ok(dist(remote, ball) < 0.05)
 
   const ids = ball.pieces!.slice()
   const width = remote.w
@@ -168,11 +171,11 @@ test('rifle hits and explosions leave rolling cargo intact on the server and cli
   ticks(30)
   decode(view, encoder.snapshot(s, false))
   assert.deepEqual(ball.pieces, ids)
-  assert.deepEqual(remote.pieces, ids)
+  assert.equal(remote.pieceCount, ids.length)
   assert.equal(remote.w, width)
   for (const id of ids) {
-    assert.equal(view.bodies.get(id)?.holder, ball.id)
-    assert.ok(dist(view.bodies.get(id)!, s.bodies.get(id)!) < 0.05)
+    assert.equal(s.bodies.get(id)?.holder, ball.id)
+    assert.ok(!view.bodies.has(id))
   }
 })
 
@@ -206,8 +209,11 @@ test('a large ball expires one minute from formation with no loose cargo on relo
   s.restore()
   const encoder = new Encoder()
   const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
-  decode(view, encoder.snapshot(s, true))
-  assert.equal(view.bodies.get(ball.id)?.pieces?.length, ids.size)
+  const packet = encoder.snapshot(s, true)
+  assert.ok(packet.create.every(([id]) => !ids.has(id)))
+  assert.ok(packet.update.every((row) => !ids.has(row[0]) && row.length < 100))
+  decode(view, packet)
+  assert.equal(view.bodies.get(ball.id)?.pieceCount, ids.size)
   s.now++
   s.restore()
   decode(view, encoder.snapshot(s, false))
@@ -314,7 +320,7 @@ test('all four rails return the same rolling ball in multiplayer snapshots', () 
     ticks(2)
     decode(view, encoder.snapshot(s, false))
     assert.ok((contact - remote[axis]) * sign > 3)
-    assert.ok(remote.pieces!.length >= LAUNCH_PIECES)
+    assert.ok(remote.pieceCount! >= LAUNCH_PIECES)
   }
 })
 
@@ -365,4 +371,57 @@ test('a sustained sweep gathers a car, pedestrian, palm and wall into the same s
     const replacement = s.bodies.get(piece.id)!
     assert.ok(replacement.hp > 0 && !replacement.holder && dist(replacement, ball) > 25)
   }
+})
+
+test('two rolling balls claim a shared pickup only once and clients see its respawn', () => {
+  const { s, charge, fire, ticks } = setup()
+  const first = charge()
+  fire(false)
+  const other = s.create('ball', first.x, first.y, first.z, first.w, first.h, first.d)
+  other.until = first.until
+  other.pieces = []
+  for (let i = 0; i < LAUNCH_PIECES; i++) {
+    const pad = s.create('pad', first.x, first.y, first.z, 1, 1, 1)
+    pad.holder = other.id
+    other.pieces.push(pad.id)
+  }
+  const car = s.create('car', first.x, 0.74, first.z, 2, 1.48, 4.45)
+  const encoder = new Encoder()
+  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  decode(view, encoder.snapshot(s, true))
+  assert.ok(view.bodies.has(car.id))
+  ticks(1)
+  const delta = encoder.snapshot(s, false)
+  assert.ok(delta.gone.includes(car.id))
+  decode(view, delta)
+  assert.ok(!view.bodies.has(car.id))
+  assert.equal(car.holder, first.id)
+  assert.equal(view.bodies.get(first.id)?.pieceCount, LAUNCH_PIECES + 1)
+  assert.equal(view.bodies.get(other.id)?.pieceCount, LAUNCH_PIECES)
+  assert.ok(!encoder.snapshot(s, false).gone.includes(car.id))
+  s.now = car.until
+  s.restore()
+  decode(view, encoder.snapshot(s, false))
+  assert.equal(view.bodies.get(car.id)?.holder, 0)
+  assert.equal(view.bodies.get(first.id)?.pieceCount, LAUNCH_PIECES)
+})
+
+test('damage updates send only changed parts and late joins see all missing parts', () => {
+  const { s } = setup()
+  const encoder = new Encoder()
+  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  s.removed.set(1, 9999).set(2, 9999)
+  decode(view, encoder.snapshot(s, true))
+  s.removed.delete(1)
+  s.removed.set(3, 9999)
+  const delta = encoder.snapshot(s, false)
+  assert.equal(delta.removed, undefined)
+  assert.deepEqual(delta.broken, [3])
+  assert.deepEqual(delta.restored, [1])
+  decode(view, delta)
+  assert.deepEqual([...view.removed.keys()], [2, 3])
+  const next = encoder.snapshot(s, false)
+  assert.equal(next.broken, undefined)
+  assert.equal(next.restored, undefined)
+  assert.deepEqual(encoder.snapshot(s, true).removed, [2, 3])
 })

@@ -320,7 +320,7 @@ export class Hud {
     ctx.strokeStyle = '#131f31'
     for (const b of s.bodies.values()) {
       if (!showMapMarker(s, b, full)) continue
-      if (b.pieces) {
+      if (b.kind === 'ball') {
         ctx.fillStyle = b.holder ? '#56faff' : '#ff952e'
         ctx.beginPath()
         const radius = Math.max(b.w / 2, full ? 4 : 2)
@@ -495,7 +495,7 @@ export class Hud {
       this.lastHeading = i.yaw
     }
     const jet = isRocketCar(ride)
-    const pieces = s.bodies.get(p.held)?.pieces?.length ?? 0
+    const pieces = s.bodies.get(p.held)?.pieceCount ?? 0
     const ready = pieces >= LAUNCH_PIECES
     let hint = i.weapon === GRAPPLE ? 8 : i.weapon === 4 ? 5 : 0
     if (p.grind) hint = 9

@@ -32,7 +32,7 @@ function resize(ball: Body) {
 }
 
 // The order of IDs gives each member a spot on a Fibonacci sphere. Reconstruct
-// the same positions from one rotating body in snapshots and between frames.
+// positions for server-side interactions such as attached pipe bombs.
 export function arrangePieces(scene: SceneState, ball: Body) {
   const ids = ball.pieces!
   const c = Math.cos(ball.yaw),
@@ -168,15 +168,15 @@ export function releaseBall(sim: Simulation, ball: Body, launch: boolean) {
   sim.fx('launch', ball, 1, undefined, 'swish')
 }
 
-function impact(sim: Simulation, ball: Body) {
+function impact(sim: Simulation, ball: Body, contacts?: readonly Body[]) {
   const r = ball.w / 2
   for (const part of nearby(ball.x, ball.z, r, ball.y, r)) {
     if (sim.removed.has(part.id) || !touchesSphere(ball, part)) continue
     attach(ball, pullPart(sim, part, ball.owner))
   }
-  for (const b of sim.bodies.values()) {
+  for (const b of contacts ?? sim.bodies.values()) {
     if (b === ball || b.holder || Math.abs(b.x - ball.x) > ball.w / 2 + 7) continue
-    if (!touchesSphere(ball, hitbox(b))) continue
+    if (!touchesSphere(ball, hitbox(b)) || !sim.bodies.has(b.id)) continue
     if (b.kind === 'train') derail(sim, b, ball.owner)
     else if (b.kind === 'player' || b.kind === 'boss') sim.hurt(b, b.hp, ball.owner, 'ball')
     else if (b.kind === 'drone' || b.kind === 'rocket') {
@@ -192,10 +192,10 @@ function impact(sim: Simulation, ball: Body) {
   }
 }
 
-export function rollBall(sim: Simulation, ball: Body, dt: number) {
+export function rollBall(sim: Simulation, ball: Body, dt: number, contacts?: readonly Body[]) {
   const steps = Math.max(1, Math.ceil((speed * dt) / 0.8))
   const slice = dt / steps
-  impact(sim, ball)
+  impact(sim, ball, contacts)
   for (let i = 0; i < steps && ball.pieces!.length; i++) {
     ball.x += ball.vx * slice
     ball.z += ball.vz * slice
@@ -209,7 +209,7 @@ export function rollBall(sim: Simulation, ball: Body, dt: number) {
       ball.vy = 0
     }
     ball.pitch -= (speed * slice) / r
-    impact(sim, ball)
+    impact(sim, ball, contacts)
     // A pickup can push the enlarged footprint over the edge on this same slice.
     contain(ball)
   }

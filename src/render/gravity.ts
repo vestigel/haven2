@@ -83,7 +83,8 @@ export function gravityField(mesh: T.Group) {
     shell.visible = !!ball.holder
     for (const ring of rings) ring.visible = shell.visible
     if (!ball.holder) return
-    const field = fields[ball.pieces!.length >= LAUNCH_PIECES ? 1 : 0]
+    const count = ball.pieceCount ?? ball.pieces?.length ?? 0
+    const field = fields[count >= LAUNCH_PIECES ? 1 : 0]
     shell.material = field.shell
     for (const ring of rings) ring.material = field.ring
   }

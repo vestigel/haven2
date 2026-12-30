@@ -305,7 +305,7 @@ export class World {
       this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
     )
     this.nuclear.draw(dt, s.nuke, s.marshalNuke)
-    this.clouds.draw(this.scene, s.clouds, eye, now)
+    this.clouds.draw(this.scene, s.clouds, eye, now, this.frustum)
     this.traffic.mesh.count = 0
     let shadows = 0
     const o = new T.Object3D()
@@ -317,7 +317,7 @@ export class World {
       this.bounds.center.copy(b)
       this.bounds.radius = radius
       if (
-        (!b.pieces && distance > drawDistance(s, b)) ||
+        (b.kind !== 'ball' && distance > drawDistance(s, b)) ||
         (b !== p && !this.frustum.intersectsSphere(this.bounds)) ||
         this.traffic.add(b, distance, this.low)
       ) {

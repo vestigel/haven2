@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Mesh, Scene, InstancedMesh, Raycaster, Vector3, type Object3D } from 'three'
+import { Frustum, Group, Mesh, Scene, InstancedMesh, Raycaster, Vector3, type Object3D } from 'three'
 import { Clouds } from '../src/render/clouds.ts'
 import { Resolution } from '../src/render/resolution.ts'
 import { architecture, partModel } from '../src/render/architecture.ts'
 import { distantTile } from '../src/render/landscape.ts'
 import { drawDistance } from '../src/render/traffic.ts'
 import { gravityField } from '../src/render/gravity.ts'
+import { Simulation } from '../src/shared/simulation.ts'
+import { decode, Encoder } from '../src/shared/wire.ts'
 import { body, idle } from '../src/shared/state.ts'
 import { buildingParts, buildings, ladders, parts, risingBox, terrainBottom } from '../src/shared/map.ts'
 
@@ -134,36 +136,66 @@ test('a gravity ball replaces collected actors with one mesh regardless of load'
   })
   const { Connection } = await import('../src/client/connection.ts')
   const client = new Connection()
-  const car = body(1, 'car', 0, 1, 0, 2, 1.48, 4.45)
-  client.target.bodies.set(car.id, car)
+  const sim = new Simulation(1000)
+  sim.bodies.clear()
+  const encoder = new Encoder()
+  const car = sim.create('car', 0, 1, 0, 2, 1.48, 4.45)
+  decode(client.target, encoder.snapshot(sim, true))
   client.frame(0.016, idle())
   assert.ok(client.scene.bodies.has(car.id))
 
-  const ball = body(2, 'ball', 0, 3, 0, 4, 4, 4)
-  client.target.bodies.set(ball.id, ball)
+  const ball = sim.create('ball', 0, 3, 0, 4, 4, 4)
   car.holder = ball.id
   ball.pieces = [car.id]
   ball.holder = 10000
   const group = new Group()
   const update = gravityField(group)
   const visible = () => group.children.filter((child) => child.visible)
-  update(0, ball)
+  function frame() {
+    decode(client.target, encoder.snapshot(sim, false))
+    client.frame(0.016, idle())
+    update(0, client.scene.bodies.get(ball.id)!)
+  }
+  frame()
   const held = visible()
   assert.ok(held.length > 1)
-  for (let id = 3; id <= 1000; id++) {
-    client.target.bodies.set(id, { ...car, id })
-    ball.pieces.push(id)
+  for (let i = 1; i < 1000; i++) {
+    const pad = sim.create('pad', 0, 1, 0, 1, 1, 1)
+    pad.holder = ball.id
+    ball.pieces.push(pad.id)
   }
   ball.w = ball.h = ball.d = 26
-  client.frame(0.016, idle())
+  frame()
   assert.deepEqual([...client.scene.bodies.keys()], [ball.id])
-  assert.equal(client.target.bodies.size, 1000)
+  assert.equal(client.target.bodies.size, 1)
+  assert.equal(client.scene.bodies.get(ball.id)?.pieceCount, 1000)
   ball.holder = 0
-  update(0, ball)
+  frame()
   assert.equal(group.scale.x, 13)
   const [surface] = visible()
   assert.equal(visible().length, 1)
   assert.ok(surface instanceof Mesh && held.includes(surface))
   assert.ok(surface.geometry.getAttribute('color'))
   assert.ok(surface.geometry.index.count / 3 < 2000)
+})
+
+test('offscreen collapse dust skips rendering and resumes when the camera turns back', () => {
+  const scene = new Scene()
+  const clouds = new Clouds({ hidden: true, style: { opacity: '' } })
+  const eye = { x: 0, y: 2, z: 0 }
+  const cloud = { building: 1, x: 0, y: 0, z: -30, radius: 6, height: 7, start: 1000 }
+  const frustum = new Frustum()
+  frustum.planes[0].setComponents(0, 0, 1, 0)
+  clouds.draw(scene, [cloud], eye, 1500, frustum)
+  assert.equal(scene.children.length, 0)
+  frustum.planes[0].negate()
+  clouds.draw(scene, [cloud], eye, 2000, frustum)
+  const dust = scene.children[0]
+  assert.ok(dust.visible)
+  frustum.planes[0].negate()
+  clouds.draw(scene, [cloud], eye, 2500, frustum)
+  assert.ok(!dust.visible)
+  frustum.planes[0].negate()
+  clouds.draw(scene, [cloud], eye, 3000, frustum)
+  assert.ok(dust.visible)
 })

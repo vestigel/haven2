@@ -88,7 +88,15 @@ function obstacles(car: Body, s: SceneState) {
   for (const part of nearby(car.x, car.z, 16, car.y, 0.6)) if (!s.removed.has(part.id)) boxes.push(part)
   for (const r of wedges) boxes.push({ ...r, y: r.base + r.height / 2, h: r.height })
   for (const b of s.bodies.values()) {
-    if (b === car || crushed(b) || b.ride || b.holder || Math.abs(b.x - car.x) > 20 || Math.abs(b.z - car.z) > 20) continue
+    if (
+      b === car ||
+      crushed(b) ||
+      b.ride ||
+      b.holder ||
+      Math.abs(b.x - car.x) > 20 ||
+      Math.abs(b.z - car.z) > 20
+    )
+      continue
     if (
       isVehicle(b) ||
       b.kind === 'block' ||
@@ -134,7 +142,7 @@ function planPass(car: Body, s: SceneState, d: Driver, heading: Point) {
   d.stalled = 0
 }
 
-export function cruise(car: Body, s: SceneState, dt: number) {
+export function cruise(car: Body, s: SceneState, dt: number, contacts?: readonly Body[]) {
   if (!car.hp || !car.grounded) return
   const d = driver(car)
   const path = circuits[car.source]
@@ -179,8 +187,16 @@ export function cruise(car: Body, s: SceneState, dt: number) {
     steer = clamp(steer * 0.6 + swerve * 0.95, -1, 1)
     desired = 24
   } else if (!d.pass) {
-    for (const b of s.bodies.values()) {
-      if (b === car || crushed(b) || b.ride || b.holder || Math.abs(car.y - b.y) > 2 || Math.abs(car.x - b.x) > 14) continue
+    for (const b of contacts ?? s.bodies.values()) {
+      if (
+        b === car ||
+        crushed(b) ||
+        b.ride ||
+        b.holder ||
+        Math.abs(car.y - b.y) > 2 ||
+        Math.abs(car.x - b.x) > 14
+      )
+        continue
       if (!isVehicle(b) && b.kind !== 'boss' && b.kind !== 'block' && b.kind !== 'player' && b.kind !== 'npc')
         continue
       const dx = b.x - car.x,

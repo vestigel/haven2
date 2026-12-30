@@ -160,6 +160,8 @@ export type Body = Box & {
   // A player holds a single body. A gravity ball holds its ordered cargo in turn.
   holder: number
   pieces?: number[]
+  // Clients only need the count for the charge indicator.
+  pieceCount?: number
   held: number
   ladder: number
   ride: number
@@ -262,7 +264,7 @@ export type SceneState = {
 export function ballHolding(scene: SceneState, b: Body) {
   if (!b.holder) return
   const holder = scene.bodies.get(b.holder)
-  if (holder?.pieces) return holder
+  if (holder?.kind === 'ball') return holder
 }
 
 export function hitbox(b: Body): Box {

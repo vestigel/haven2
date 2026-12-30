@@ -126,12 +126,13 @@ export function obscured(clouds: Cloud[] | undefined, eye: Point, target: Point,
 }
 
 export class Clouds {
+  private bounds = new T.Sphere()
   private layers = new Map<string, { dust: Layer; plume?: Layer }>()
   private veil: { hidden: boolean; style: { opacity: string } }
   constructor(veil: Clouds['veil'] = document.querySelector<HTMLElement>('#dust')!) {
     this.veil = veil
   }
-  draw(scene: T.Scene, clouds: Cloud[] = [], eye: Point, now: number) {
+  draw(scene: T.Scene, clouds: Cloud[] = [], eye: Point, now: number, frustum?: T.Frustum) {
     if (!clouds.length && !this.layers.size) return
     const old = new Set(this.layers.keys())
     let opacity = 0
@@ -140,6 +141,16 @@ export class Clouds {
       const key = cloudKey(c)
       old.delete(key)
       let entry = this.layers.get(key)
+      // One sweep through town can leave hundreds of overlapping clouds.
+      // Bound their full expansion so turning back restores the correct age.
+      if (frustum && !nuke) {
+        this.bounds.center.copy(c)
+        this.bounds.radius = Math.hypot(c.radius * 1.3, c.height * 1.2)
+        if (!frustum.intersectsSphere(this.bounds) && dist(c, eye) > this.bounds.radius) {
+          if (entry) entry.dust.visible = false
+          continue
+        }
+      }
       if (!entry) {
         entry = { dust: layer(nuke ? 23 : 10, nuke), plume: nuke ? layer(88, true) : undefined }
         this.layers.set(key, entry)

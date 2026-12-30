@@ -47,9 +47,9 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
     for (const box of sim.rising.values()) distance = Math.min(distance, rayBox(eye, front, box, distance))
   const exclude = sim.bodies.get(p.held)
   for (const b of sim.bodies.values()) {
-    if (b === p || b.id === p.ride || b === exclude || (b.holder && !b.pieces) || b.kind === 'rocket')
+    if (b === p || b.id === p.ride || b === exclude || (b.holder && b.kind !== 'ball') || b.kind === 'rocket')
       continue
-    const t = b.pieces ? raySphere(eye, front, b) : rayBox(eye, front, hitbox(b), distance)
+    const t = b.kind === 'ball' ? raySphere(eye, front, b) : rayBox(eye, front, hitbox(b), distance)
     if (t < distance) {
       distance = t
       object = b

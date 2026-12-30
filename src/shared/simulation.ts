@@ -841,6 +841,11 @@ export class Simulation implements SceneState {
     this.resolveSupport()
     updateNuke(this)
     const driven = new Set([...this.players()].map((p) => p.ride))
+    // Build once after pickups. Every vehicle, walker and ball would otherwise
+    // scan every piece of cargo on each physics substep. Keep live references
+    // so a pickup by one ball immediately excludes it from the next.
+    const contacts: Body[] = []
+    for (const b of this.bodies.values()) if (!ballHolding(this, b)) contacts.push(b)
     const cars: Body[] = []
     for (const b of this.bodies.values()) {
       if (b.holder || b.kind === 'train' || b.kind === 'player') continue
@@ -891,7 +896,7 @@ export class Simulation implements SceneState {
         cars.push(b)
         if (!driven.has(b.id)) {
           b.boosting = false
-          if (b.target && circuits[b.source]) cruise(b, this, dt)
+          if (b.target && circuits[b.source]) cruise(b, this, dt, contacts)
           else drive(b, 0, 0, false, dt)
         }
       }
@@ -923,30 +928,36 @@ export class Simulation implements SceneState {
         continue
       const hardLanding = b.kind === 'npc' && b.hp > 0 && !!b.owner && (b.vy < -8 || velocity(b) > 9)
       if (
-        integrate(b, this, dt, (id, speed) => {
-          if (b.kind === 'npc' && speed > 9) this.hurt(b, speed, b.owner)
-          if (b.hp && id >= 0 && speed > 0.01 && (isTank(b) || b.kind === 'boss'))
-            return this.crush(b, parts[id])
-          if (speed > 9 && (isVehicle(b) || b.kind === 'block')) {
-            if (isVehicle(b)) {
-              this.fx('crash', b, 1, undefined, speed > 18 ? 'crash_heavy' : undefined)
-              this.hurt(b, speed * 1.55, b.owner)
+        integrate(
+          b,
+          this,
+          dt,
+          (id, speed) => {
+            if (b.kind === 'npc' && speed > 9) this.hurt(b, speed, b.owner)
+            if (b.hp && id >= 0 && speed > 0.01 && (isTank(b) || b.kind === 'boss'))
+              return this.crush(b, parts[id])
+            if (speed > 9 && (isVehicle(b) || b.kind === 'block')) {
+              if (isVehicle(b)) {
+                this.fx('crash', b, 1, undefined, speed > 18 ? 'crash_heavy' : undefined)
+                this.hurt(b, speed * 1.55, b.owner)
+              }
+              if (speed > 13 && id >= 0 && this.breakPart(parts[id], 'impact')) {
+                b.vx *= 0.81
+                b.vz *= 0.81
+                return true
+              }
             }
-            if (speed > 13 && id >= 0 && this.breakPart(parts[id], 'impact')) {
-              b.vx *= 0.81
-              b.vz *= 0.81
-              return true
-            }
-          }
-          return false
-        })
+            return false
+          },
+          contacts,
+        )
       )
         this.fx('bounce', b)
       if (hardLanding && b.grounded) this.hurt(b, 100, b.owner)
     }
     this.resolveSupport()
     for (const a of cars)
-      for (const b of this.bodies.values()) {
+      for (const b of contacts) {
         if (
           a.holder ||
           b.holder ||
@@ -1009,7 +1020,7 @@ export class Simulation implements SceneState {
         }
       }
     if (starts) resolveGrinds(this, starts, dt)
-    for (const b of this.bodies.values()) if (b.pieces && !b.holder) rollBall(this, b, dt)
+    for (const b of contacts) if (b.pieces?.length && !b.holder) rollBall(this, b, dt, contacts)
     this.resolveSupport()
     // Resolve mounts after all hosts have moved, even for a later-joining player.
     for (const b of this.bodies.values()) {

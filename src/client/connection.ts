@@ -6,7 +6,6 @@ import { contain } from '../shared/physics.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, layout, type Packet } from '../shared/wire.ts'
 import {
-  ballHolding,
   displayName,
   ROOM_PATH,
   STEP,
@@ -207,11 +206,6 @@ export class Connection {
       }
     }
     for (const [id, b] of src.bodies) {
-      // Keep cargo in the replicated state, but only interpolate and draw the ball.
-      if (ballHolding(src, b)) {
-        scene.bodies.delete(id)
-        continue
-      }
       const old = scene.bodies.get(id)
       if (!old || dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07) {
         scene.bodies.set(id, { ...b })
@@ -230,13 +224,12 @@ export class Connection {
       const x = mix(old.x, b.x + b.vx * lead, f),
         y = mix(old.y, b.y + b.vy * lead, f),
         z = mix(old.z, b.z + b.vz * lead, f)
-      const pitch = b.pieces
-        ? mix(old.pitch, b.pitch - (Math.hypot(b.vx, b.vz) * lead * 2) / b.w, f)
-        : b.pitch
+      const pitch =
+        b.kind === 'ball' ? mix(old.pitch, b.pitch - (Math.hypot(b.vx, b.vz) * lead * 2) / b.w, f) : b.pitch
       Object.assign(old, b, { x, y, z, yaw, pitch })
       // Network prediction can otherwise send the ball past the cliff before
       // the first snapshot with the reflected velocity arrives.
-      if (b.pieces && !b.holder) contain(old)
+      if (b.kind === 'ball' && !b.holder) contain(old)
     }
     for (const id of scene.bodies.keys()) if (!src.bodies.has(id)) scene.bodies.delete(id)
     return scene.bodies.get(this.id)

@@ -1,4 +1,3 @@
-import { arrangePieces } from './gravity.ts'
 import {
   ballHolding,
   body,
@@ -53,14 +52,14 @@ function row(b: Body) {
   }
   if (b.kind === 'npc') values.push(b.aggressor, round(b.swing))
   if (b.kind === 'car') values.push(b.h)
-  if (b.pieces) values.push(b.w, ...b.pieces)
+  if (b.pieces) values.push(b.w, b.pieces.length)
   return values
 }
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
 type FallingSpan = { tip: Topple; drop: number; ids: number[] }
-// A room can outlive the browser build that created it. Panel IDs only
-// describe the same structure when both sides have the same tower layout.
-export const layout = [parts.length, ...buildings.map((b) => b.floors)].join('/')
+// A room can outlive its browser build. Reject mismatched packet formats
+// and tower layouts before using counts or applying incremental damage.
+export const layout = ['v2', parts.length, ...buildings.map((b) => b.floors)].join('/')
 export type Packet = {
   you?: number
   layout?: string
@@ -78,13 +77,16 @@ export type Packet = {
   rising?: [number, number][]
   covers?: number[]
   removed?: number[]
+  broken?: number[]
+  restored?: number[]
   craters?: Crater[]
   derailed: boolean
 }
 
 export class Encoder {
   cache = new Map<number, string>()
-  terrain = ''
+  removed = new Set<number>()
+  craters = ''
   cloudKey = ''
   wasFalling = false
   snapshot(sim: Simulation, full: boolean): Packet {
@@ -122,10 +124,13 @@ export class Encoder {
     if (sim.covers.length) packet.covers = sim.covers.slice()
     if (sim.rising.size) packet.rising = Array.from(sim.rising, ([id, box]) => [id, round(box.y + box.h / 2)])
     for (const b of sim.bodies.values()) {
+      // A pickup disappears from the scene once. If it respawns, the cache
+      // miss sends a fresh create row with its original ID.
+      if (ballHolding(sim, b)) {
+        if (this.cache.delete(b.id)) packet.gone.push(b.id)
+        continue
+      }
       const r = row(b)
-      // Cargo follows its parent. Avoid sending a second stream of transforms
-      // for every piece on every tick.
-      if (ballHolding(sim, b)) r[1] = r[2] = r[3] = 0
       const key = r.join('/')
       if (full || !this.cache.has(b.id))
         packet.create.push([b.id, b.kind, b.w, b.h, b.d, b.style, b.source, b.name])
@@ -137,12 +142,26 @@ export class Encoder {
         packet.gone.push(id)
         this.cache.delete(id)
       }
-    const terrain = [...sim.removed.keys()].join(',') + '|' + sim.craters.map((c) => c.until).join(',')
-    if (full || terrain !== this.terrain) {
+    // A ball can break panels every tick. Send just the changes between
+    // full snapshots, including repairs even when the total stays constant.
+    if (full) {
       packet.removed = [...sim.removed.keys()]
-      packet.craters = sim.craters.slice()
-      this.terrain = terrain
+      this.removed = new Set(packet.removed)
+    } else {
+      for (const id of sim.removed.keys())
+        if (!this.removed.has(id)) {
+          this.removed.add(id)
+          ;(packet.broken ??= []).push(id)
+        }
+      for (const id of this.removed)
+        if (!sim.removed.has(id)) {
+          this.removed.delete(id)
+          ;(packet.restored ??= []).push(id)
+        }
     }
+    const craters = sim.craters.map((c) => c.until).join(',')
+    if (full || craters !== this.craters) packet.craters = sim.craters.slice()
+    this.craters = craters
     return packet
   }
 }
@@ -181,12 +200,11 @@ export function decode(s: SceneState, packet: Packet) {
       if (b.kind === 'car') b.h = row[extra]
       if (b.kind === 'ball') {
         b.w = b.h = b.d = row[extra]
-        b.pieces = row.slice(extra + 1)
+        b.pieceCount = row[extra + 1]
       }
     }
   }
   for (const id of packet.gone) s.bodies.delete(id)
-  for (const b of s.bodies.values()) if (b.pieces) arrangePieces(s, b)
   s.nuke = packet.nuke
   s.marshalNuke = packet.marshalNuke
   if (packet.clouds) s.clouds = packet.clouds
@@ -201,6 +219,8 @@ export function decode(s: SceneState, packet: Packet) {
         }
   }
   if (packet.removed) s.removed = new Map(packet.removed.filter((id) => parts[id]).map((v) => [v, 1]))
+  if (packet.broken) for (const id of packet.broken) if (parts[id]) s.removed.set(id, 1)
+  if (packet.restored) for (const id of packet.restored) s.removed.delete(id)
   s.covers = packet.covers?.filter((id) => buildings[id])
   if (packet.rising || s.rising?.size) {
     s.rising = new Map()

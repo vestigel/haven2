@@ -185,6 +185,7 @@ export function integrate(
   s: SceneState,
   dt: number,
   onImpact: (id: number, speed: number) => boolean,
+  contacts?: readonly Body[],
 ) {
   if (b.kind === 'bomb' && followBomb(b, s)) return false
   // Fast debris and thrown people must not skip a thin panel within one tick.
@@ -192,7 +193,7 @@ export function integrate(
   const maxTravel = strides[b.kind] ?? 0.42
   const count = clamp(Math.ceil(travel / maxTravel), 1, 12)
   for (let i = 0; i < count; i++) {
-    if (integrateSlice(b, s, dt / count, onImpact)) return true
+    if (integrateSlice(b, s, dt / count, onImpact, contacts)) return true
     if (b.kind === 'bomb' && followBomb(b, s)) break
   }
   return false
@@ -202,6 +203,7 @@ function integrateSlice(
   s: SceneState,
   dt: number,
   onImpact: (id: number, speed: number) => boolean,
+  contacts?: readonly Body[],
 ) {
   const car = isVehicle(b),
     projectile = b.kind === 'bomb'
@@ -231,9 +233,7 @@ function integrateSlice(
   }
   if (projectile) {
     const r = b.w / 2
-    if (s.rising)
-      for (const box of s.rising.values())
-        if (stickFace(b, box)) return false
+    if (s.rising) for (const box of s.rising.values()) if (stickFace(b, box)) return false
     for (const p of nearby(b.x, b.z, r, b.y, b.h / 2)) {
       if (s.removed.has(p.id)) continue
       if (p.kind === 'stairs') {
@@ -321,7 +321,7 @@ function integrateSlice(
     } else collide(p, p.id)
   }
   if (stepDown && floor < base && b.vy <= 0) b.y = floor + b.h / 2
-  for (const p of s.bodies.values()) {
+  for (const p of contacts ?? s.bodies.values()) {
     if (p === b || p.holder || Math.abs(p.x - b.x) > 7) continue
     if (p.kind === 'block') collide(p, -1)
     else if (
