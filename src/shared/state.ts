@@ -140,6 +140,7 @@ export type Kind =
   | 'bomb'
   | 'rocket'
   | 'ball'
+export type Hook = Point & { length: number } & ({ kind: 'edge'; part: number } | { kind: 'zipline' })
 export type Body = Box & {
   id: number
   kind: Kind
@@ -170,7 +171,7 @@ export type Body = Box & {
   aggressor: number
   swing: number
   cooldown: number
-  hook?: Point & { part: number; length: number }
+  hook?: Hook
   grappleFlight: boolean
   grappleReadyAt: number
   target: number

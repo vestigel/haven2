@@ -80,9 +80,9 @@ const hints = [
     ['E', 'Destroy'],
   ]),
   tips([
-    ['Hold F', 'Swing'],
+    ['F', 'Zip to ring'],
+    ['Hold F', 'Swing from diamond'],
     ['WASD', 'Steer'],
-    ['Release F', 'Let go'],
   ]),
   tips([
     ['Space', 'Jump off'],
@@ -246,7 +246,8 @@ export class Hud {
         '<p>Jump onto the train tracks, face along the line and tap the hand button or press E to grind. Jump again to get off. Hitting an obstacle sends you flying. Hit another player and you both fly off.</p>' +
         `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains.</p>` +
         '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
-        '<p>In slot 6, aim near a roof edge or corner. The green diamond shows where the hook will catch. Hold fire to swing and steer with movement. Release on the upswing to fly. Hook another building or switch weapons and shoot in midair. Landing starts a five-second grapple cooldown.</p>' +
+        '<p>In slot 6, a green diamond locks onto a roof edge or corner. Hold fire to swing, steer with movement and release on the upswing to fly.</p>' +
+        '<p>A cyan ring marks a zipline target. Fire once to zip up into the sky or down from a roof. You drop at the end of the line. You can fire again in midair. Landing starts a five-second cooldown for both modes.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -545,16 +546,18 @@ export class Hud {
         : undefined
     marker.hidden = !target
     if (target) {
+      marker.classList.toggle('zipline', target.kind === 'zipline')
       const v = new T.Vector3().copy(target).project(view)
       marker.style.left = clamp((1 + v.x) * 50, 3, 97) + '%'
       marker.style.top = clamp((1 - v.y) * 50, 3, 97) + '%'
     }
     if (weapon === GRAPPLE) {
-      let status = target ? 'Hold fire to swing' : 'Grapple · Aim at an edge'
+      let status = 'Grapple · Aim farther'
       if (p.held) status = 'Launch object'
       else if (ride || p.ladder || p.grind) status = 'Grapple · Use on foot'
       else if (cooldown > 0) status = 'Grapple · ' + cooldown + 's'
-      else if (p.hook) status = 'Release to fly'
+      else if (p.hook) status = p.hook.kind === 'zipline' ? 'Ziplining' : 'Release to fly'
+      else if (target) status = target.kind === 'zipline' ? 'Fire to zip' : 'Hold fire to swing'
       label('#weapon span', status)
     }
     const model = jet ? 'Jetstream' : isSpeedCar(ride) ? 'Comet' : ''

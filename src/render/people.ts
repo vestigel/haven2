@@ -44,12 +44,14 @@ function gun(parent: T.Object3D, i: number) {
   }
   m.mesh(parent)
 }
+const ziplineCable = new T.MeshLambertMaterial({ color: '#23eaff' })
 // The right shoulder is the pivot for the whole assembly. Keep the hook
 // head full size as the line spools out, even when looking away mid-swing.
 function grappleLine(weapon: T.Group, arm: T.Group, parent: T.Group) {
   const cable = new Model()
   cable.cyl('#cbff51', 0, 0, -0.5, 0.034, 1, -Math.PI / 2)
   const line = cable.mesh(weapon)
+  const grappleCable = line.material
   line.position.z = -0.47
   const claw = new Model()
   claw.cyl(ink, 0, 0, 0.08, 0.07, 0.22, Math.PI / 2)
@@ -64,6 +66,7 @@ function grappleLine(weapon: T.Group, arm: T.Group, parent: T.Group) {
   let reach = 0
   return (dt: number, hook: Body['hook']) => {
     if (hook) {
+      line.material = hook.kind === 'zipline' ? ziplineCable : grappleCable
       delta
         .copy(hook)
         .sub(parent.position)

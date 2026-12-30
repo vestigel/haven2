@@ -12,7 +12,7 @@ import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
 import { destroyBall, rollBall } from './gravity.ts'
-import { landGrapple, swing } from './grapple.ts'
+import { finishGrappleStep, landGrapple, moveGrapple } from './grapple.ts'
 import { grind, grindStarts, grindTarget, resolveGrinds } from './grind.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
 import {
@@ -775,7 +775,8 @@ export class Simulation implements SceneState {
     if (i.respawn) this.respawn(p, 3)
     if (
       p.hook &&
-      (!i.fire || p.weapon !== GRAPPLE || this.queuedFire.has(p.id) || this.removed.has(p.hook.part))
+      (p.weapon !== GRAPPLE ||
+        (p.hook.kind === 'edge' && (!i.fire || this.queuedFire.has(p.id) || this.removed.has(p.hook.part))))
     )
       p.hook = undefined
     if (climb(this, p, i, dt)) {
@@ -812,7 +813,7 @@ export class Simulation implements SceneState {
         impulse(p, i.yaw, 7, 10)
       }
     } else {
-      if (p.grappleFlight) swing(p, i, dt)
+      if (p.grappleFlight) moveGrapple(p, i, dt)
       else {
         const dir = forward(i.yaw),
           spd = (MOVE_SCALE * (i.sprint ? 11 : 7)) / Math.max(1, Math.hypot(i.move, i.strafe))
@@ -820,9 +821,11 @@ export class Simulation implements SceneState {
         p.vx = mix(p.vx, (dir.x * i.move - dir.z * i.strafe) * spd, grip)
         p.vz = mix(p.vz, (dir.z * i.move + dir.x * i.strafe) * spd, grip)
       }
-      if (i.jump && p.grounded) p.vy = 8.8
-      if (integrate(p, this, dt, () => false)) this.fx('bounce', p)
-      if (p.grounded) landGrapple(p, this.now)
+      if (i.jump && p.grounded && !p.hook) p.vy = 8.8
+      const wasGrounded = p.grounded
+      const bounced = integrate(p, this, dt, () => false)
+      if (bounced) this.fx('bounce', p)
+      if (p.grappleFlight) finishGrappleStep(p, this.now, wasGrounded, bounced)
     }
     updateWeapon(this, p, i, dt)
     i.use = i.jump = i.drop = i.respawn = false

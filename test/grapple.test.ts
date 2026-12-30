@@ -1,13 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { grappleTarget } from '../src/shared/grapple.ts'
-import { buildingParts, parts } from '../src/shared/map.ts'
+import { buildingParts, ladders, parts } from '../src/shared/map.ts'
 import { dist, position } from '../src/shared/math.ts'
 import { Simulation } from '../src/shared/simulation.ts'
-import { GRAPPLE, idle, STEP, type Input, type SceneState } from '../src/shared/state.ts'
+import { GRAPPLE, idle, STEP, type Hook, type Input, type SceneState } from '../src/shared/state.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
 
 const cast = { ...idle(), weapon: GRAPPLE, yaw: -0.405, pitch: 0.38, fire: true }
+const sky = { ...cast, yaw: Math.PI / 2, pitch: 1.1 }
+
+function edge(hook?: Hook) {
+  assert.ok(hook?.kind === 'edge')
+  return hook
+}
 
 function street() {
   const s = new Simulation(1000)
@@ -29,28 +35,33 @@ function street() {
 test('aim assist snaps a near miss to the visible roof rim and skips missing or blocked edges', () => {
   const { s, p } = street()
   Object.assign(p, { x: 1, z: 3 })
-  const aim = () => grappleTarget(s, p, -Math.PI / 2, 1)
-  const hook = aim()!
+  const aim = (pitch = 0.86) => grappleTarget(s, p, -Math.PI / 2, pitch)
+  const hook = edge(aim())
   const tile = parts[hook.part]
   assert.equal(tile.kind, 'roof')
   assert.equal(tile.building, 0)
   assert.equal(hook.x, -13)
   assert.equal(hook.y, tile.y + tile.h / 2)
   assert.ok(Math.abs(hook.z - tile.z) < tile.d / 2, 'snap anywhere along the edge')
+  assert.equal(aim(1)?.kind, 'zipline', 'aiming higher clears the roof lock')
+  const wall = aim(0.05)
+  assert.ok(wall?.kind === 'zipline' && wall.x > hook.x, 'a distant edge cannot steal a wall shot')
   s.removed.set(tile.id, 5000)
-  assert.notEqual(aim()?.part, tile.id)
+  const next = aim()
+  assert.ok(next?.kind === 'zipline' || (next?.kind === 'edge' && next.part !== tile.id))
   for (const part of buildingParts[0]) s.removed.set(part.id, 5000)
-  assert.equal(aim(), undefined)
+  assert.equal(aim()?.kind, 'zipline')
   s.removed.clear()
   s.create('block', -6, 10, 3, 1, 30, 36)
-  assert.equal(aim(), undefined)
+  const blocked = aim()
+  assert.ok(blocked?.kind === 'zipline' && blocked.x > -5.5)
 })
 
-test('a head-on cast at the wall carries the player up past the roof instead of stopping on the wall', () => {
+test('a head-on cast near the rim carries the player up past the roof instead of stopping on the wall', () => {
   const { p, ticks } = street()
   Object.assign(p, { x: 1, z: 3 })
-  ticks(1, { ...cast, yaw: -Math.PI / 2, pitch: 0.05 })
-  const height = p.hook!.y
+  ticks(1, { ...cast, yaw: -Math.PI / 2, pitch: 0.72 })
+  const height = edge(p.hook).y
   ticks(45)
   assert.ok(p.hook && !p.grounded)
   assert.ok(p.y > height && p.vy > 0)
@@ -60,7 +71,7 @@ test('a fixed pivot turns a dive into an upswing, then a release carries speed t
   const { s, p, ticks } = street()
   ticks(1, cast)
   const pivot = position(p.hook!)
-  const first = parts[p.hook!.part].building
+  const first = parts[edge(p.hook).part].building
   ticks(35)
   assert.ok(!p.grounded && p.vy < 0)
   ticks(9)
@@ -75,7 +86,7 @@ test('a fixed pivot turns a dive into an upswing, then a release carries speed t
   assert.ok(p.vy > 0 && !p.grounded)
   assert.equal(p.grappleReadyAt, 0)
   ticks(1, { ...cast, yaw: -0.3, pitch: 0.1 })
-  assert.notEqual(parts[p.hook!.part].building, first)
+  assert.notEqual(parts[edge(p.hook).part].building, first)
   ticks(10)
   ticks(1, { ...cast, weapon: 1 })
   assert.equal(p.hook, undefined)
@@ -83,9 +94,64 @@ test('a fixed pivot turns a dive into an upswing, then a release carries speed t
   assert.ok(s.effects.some((e) => e.type === 'shot' && e.sound === 'rifle'))
 })
 
-test('misses are free and only landing starts the five-second grapple cooldown', () => {
+test('a tap pulls to a fixed sky target, releases and falls before the landing cooldown', () => {
   const { s, p, ticks } = street()
-  ticks(1, { ...cast, yaw: Math.PI / 2 })
+  const target = grappleTarget(s, p, sky.yaw, sky.pitch)
+  assert.ok(target?.kind === 'zipline' && target.y > 40)
+  ticks(1, sky)
+  assert.deepEqual(p.hook, target)
+  ticks(8, { ...sky, fire: false, yaw: 0, pitch: -1, strafe: 1 })
+  assert.deepEqual(position(p.hook!), position(target))
+  assert.ok(p.y > 8 && p.vy > 0 && !p.grounded)
+  for (let j = 0; p.hook && j < 70; j++) ticks(1)
+  assert.equal(p.hook, undefined)
+  assert.ok(dist(p, target) < 0.05 && p.grappleFlight)
+  assert.equal(p.grappleReadyAt, 0)
+  ticks(4)
+  assert.ok(p.y < target.y && p.vy < 0)
+  for (let j = 0; !p.grounded && j < 120; j++) ticks(1)
+  assert.ok(p.grounded && !p.grappleFlight)
+  assert.equal(p.grappleReadyAt, s.now + 5000)
+  ticks(1, sky)
+  assert.equal(p.hook, undefined)
+  assert.equal(s.stats.get(p.id)!.grappleShots, 1)
+})
+
+test('aiming down pulls the player off the launch roof and releases above the street', () => {
+  const { s, p, ticks } = street()
+  Object.assign(p, { x: -14, y: ladders[0].top + p.h / 2, z: 3 })
+  ticks(1, { ...sky, pitch: -1 })
+  const target = p.hook
+  assert.ok(target?.kind === 'zipline' && target.y > p.h / 2 && target.y < 3)
+  ticks(5)
+  assert.ok(p.hook && !p.grounded && p.x > -13 && p.vy < -20)
+  for (let j = 0; p.hook && j < 25; j++) ticks(1)
+  assert.equal(p.hook, undefined)
+  assert.ok(dist(p, target) < 0.05 && !p.grounded)
+  ticks(15)
+  assert.ok(p.grounded && p.grappleReadyAt > s.now)
+  assert.equal(s.stats.get(p.id)!.grappleShots, 1, 'holding fire cannot start a second line')
+})
+
+test('zipline snapshots distinguish a free end from an edge or rail and clear it on weapon switch', () => {
+  const { s, p, ticks } = street()
+  const encoder = new Encoder()
+  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  ticks(5, sky)
+  decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, true))))
+  const remote = scene.bodies.get(p.id)!
+  assert.equal(remote.grind, undefined)
+  assert.ok(remote.hook?.kind === 'zipline' && dist(remote.hook, p.hook!) < 0.01)
+  assert.ok(Math.abs(remote.hook.length - dist(remote, remote.hook)) < 0.03)
+  ticks(1, idle())
+  decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, false))))
+  assert.equal(remote.hook, undefined)
+  assert.ok(remote.grappleFlight && !remote.grounded)
+})
+
+test('point-blank shots are free and only landing starts the five-second grapple cooldown', () => {
+  const { s, p, ticks } = street()
+  ticks(1, { ...sky, pitch: -1.2 })
   assert.equal(p.hook, undefined)
   assert.equal(p.grappleReadyAt, 0)
   assert.equal(s.stats.get(p.id)!.grappleShots, 0)
@@ -125,9 +191,9 @@ test('snapshots follow attachment, loss of the supporting panel and landing', ()
   ticks(8, cast)
   const remote = sync(true)
   assert.equal(remote.weapon, GRAPPLE)
-  assert.equal(remote.hook!.part, p.hook!.part)
+  assert.equal(edge(remote.hook).part, edge(p.hook).part)
   assert.ok(dist(remote.hook!, p.hook!) < 0.01)
-  s.breakPart(parts[p.hook!.part], 'blast')
+  s.breakPart(parts[edge(p.hook).part], 'blast')
   ticks(1)
   assert.equal(sync().hook, undefined)
   assert.ok(remote.grappleFlight && !remote.grounded)
