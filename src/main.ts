@@ -70,7 +70,7 @@ function run(now: number) {
   const dt = Math.min(0.08, Math.max(0.001, (now - last) * 0.001))
   last = now
   const before = server.scene.bodies.get(server.id)
-  const i = controls.frame(dt, before ? server.scene.bodies.get(before.ride) : undefined)
+  const i = controls.frame(dt, before ? server.scene.bodies.get(before.ride) : undefined, before)
   if (controls.firstFire) {
     server.send({ ...i, fire: true })
     i.use = i.jump = i.drop = i.respawn = i.detonate = false

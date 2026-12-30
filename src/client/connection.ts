@@ -1,6 +1,8 @@
 import { checkForUpdate, clientVersion } from './version.ts'
 import { arrangePieces } from '../shared/gravity.ts'
 import { advanceDrop } from '../shared/fall.ts'
+import { grind } from '../shared/grind.ts'
+import { loop } from '../shared/map.ts'
 import { contain } from '../shared/physics.ts'
 import { angle, dist, mix } from '../shared/math.ts'
 import { decode, layout, type Packet } from '../shared/wire.ts'
@@ -211,10 +213,18 @@ export class Connection {
         continue
       }
       const f = id === this.id || id === src.bodies.get(this.id)?.ride ? localBlend : remoteBlend
+      const yaw = angle(old.yaw, b.yaw, f)
+      if (b.grind) {
+        // Interpolate distance around the loop so both feet follow the curve.
+        const gap = (old.grind?.distance ?? b.grind.distance) - b.grind.distance
+        const distance = b.grind.distance + (gap - Math.round(gap / loop) * loop) * (1 - f)
+        Object.assign(old, b, { yaw, grind: { ...b.grind, distance } })
+        grind(old, lead * f)
+        continue
+      }
       const x = mix(old.x, b.x + b.vx * lead, f),
         y = mix(old.y, b.y + b.vy * lead, f),
         z = mix(old.z, b.z + b.vz * lead, f)
-      const yaw = angle(old.yaw, b.yaw, f)
       const pitch = b.pieces
         ? mix(old.pitch, b.pitch - (Math.hypot(b.vx, b.vz) * lead * 2) / b.w, f)
         : b.pitch

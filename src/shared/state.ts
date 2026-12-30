@@ -72,6 +72,7 @@ export const RESET = 900_000
 export const STEP = 1 / 30
 export const MOVE_SCALE = 1.5
 export const TRAIN_SPEED = 8
+export const GRIND_SPEED = 42
 export const ROOM = 'ocean'
 export const ROOM_PATH = '/room/' + ROOM
 export const MAX_PLAYERS = 8
@@ -161,6 +162,7 @@ export type Body = Box & {
   held: number
   ladder: number
   ride: number
+  grind?: { distance: number; direction: number; side: number }
   weapon: number
   tires: number
   name: string
@@ -213,6 +215,7 @@ export function body(
     held: 0,
     ladder: 0,
     ride: 0,
+    grind: undefined,
     weapon: 1,
     tires: 0,
     name: '',

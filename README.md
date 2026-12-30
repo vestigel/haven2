@@ -27,8 +27,9 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | Gather a gravity ball in slot 4 | Hold left click or F | Hold the crosshair button |
 | Get in, get out, board, pick up a trampoline or set down an object | E | Hand button |
 | Grab or release a ladder | E | Hand button |
+| Grind a train track | E | Hand button |
 | Climb up or down | W or S | Left stick up or down |
-| Jump, jump off a ladder or handbrake | Space | Up arrow |
+| Jump, leave a ladder or rail, or handbrake | Space | Up arrow |
 | Launch and boost the Jetstream | Hold Space | Hold Boost |
 | Climb, dive or steer in flight | W/S and A/D | Left stick |
 | Swing with the grapple gun in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
@@ -70,6 +71,8 @@ Slot 6 is the **grapple gun**. On foot, aim near a roofline or a building corner
 Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Central Station
+
+Jump onto the tracks, face the way you want to go and press **E** or tap the hand button to grind the nearest rail. You follow the curves and subway slopes at 42 meters per second. Press **Space** or tap the up arrow to jump off with your momentum. Hitting a train or another obstacle knocks you off. If you hit another player, you both go flying.
 
 Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. The train stays derailed for 30 seconds before returning to service. If a carriage is touching the track then, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
 
@@ -136,6 +139,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Grapple targeting, cable tension, air steering and landing | `src/shared/grapple.ts` |
 | Gravity ball collection, rolling contacts and growth | `src/shared/gravity.ts`, `src/render/gravity.ts` |
 | Train schedule, carriages, riding, collisions and derailment | `src/shared/train.ts` |
+| Rail grinding and collisions along the track | `src/shared/grind.ts` |
 | Underground track, stairs, platform and tunnel | `src/shared/subway.ts`, `src/render/subway.ts` |
 | Sticky bomb contacts and moving targets | `src/shared/bombs.ts`, `src/shared/physics.ts` |
 | Authoritative tick order, damage, explosions, spawn and reset timers | `src/shared/simulation.ts` |

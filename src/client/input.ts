@@ -185,7 +185,7 @@ export class Controls {
     this.firstFire = false
     this.stick = { x: 0, y: 0 }
   }
-  frame(dt: number, ride?: Body) {
+  frame(dt: number, ride?: Body, player?: Body) {
     this.weaponsLocked = isTank(ride) || isRocketCar(ride)
     if (isRocketCar(ride)) this.state.fire = this.state.detonate = this.firstFire = false
     const i = this.state,
@@ -201,7 +201,11 @@ export class Controls {
       i.pitch = clamp(i.pitch + dy * dt * 1.7, -1.31, 1.2)
       this.look = performance.now()
     }
-    if (isVehicle(ride) && performance.now() - this.look > 1550 && !i.fire) {
+    if (player?.grind && performance.now() - this.look > 650 && !i.fire) {
+      i.yaw = angle(i.yaw, Math.atan2(player.vx, -player.vz), Math.min(1, dt * 10))
+      const slope = Math.atan2(player.vy, Math.hypot(player.vx, player.vz))
+      i.pitch += (slope * 0.75 - 0.2 - i.pitch) * dt * 6
+    } else if (isVehicle(ride) && performance.now() - this.look > 1550 && !i.fire) {
       i.yaw = angle(i.yaw, ride.yaw, Math.min(1, dt * 6))
       const flight = isRocketCar(ride) && !ride.grounded
       const tilt = flight ? Math.atan2(ride.vy, Math.hypot(ride.vx, ride.vz) + 8) * 0.65 : 0

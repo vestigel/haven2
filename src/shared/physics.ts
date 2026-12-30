@@ -329,7 +329,8 @@ function integrateSlice(
       (p.kind === 'player' || p.kind === 'npc' || p.kind === 'boss') &&
       p.hp > 0 &&
       b.hp > 0 &&
-      !p.ride
+      !p.ride &&
+      !p.grind
     ) {
       // Slide on the contact plane. A walker reverses course if its route is blocked.
       collide(p, -1)

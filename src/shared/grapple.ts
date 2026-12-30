@@ -46,7 +46,7 @@ const edges = buildings.map((b, id) => {
 })
 
 export function grappleTarget(s: SceneState, p: Body, yaw: number, pitch: number) {
-  if (!p.hp || p.ladder || p.ride || p.held) return
+  if (!p.hp || p.ladder || p.ride || p.grind || p.held) return
   const { eye, front } = camera(s, p, yaw, pitch)
   const candidates = []
   const obstacles: number[] = []

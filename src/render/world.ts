@@ -369,6 +369,17 @@ export class World {
         else a.aim(b.yaw, b.pitch)
       }
       a.update?.(dt, b, s.craters)
+      if (b.grind && distance < 60 && this.effects.length < 760) {
+        const scatter = () => Math.random() * 3 - 1.5
+        this.effects.push({
+          pos: new T.Vector3(b.x, b.y - b.h / 2 + 0.05, b.z),
+          v: new T.Vector3(scatter() - b.vx * 0.1, 1 + Math.random() * 2, scatter() - b.vz * 0.1),
+          color: new T.Color(Math.random() < 0.5 ? '#ff931d' : '#fff2a3'),
+          size: 0.065,
+          life: 0.18,
+          smoke: false,
+        })
+      }
       if (b.held) {
         const other = s.bodies.get(b.held)
         if (other)

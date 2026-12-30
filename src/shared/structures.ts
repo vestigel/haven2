@@ -252,7 +252,7 @@ export function ladderTop(s: SceneState, id: number) {
 }
 
 export function ladderNear(s: SceneState, p: Body) {
-  if (p.ride || p.held || p.ladder || p.hp <= 0) return 0
+  if (p.ride || p.grind || p.held || p.ladder || p.hp <= 0) return 0
   const index = ladders.findIndex((l, id) => {
     if (Math.abs(p.z - l.z) >= 0.85 || p.x >= l.x + 0.8 || p.x <= l.x - 1.65) return false
     const top = ladderTop(s, id)

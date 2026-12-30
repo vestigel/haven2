@@ -85,6 +85,10 @@ const hints = [
     ['WASD', 'Steer'],
     ['Release F', 'Let go'],
   ]),
+  tips([
+    ['Space', 'Jump off'],
+    [icon('mouse'), 'Look'],
+  ]),
 ]
 export class Hud {
   city = streetTexture(1024, true)
@@ -222,7 +226,7 @@ export class Hud {
             ['Switch weapons', 'Tap a slot'],
             ['Shoot / grab / launch', 'Crosshair'],
             ['Trigger pipe bombs', 'Detonate'],
-            ['Enter / exit / place / ladder', 'Hand'],
+            ['Enter / exit / place / ladder / grind', 'Hand'],
             ['Jump / brake / jet boost', 'Up arrow'],
           ]
         : [
@@ -231,7 +235,7 @@ export class Hud {
             ['Release mouse', 'Esc'],
             ['Shoot / grab / launch', 'Left click or F'],
             ['Trigger pipe bombs', 'R'],
-            ['Enter / exit / place / ladder', 'E'],
+            ['Enter / exit / place / ladder / grind', 'E'],
             ['Jump / brake / jet boost', 'Space'],
             ['Sprint', 'Shift'],
             ['Weapons', '1–6 or scroll'],
@@ -240,6 +244,7 @@ export class Hud {
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
         '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land. Exit the Jetstream to use weapons or detonate bombs.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
+        '<p>Jump onto the train tracks, face along the line and tap the hand button or press E to grind. Jump again to get off. Hitting an obstacle sends you flying. Hit another player and you both fly off.</p>' +
         `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains.</p>` +
         '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         '<p>In slot 6, aim near a roof edge or corner. The green diamond shows where the hook will catch. Hold fire to swing and steer with movement. Release on the upswing to fly. Hook another building or switch weapons and shoot in midair. Landing starts a five-second grapple cooldown.</p>' +
@@ -494,6 +499,7 @@ export class Hud {
     const pieces = s.bodies.get(p.held)?.pieces?.length ?? 0
     const ready = pieces >= LAUNCH_PIECES
     let hint = i.weapon === GRAPPLE ? 8 : i.weapon === 4 ? 5 : 0
+    if (p.grind) hint = 9
     if (ride) hint = jet ? 4 : isVehicle(ride) ? 1 : 3
     if (p.held) hint = pieces ? (ready ? 7 : 6) : 2
     if (this.hint !== hint) {
@@ -548,13 +554,14 @@ export class Hud {
     if (weapon === GRAPPLE) {
       let status = target ? 'Hold fire to swing' : 'Grapple · Aim at an edge'
       if (p.held) status = 'Launch object'
-      else if (ride || p.ladder) status = 'Grapple · Use on foot'
+      else if (ride || p.ladder || p.grind) status = 'Grapple · Use on foot'
       else if (cooldown > 0) status = 'Grapple · ' + cooldown + 's'
       else if (p.hook) status = 'Release to fly'
       label('#weapon span', status)
     }
     const model = jet ? 'Jetstream' : isSpeedCar(ride) ? 'Comet' : ''
-    label('#vehicle-status', ride?.tires ? 'Steering lost' : model)
+    const grindStatus = touch ? 'Grinding · Tap ↑ to jump off' : 'Grinding'
+    label('#vehicle-status', p.grind ? grindStatus : ride?.tires ? 'Steering lost' : model)
     if (this.lastHealth !== p.hp) {
       if (this.lastHealth > p.hp) {
         $('#hurt').style.opacity = '1'

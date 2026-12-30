@@ -1,13 +1,12 @@
 import type { Simulation } from './simulation.ts'
 import { clamp, add, angle, facing, forward, overlap, position } from './math.ts'
-import { parts, ground, inTunnel, loop, nearby, railPose, stationDistance } from './map.ts'
+import { parts, ground, inTunnel, loop, nearby, railPose, railSamples, stationDistance } from './map.ts'
 import { hitbox, DERAIL_MS, TRAIN_SPEED, type Body } from './state.ts'
 import { integrate, impulse } from './physics.ts'
+import { clearingTrack } from './grind.ts'
 
-// A one-metre sample spacing is smaller than the capture width of the rails.
-// Compare wheel height too, or a train on the street could snap into the subway.
-const rail = Array.from({ length: Math.ceil(loop) }, (_, d) => railPose(d))
 const spacing = 12.1
+// Compare wheel height too, or a train on the street could snap into the subway.
 function trackContact(sim: Simulation) {
   for (const car of sim.train) {
     if (sim.thrownTrain && car.vy > 1) continue
@@ -18,8 +17,8 @@ function trackContact(sim: Simulation) {
     }
     let best = 2.25 ** 2,
       match: number | undefined
-    for (let d = 0; d < rail.length; d++) {
-      const r = rail[d]
+    for (let d = 0; d < railSamples.length; d++) {
+      const r = railSamples[d]
       if (Math.abs(car.x - r.x) > 2.25 || Math.abs(car.y - car.h / 2 - r.y) > 1.25) continue
       const distance = (car.x - r.x) ** 2 + (car.z - r.z) ** 2
       if (distance < best) {
@@ -133,7 +132,7 @@ export function moveTrain(sim: Simulation, dt: number) {
         continue
       if (obj.kind === 'pad') derail(sim, b, obj.owner)
       if (obj.kind === 'player') {
-        if (!obj.hp) continue
+        if (!obj.hp || obj.grind || clearingTrack(obj, sim.now)) continue
         const roof = b.y + b.h / 2
         if (obj.y > roof + 0.32 && obj.vy > 0) continue
         obj.ladder = 0

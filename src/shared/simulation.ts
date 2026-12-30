@@ -13,6 +13,7 @@ import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain } from './train.ts'
 import { destroyBall, rollBall } from './gravity.ts'
 import { landGrapple, swing } from './grapple.ts'
+import { grind, grindStarts, grindTarget, resolveGrinds } from './grind.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
 import {
   add,
@@ -535,6 +536,7 @@ export class Simulation implements SceneState {
       }
       release(this, b, false)
       b.hook = undefined
+      b.grind = undefined
       b.grappleFlight = false
       b.ride = b.ladder = 0
       b.until = this.now + 2600
@@ -735,6 +737,13 @@ export class Simulation implements SceneState {
       p.vy = 3
       return
     }
+    if (p.grind) return
+    const rail = grindTarget(p)
+    if (rail) {
+      landGrapple(p, this.now)
+      p.grind = rail
+      return
+    }
     const b = usable(this, p)
     if (b?.kind === 'pad') {
       hold(this, p, b)
@@ -772,12 +781,20 @@ export class Simulation implements SceneState {
       i.use = i.jump = i.drop = i.respawn = false
       return
     }
+    // A jump and a hand press can arrive together. Only a fresh jump exits.
+    const jumpOff = p.grind && i.jump
     if (i.use) this.interact(p)
     if (p.held) p.hook = undefined
     if (i.drop) release(this, p, false)
     const ride = this.bodies.get(p.ride)
     if (isTank(ride)) p.weapon = 2
-    if (ride) {
+    if (jumpOff) {
+      // Keep the uphill component so the rising track can't catch the jump.
+      p.grind = undefined
+      p.vy = Math.max(0, p.vy) + 8.8
+    }
+    if (p.grind) grind(p, dt)
+    else if (ride) {
       landGrapple(p, this.now)
       if (isVehicle(ride)) {
         if (isRocketCar(ride)) flyCar(ride, i.move, i.strafe, i.brake || i.jump, dt)
@@ -810,6 +827,7 @@ export class Simulation implements SceneState {
   step(dt = STEP, now = this.now + dt * 1000) {
     this.now = now
     this.restore()
+    const starts = grindStarts(this)
     moveTrain(this, dt)
     this.resolveSupport()
     dropPanels(this, dt)
@@ -927,6 +945,7 @@ export class Simulation implements SceneState {
           a.holder ||
           b.holder ||
           b.ride ||
+          b.grind ||
           a === b ||
           Math.abs(a.x - b.x) > 6 ||
           !['car', 'tank', 'boss', 'npc', 'player'].includes(b.kind) ||
@@ -983,6 +1002,7 @@ export class Simulation implements SceneState {
           } else b.vy = impact * 0.47
         }
       }
+    if (starts) resolveGrinds(this, starts, dt)
     for (const b of this.bodies.values()) if (b.pieces && !b.holder) rollBall(this, b, dt)
     this.resolveSupport()
     // Resolve mounts after all hosts have moved, even for a later-joining player.

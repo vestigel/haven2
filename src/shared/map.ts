@@ -453,6 +453,7 @@ export function railAt(distance: number) {
 // Measure the rail bed along and across the line. Passing through the tunnel
 // samples its floor, never the city above the track.
 export const railOffset = 1.21
+export const railHeight = 0.275
 export function railPose(distance: number, span = 1) {
   const r = railAt(distance)
   const before = railAt(distance - span / 2),
@@ -469,6 +470,9 @@ export function railPose(distance: number, span = 1) {
     roll: Math.atan2(right - left, 2 * railOffset),
   }
 }
+
+// One-metre samples for finding the track from a player or a derailed carriage.
+export const railSamples = Array.from({ length: Math.ceil(loop) }, (_, d) => railPose(d))
 
 // Use the same grove positions for instancing and sticky projectile contacts.
 const treeRandom = random(470)

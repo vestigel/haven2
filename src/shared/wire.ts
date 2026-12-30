@@ -37,13 +37,17 @@ const fields = [
   'boosting',
 ] as const
 const round = (n: number) => Math.round(n * 100) / 100
+// Players can be attached to a building part or a rail, never both.
+const RAIL = -1
 type Row = ReturnType<typeof row>
 function row(b: Body) {
   const values = [b.id, ...fields.map((k) => round(Number(b[k])))]
   if (b.kind === 'player') {
     values.push(b.kills, b.grappleReadyAt, Number(b.grappleFlight))
-    const h = b.hook
-    if (h) values.push(h.part, round(h.x), round(h.y), round(h.z), round(h.length))
+    const h = b.hook,
+      g = b.grind
+    if (g) values.push(RAIL, round(g.distance), g.direction, g.side)
+    else if (h) values.push(h.part, round(h.x), round(h.y), round(h.z), round(h.length))
   }
   if (b.kind === 'npc') values.push(b.aggressor, round(b.swing))
   if (b.kind === 'car') values.push(b.h)
@@ -154,11 +158,18 @@ export function decode(s: SceneState, packet: Packet) {
       })
       const extra = fields.length + 1
       if (b.kind === 'player') {
-        const [kills, readyAt, flight, part, x, y, z, length] = row.slice(extra)
+        const [kills, readyAt, flight, part, ...attachment] = row.slice(extra)
         b.kills = kills
         b.grappleReadyAt = readyAt ?? 0
         b.grappleFlight = !!flight
-        b.hook = part === undefined ? undefined : { part, x, y, z, length }
+        b.hook = b.grind = undefined
+        if (part === RAIL) {
+          const [distance, direction, side] = attachment
+          b.grind = { distance, direction, side }
+        } else if (part !== undefined) {
+          const [x, y, z, length] = attachment
+          b.hook = { part, x, y, z, length }
+        }
       }
       if (b.kind === 'npc') {
         b.aggressor = row[extra]

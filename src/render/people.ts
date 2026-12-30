@@ -195,7 +195,7 @@ export function person(parent: T.Group, b: Body) {
     const speed = p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
     phase += dt * Math.min(14, speed * 3.3)
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
-    const lift = p.grappleFlight ? 0 : Math.abs(swing) * 0.072
+    const lift = p.grind ? -0.06 : p.grappleFlight ? 0 : Math.abs(swing) * 0.072
     torso.position.y = -0.13 + lift
     head.position.y = 0.545 + lift
     head.rotation.x = p.pitch * 0.61
@@ -205,6 +205,11 @@ export function person(parent: T.Group, b: Body) {
         leg = segments[3 + i * 2]
       leg.rotation.x = p.ladder ? 0.55 + swing * k * 0.55 : p.grounded ? swing * k + 0.149 * k : k * 0.48
       leg.rotation.z = k * 0.086
+      if (p.grind) {
+        // Stagger both feet along the rail and draw them under the hips.
+        leg.rotation.x = k * 0.31
+        leg.rotation.z = -k * 0.19
+      }
       arm.rotation.x = p.ladder
         ? 2.3 - swing * k * 0.65
         : player

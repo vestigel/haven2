@@ -9,6 +9,7 @@ import {
   mapDepth,
   railPose,
   railOffset,
+  railHeight,
   ground,
   terrainHeight,
   loop,
@@ -466,8 +467,8 @@ function rail(scene: T.Scene) {
     ]
     const rails = [-railOffset, railOffset].map((u) => [
       point(u - 0.085, 0.06),
-      point(u - 0.085, 0.275),
-      point(u + 0.085, 0.275),
+      point(u - 0.085, railHeight),
+      point(u + 0.085, railHeight),
       point(u + 0.085, 0.06),
     ])
     return { p, rails }
