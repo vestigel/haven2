@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { body, camera, type SceneState } from '../src/shared/state.ts'
+import { inLabelRange, showMapMarker } from '../src/ui/context.ts'
 import { opponentVisible } from '../src/shared/weapons.ts'
 import { buildingParts, stairSteps, storey } from '../src/shared/map.ts'
 import { dist, forward, rayBox } from '../src/shared/math.ts'
@@ -76,4 +77,16 @@ test('opponent badges follow camera visibility as cover moves', () => {
   assert.equal(visible(), false)
   wall.z = 8
   assert.equal(visible(), true)
+})
+
+test('opponents have no map marker and their badge disappears beyond one block', () => {
+  const { s, p } = scene()
+  const opponent = body(2, 'player', p.x + 53, p.y, p.z, p.w, p.h, p.d)
+  s.bodies.set(opponent.id, opponent)
+  assert.equal(showMapMarker(s, opponent, false), false)
+  assert.equal(showMapMarker(s, opponent, true), false)
+  assert.equal(inLabelRange(p, p), false)
+  assert.equal(inLabelRange(p, opponent), true)
+  opponent.x += 0.01
+  assert.equal(inLabelRange(p, opponent), false)
 })

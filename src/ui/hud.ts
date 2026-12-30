@@ -5,9 +5,8 @@ import { grappleTarget } from '../shared/grapple.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
 import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
-import { contextPrompt } from './context.ts'
+import { contextPrompt, inLabelRange, showMapMarker } from './context.ts'
 import {
-  ballHolding,
   isVehicle,
   colors,
   isSpeedCar,
@@ -319,7 +318,7 @@ export class Hud {
     ctx.lineWidth = 1.4
     ctx.strokeStyle = '#131f31'
     for (const b of s.bodies.values()) {
-      if (b === p || (!full && b.kind === 'player') || ballHolding(s, b)) continue
+      if (!showMapMarker(s, b, full)) continue
       if (b.pieces) {
         ctx.fillStyle = b.holder ? '#56faff' : '#ff952e'
         ctx.beginPath()
@@ -350,7 +349,6 @@ export class Hud {
       }
       const c = (
         {
-          player: '#a4ff40',
           pad: '#ff65af',
           car: '#ececea',
           tank: '#ffd345',
@@ -359,7 +357,7 @@ export class Hud {
           drone: '#ff2f27',
         } as Record<string, string>
       )[b.kind]
-      if (!c || !b.hp || (full && b.kind === 'car')) continue
+      if (!c || !b.hp) continue
       if (isTank(b)) {
         ctx.fillStyle = c
         ctx.fillRect(b.x - 3, b.z - 3, 6, 6)
@@ -590,13 +588,7 @@ export class Hud {
     const labels = $('#labels'),
       used = new Set<string>()
     for (const b of s.bodies.values()) {
-      if (!b.hp || (b.kind !== 'player' && b.kind !== 'drone' && b.kind !== 'boss')) continue
-      if (b === p) continue
-      if (
-        dist(p, b) >= (b.kind === 'drone' ? 100 : b.kind === 'player' ? 190 : 95) ||
-        obscured(s.clouds, view.position, b, roomTime)
-      )
-        continue
+      if (!b.hp || !inLabelRange(p, b) || obscured(s.clouds, view.position, b, roomTime)) continue
       const v = new T.Vector3(b.x, b.y + b.h / 2 + 0.42, b.z).project(view)
       if (v.z > 1 || v.z < 0 || Math.abs(v.x) > 1) continue
       if (b.kind === 'player' && !opponentVisible(s, p, view.position, b)) continue

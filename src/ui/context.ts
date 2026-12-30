@@ -1,5 +1,7 @@
 import { usable } from '../shared/simulation.ts'
-import type { Body, SceneState } from '../shared/state.ts'
+import { streets } from '../shared/map.ts'
+import { dist } from '../shared/math.ts'
+import { ballHolding, isRocketCar, isSpeedCar, type Body, type SceneState } from '../shared/state.ts'
 import { ladderNear } from '../shared/structures.ts'
 import { grindTarget } from '../shared/grind.ts'
 
@@ -16,4 +18,17 @@ export function contextPrompt(s: SceneState, p: Body): { prompt: string; near?: 
   if (near?.kind === 'train') return { prompt: 'Ride train', near }
   if (near?.kind === 'pad') return { prompt: 'Pick up trampoline', near }
   return { prompt: '' }
+}
+
+const blockLength = streets[1] - streets[0]
+
+export function inLabelRange(p: Body, b: Body) {
+  if (b.kind === 'player') return b !== p && dist(p, b) <= blockLength
+  if (b.kind === 'drone') return dist(p, b) < 100
+  return b.kind === 'boss' && dist(p, b) < 95
+}
+
+export function showMapMarker(s: SceneState, b: Body, full: boolean) {
+  if (b.kind === 'player' || ballHolding(s, b)) return false
+  return !full || b.kind !== 'car' || isSpeedCar(b) || isRocketCar(b)
 }
