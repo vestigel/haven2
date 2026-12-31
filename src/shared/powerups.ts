@@ -18,7 +18,7 @@ import {
 import { detachHeld, release } from './weapons.ts'
 
 const kinds = Object.keys(powerNames) as PowerKind[]
-const dropChance = 0.05
+const dropChance = 0.15
 const maxDrops = 24
 
 export function dropPower(s: Simulation, npc: Body) {

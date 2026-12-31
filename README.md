@@ -78,7 +78,7 @@ Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadou
 
 ## Pedestrian power-ups
 
-Each defeated street pedestrian has a 5% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. Only the collector sees a notification naming the opponent.
+Each defeated street pedestrian has a 15% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. Only the collector sees a notification naming the opponent.
 
 | Token | Effect |
 | --- | --- |

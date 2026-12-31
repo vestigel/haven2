@@ -64,9 +64,9 @@ test('each pedestrian rolls once, all five drops are reachable, and lone players
     s.hurt(npc, 1, owner.id)
     s.hurt(npc, 1, owner.id)
   }
-  kill(0.05, 0)
+  kill(0.15, 0)
   assert.equal(s.drops.length, 0)
-  for (let i = 0; i < 5; i++) kill(0.04999, (i + 0.5) / 5)
+  for (let i = 0; i < 5; i++) kill(0.14999, (i + 0.5) / 5)
   updatePowers(s, STEP)
   sync(true)
   assert.deepEqual(
