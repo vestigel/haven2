@@ -1,12 +1,11 @@
 import { alertWitnesses } from './pedestrians.ts'
 import { aimBall, gather, GRAB_RANGE, LAUNCH_PIECES, pullPart, releaseBall, unlinkPiece } from './gravity.ts'
 import { detach } from './bombs.ts'
-import { nearSubway } from './subway.ts'
 import { deployDrone } from './drones.ts'
 import { attach, grappleTarget } from './grapple.ts'
 import type { Simulation } from './simulation.ts'
 import { add, facing, forward, position, rayBox, raySphere, type Box, type Point } from './math.ts'
-import { nearby, surface, stairSteps, parts, type Part } from './map.ts'
+import { nearScenery, nearby, surface, stairSteps, parts, type Part } from './map.ts'
 import {
   camera,
   DERAIL_MS,
@@ -41,7 +40,7 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
   let distance = limit,
     object: Body | undefined,
     part: Part | undefined
-  for (const wall of nearSubway(eye.x, eye.z, limit))
+  for (const wall of nearScenery(eye.x, eye.z, limit))
     distance = Math.min(distance, rayBox(eye, front, wall, distance))
   if (sim.rising)
     for (const box of sim.rising.values()) distance = Math.min(distance, rayBox(eye, front, box, distance))
@@ -92,7 +91,7 @@ export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
   const box = hitbox(b)
   const motion = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
   const reach = Math.max(Math.abs(motion.x), Math.abs(motion.z)) * 0.32 + Math.max(box.w, box.d) / 2
-  const obstacles: Box[] = nearSubway(b.x, b.z, reach)
+  const obstacles: Box[] = nearScenery(b.x, b.z, reach)
   obstacles.push(...sim.rising.values())
   for (const wall of nearby(b.x, b.z, reach)) {
     if (sim.removed.has(wall.id)) continue

@@ -5,12 +5,12 @@ import { hitbox, powerOn, DERAIL_MS, TRAIN_SPEED, type Body } from './state.ts'
 import { integrate, impulse } from './physics.ts'
 import { clearingTrack } from './grind.ts'
 
-const spacing = 12.1
+export const carSpacing = 12.1
 // Compare wheel height too, or a train on the street could snap into the subway.
 function trackContact(sim: Simulation) {
   for (const car of sim.train) {
     if (sim.thrownTrain && car.vy > 1) continue
-    const offset = car.style * spacing
+    const offset = car.style * carSpacing
     if (!sim.thrownTrain && offset) {
       const original = railPose(sim.distance - offset)
       if (Math.hypot(car.x - original.x, car.z - original.z) < 3) continue
@@ -89,7 +89,7 @@ export function moveTrain(sim: Simulation, dt: number) {
     if (sim.thrownTrain) {
       integrate(b, sim, dt, (id) => id >= 0 && sim.breakPart(parts[id], 'train', b.owner))
     } else if (!sim.derailed || enclosed) {
-      const r = railPose(sim.distance - b.style * spacing, 9)
+      const r = railPose(sim.distance - b.style * carSpacing, 9)
       Object.assign(b, r)
       b.y += 2
       if (enclosed) {

@@ -1,5 +1,14 @@
 import * as T from 'three'
-import { entrance, line, stairHeight, station, subwayWalls, trackHeight, tunnel } from '../shared/subway.ts'
+import {
+  bore,
+  entrance,
+  line,
+  stairHeight,
+  station,
+  subwayWalls,
+  trackHeight,
+  tunnel,
+} from '../shared/subway.ts'
 import { Model, sign } from './shapes.ts'
 
 export function subway(scene: T.Scene) {
@@ -14,6 +23,7 @@ export function subway(scene: T.Scene) {
 
   // The ballast follows the same grade as the rails all the way to daylight.
   for (let x = line.west; x < line.east; x++) {
+    if (x >= tunnel.west && x < west) continue
     const a = trackHeight(x),
       b = trackHeight(x + 1)
     m.face('#514b49', [x, a, line.north], [x, a, line.south], [x + 1, b, line.south], [x + 1, b, line.north])
@@ -30,7 +40,7 @@ export function subway(scene: T.Scene) {
     m.box(amber, x, -2.8, line.z, 0.44, 0.24, 8.4)
     for (const side of [-1, 1]) m.box('#65717a', x, -6, line.z + 4 * side, 0.72, 12, 0.54)
   }
-  for (let x = tunnel.west + 3; x < tunnel.east; x += 6) {
+  for (let x = west + 3; x < tunnel.east; x += 6) {
     const stop = x > west && x < east
     for (const side of [-1, 1]) {
       if (side > 0 && stop) continue
@@ -40,6 +50,38 @@ export function subway(scene: T.Scene) {
     }
     m.box('#1c2936', x, -3.23, line.z, 0.48, 0.46, 8)
     m.box(white, x, -3.43, line.z, 2.9, 0.12, 0.38)
+  }
+
+  // Join both edges of each section, including the light bands, on bends.
+  for (let start = 0; start < bore.length - 1; start += 60) {
+    const section = new Model()
+    for (let i = start; i < Math.min(start + 60, bore.length - 1); i++) {
+      const point = (j: number, u: number, y: number): [number, number, number] => {
+        const r = bore[j]
+        return [r.x + u * Math.cos(r.yaw), y, r.z + u * Math.sin(r.yaw)]
+      }
+      const strip = (color: string, u: number, y: number, v: number, h: number) =>
+        section.face(color, point(i, u, y), point(i, v, h), point(i + 1, v, h), point(i + 1, u, y))
+      strip('#514b49', -4, line.bed, 4, line.bed)
+      strip('#343337', -2, line.bed + 0.012, 2, line.bed + 0.012)
+      strip('#293748', 4, tunnel.ceiling, -4, tunnel.ceiling)
+      const r = bore[i]
+      for (const side of [-1, 1]) {
+        strip('#425263', side * 4, line.bed, side * 4, tunnel.ceiling)
+        strip(teal, side * 3.98, -9.6, side * 3.98, -8.7)
+        strip(amber, side * 3.96, -9.6, side * 3.96, -9.46)
+        strip('#192533', side * 4, -4.5, side * 2.5, -3)
+        if (i % 6 === 0) {
+          const [x, y, z] = point(i, side * 3.92, -8)
+          section.box('#273646', x, y, z, 0.18, 7.9, 0.34, 0, -r.yaw)
+        }
+      }
+      if (i % 6 === 0) {
+        section.box('#192533', r.x, -3.22, r.z, 6, 0.44, 0.44, 0, -r.yaw)
+        section.box(white, r.x, -3.49, r.z, 0.46, 0.12, 3, 0, -r.yaw)
+      }
+    }
+    section.mesh(scene, false)
   }
 
   // Platform tile joints, safety strip, boarding marks and overhead lighting.

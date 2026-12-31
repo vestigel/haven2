@@ -1,11 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { railHeight, railOffset, railPose, stationDistance } from '../src/shared/map.ts'
+import { railSamples, railHeight, railOffset, railPose, stationDistance } from '../src/shared/map.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { GRIND_SPEED, idle, MOVE_SCALE, STEP, type Body, type SceneState } from '../src/shared/state.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
+import { grindTarget } from '../src/shared/grind.ts'
+import { underground } from '../src/shared/railway.ts'
 import { contextPrompt } from '../src/ui/context.ts'
 
+// Westbound stretch with enough room to jump, accelerate and land.
+const straight = railSamples.findIndex((p) => p.z === 127 && p.x < -40)
 function track() {
   const s = new Simulation(1000)
   for (const b of s.bodies.values()) if (b.kind !== 'train') s.bodies.delete(b.id)
@@ -34,7 +38,7 @@ function onRail(p: Body, distance: number, offset: number) {
 
 test('jump onto the track, grab the nearer rail and stay locked until a fresh jump', () => {
   const { s, player } = track()
-  const { p, input } = player(700, -railOffset)
+  const { p, input } = player(straight, -railOffset)
   input.jump = true
   s.step()
   assert.ok(!p.grind && p.vy > 0)
@@ -42,11 +46,11 @@ test('jump onto the track, grab the nearer rail and stay locked until a fresh ju
   input.use = true
   s.step()
   assert.ok(GRIND_SPEED > 2 * MOVE_SCALE * 11, 'more than twice sprint speed')
-  onRail(p, 700 + GRIND_SPEED * STEP, -railOffset)
+  onRail(p, straight + GRIND_SPEED * STEP, -railOffset)
   assert.equal(contextPrompt(s, p).prompt, '')
   Object.assign(input, { yaw: 0, strafe: 1, move: -1, use: true, sprint: true })
   for (let i = 0; i < 29; i++) s.step()
-  onRail(p, 700 + GRIND_SPEED, -railOffset)
+  onRail(p, straight + GRIND_SPEED, -railOffset)
   input.jump = true
   s.step()
   assert.ok(!p.grind && !p.grounded && p.vy > 0 && p.vx < -30)
@@ -97,8 +101,8 @@ test('the hand action distinguishes the track from streets above it and the plat
 test('head-on players crossing between ticks both fly off, in either join order', () => {
   for (const reverse of [false, true]) {
     const { s, player } = track()
-    const a = player(reverse ? 702 : 700, railOffset, reverse)
-    const b = player(reverse ? 700 : 702, railOffset, !reverse)
+    const a = player(reverse ? straight + 2 : straight, railOffset, reverse)
+    const b = player(reverse ? straight : straight + 2, railOffset, !reverse)
     a.input.use = b.input.use = true
     s.step()
     for (const { p } of [a, b]) {
@@ -113,8 +117,8 @@ test('head-on players crossing between ticks both fly off, in either join order'
 
 test('a player standing between the rails also gets launched by a grinding player', () => {
   const { s, player } = track()
-  const walker = player(704)
-  const rider = player(700, -railOffset)
+  const walker = player(straight + 4)
+  const rider = player(straight, -railOffset)
   rider.input.use = true
   for (let i = 0; i < 3; i++) s.step()
   assert.ok(!rider.p.grind && rider.p.vy > 0 && walker.p.vy > 0)
@@ -123,7 +127,7 @@ test('a player standing between the rails also gets launched by a grinding playe
 
 test('a thin object between ticks stops a grind, while adjacent objects stay clear', () => {
   const { s, player } = track()
-  const { p, input } = player(700, railOffset)
+  const { p, input } = player(straight, railOffset)
   const block = s.create('block', p.x - 2.1, 0.35, p.z, 0.08, 0.7, 0.8)
   block.until = s.now + 5000
   s.create('pad', p.x - 1, 0.21, p.z + 3, 2.8, 0.42, 2.8)
@@ -138,7 +142,7 @@ test('a thin object between ticks stops a grind, while adjacent objects stay cle
 test('a trampoline or parked car on the track knocks a grinder off without being picked up or entered', () => {
   for (const kind of ['pad', 'car'] as const) {
     const { s, player } = track()
-    const { p, input } = player(700)
+    const { p, input } = player(straight)
     if (kind === 'pad') s.create(kind, p.x - 4, 0.21, p.z, 2.8, 0.42, 2.8)
     else s.create(kind, p.x - 4, 0.74, p.z, 2, 1.48, 4.45)
     input.use = true
@@ -162,7 +166,7 @@ test('a grinding collision with the engine throws the player clear instead of bo
 
 test('full and incremental snapshots follow grinding, jumping, respawn and death', () => {
   const { s, player } = track()
-  const { p, input } = player(700)
+  const { p, input } = player(straight)
   const encoder = new Encoder()
   const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
   function sync(full = false) {
@@ -176,7 +180,7 @@ test('full and incremental snapshots follow grinding, jumping, respawn and death
   assert.equal(remote.grind?.direction, 1)
   assert.equal(remote.hook, undefined)
   s.step()
-  onRail(sync(), 700 + 2 * GRIND_SPEED * STEP, railOffset)
+  onRail(sync(), straight + 2 * GRIND_SPEED * STEP, railOffset)
   input.jump = true
   s.step()
   assert.equal(sync().grind, undefined)
@@ -186,11 +190,25 @@ test('full and incremental snapshots follow grinding, jumping, respawn and death
   s.input(p.id, { ...idle(), respawn: true })
   s.step()
   assert.equal(sync().grind, undefined)
-  const second = player(710)
+  const second = player(straight + 10)
   second.input.use = true
   s.step()
   assert.ok(second.p.grind)
   second.p.immune = 0
   s.hurt(second.p, 100, p.id)
   assert.equal(second.p.grind, undefined)
+})
+
+test('grabbing either rail at the overpass stays on the player’s level', () => {
+  const { player } = track()
+  const surface = railSamples.findIndex(
+    (p) => p.y === 0 && railSamples.some((q) => q.y < -10 && Math.hypot(q.x - p.x, q.z - p.z) < 0.8),
+  )
+  assert.ok(surface >= 0)
+  const { p } = player(surface)
+  const top = grindTarget(p)!
+  assert.ok(!underground(top.distance))
+  p.y -= 12
+  const bottom = grindTarget(p)!
+  assert.ok(underground(bottom.distance))
 })

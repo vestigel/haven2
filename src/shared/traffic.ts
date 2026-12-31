@@ -1,5 +1,4 @@
-import { nearby, wedges } from './map.ts'
-import { nearSubway } from './subway.ts'
+import { nearScenery, nearby, wedges } from './map.ts'
 import { add, clamp, facing, forward, mix, overlap, rayBox, type Box, type Point } from './math.ts'
 import { drive, velocity } from './physics.ts'
 import { CAR_HEIGHT, crushed, isVehicle, hitbox, body, type Body, type SceneState } from './state.ts'
@@ -84,7 +83,7 @@ export function scareTraffic(s: SceneState, from: Point, to: Point) {
 }
 
 function obstacles(car: Body, s: SceneState) {
-  const boxes: Box[] = nearSubway(car.x, car.z, 16)
+  const boxes: Box[] = nearScenery(car.x, car.z, 16)
   for (const part of nearby(car.x, car.z, 16, car.y, 0.6)) if (!s.removed.has(part.id)) boxes.push(part)
   for (const r of wedges) boxes.push({ ...r, y: r.base + r.height / 2, h: r.height })
   for (const b of s.bodies.values()) {

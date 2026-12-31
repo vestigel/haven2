@@ -1,7 +1,7 @@
 import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
 import { panelPose, type Topple } from './fall.ts'
-import { nearSubway, tunnel } from './subway.ts'
-import { buildings, parts, stairSteps, surface, nearby, storey, type Crater } from './map.ts'
+import { tunnel } from './subway.ts'
+import { nearScenery, buildings, parts, stairSteps, surface, nearby, storey, type Crater } from './map.ts'
 
 export function displayName(name: string) {
   return (
@@ -316,7 +316,7 @@ export function hitbox(b: Body): Box {
 }
 function cameraObstacles(state: SceneState, p: Body, target: Body, reach: number) {
   const { x, y, z } = target
-  const boxes: Box[] = nearSubway(x, z, reach)
+  const boxes: Box[] = nearScenery(x, z, reach)
   for (const part of nearby(x, z, reach, y, reach)) {
     if (state.removed.has(part.id)) continue
     if (part.kind === 'stairs') boxes.push(...stairSteps(part))

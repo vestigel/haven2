@@ -1,8 +1,14 @@
 import * as T from 'three'
 import { subway } from './subway.ts'
-import { opening, inTunnel } from '../shared/subway.ts'
+import { opening } from '../shared/subway.ts'
+import { nearRail, underground } from '../shared/railway.ts'
+import { river } from './river.ts'
 import {
-  avenues,
+  touchesRoad,
+  roads,
+  bridges,
+  riverDepth,
+  riverLevel,
   buildings,
   city,
   mapWidth,
@@ -16,7 +22,6 @@ import {
   railAt,
   wedges,
   bounds,
-  streets,
   type Crater,
 } from '../shared/map.ts'
 import { random, type Point } from '../shared/math.ts'
@@ -37,70 +42,86 @@ export function streetTexture(size: number, map = false) {
   for (let z = bounds.north; z < bounds.south; z += 0.25)
     rect(map ? '#807361' : '#f3d694', 32 + Math.sin(z * 0.08) * 1.4, z, 66, 0.29)
 
-  const asphalt = map ? '#28323e' : '#515660'
+  const asphalt = map ? '#25313c' : '#515660'
   const width = city.east - city.west,
     depth = city.south - city.north
-  for (const x of streets) rect('#cccac0', x - 12, city.north - 12, 24, depth + 24)
-  for (const z of avenues) rect('#cccac0', city.west - 12, z - 12, width + 24, 24)
-  for (const b of buildings) {
-    rect('#c3bdad', b.x - b.w / 2 - 1, b.z - b.d / 2 - 1, b.w + 2, b.d + 2)
-    if (map) rect('#4c5963', b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
-  }
-  if (!map) {
-    for (const x of streets)
-      for (const side of [-1, 1]) {
-        for (let z = city.north; z < city.south; z += 2) {
-          rect('#aaa699', x + side * 10 - 2, z, 4, 0.043)
-          rect('#aaa699', x + side * 10, z, 0.045, 2)
-        }
-      }
-    for (const z of avenues)
-      for (let x = city.west; x < city.east; x += 2)
-        for (const side of [-1, 1]) rect('#aaa699', x, z + side * 10 - 2, 0.052, 4)
-  }
-  function road(x: number, z: number, len: number, rot: number) {
-    ctx.save()
-    ctx.translate(x, z)
-    ctx.rotate(rot)
-    rect(asphalt, -8, 0, 16, len)
-    for (const side of [-1, 1]) {
-      rect('#ebad36', side * 0.2 - 0.063, 0, 0.126, len)
-      rect('#f6ecdb', side * 5.04, 0, 0.11, len)
-      rect('#454b52', side * 7.86 - 0.14, 0, 0.28, len)
-      if (!map) {
-        rect('#444954', side * 1.7 - 0.28, 0, 0.56, len)
-        rect('#444954', side * 3.45 - 0.28, 0, 0.56, len)
-        for (let t = 1; t < len; t += 7.2) {
-          rect('#eee5d4', side * 5.04, t, 0.15, 3.5)
-          rect('#eee5d4', side > 0 ? 5.06 : -7.8, t, 2.74, 0.095)
-          rect('#eae6d7', side * 8.07 - 0.1, t, 0.2, 7)
-          rect('#d9503a', side * 8.1 - 0.1, t, 0.2, 1.4)
-        }
-      }
+  // The base river channel and side basins are visible at both map scales.
+  for (let x = bounds.west; x < bounds.east; x += 0.5)
+    for (let z = -342; z < -262; z += 0.5) {
+      const depth = riverDepth(x, z)
+      if (depth > 0) rect(map ? (depth > -riverLevel ? '#25aebe' : '#66c7bd') : '#d5bf82', x, z, 0.74, 0.74)
     }
-    ctx.restore()
+  function stroke(path: number[][], color: string, size: number, offset = 0, dash: number[] = []) {
+    ctx.beginPath()
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1],
+        [u, v] = path[i]
+      const scale = offset / Math.hypot(u - x, v - z)
+      const dx = (z - v) * scale,
+        dz = (u - x) * scale
+      ctx.lineTo(x + dx, z + dz)
+      ctx.lineTo(u + dx, v + dz)
+    }
+    ctx.lineWidth = size
+    ctx.strokeStyle = color
+    ctx.setLineDash(dash)
+    ctx.stroke()
   }
-  for (const x of streets) road(x, city.north, depth, 0)
-  for (const z of avenues) road(city.west, z, width, -Math.PI / 2)
-  for (const x of streets)
-    for (const z of avenues) {
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  for (const road of roads) stroke(road, map ? '#6a7f82' : '#cccac0', 24)
+  for (const b of buildings) {
+    ctx.fillStyle = map ? (b.floors >= 10 ? '#93a8ac' : '#596e78') : '#c3bdad'
+    ctx.beginPath()
+    const pad = map ? 0 : 1
+    ctx.roundRect(b.x - b.w / 2 - pad, b.z - b.d / 2 - pad, b.w + 2 * pad, b.d + 2 * pad, b.radius + pad)
+    ctx.fill()
+  }
+  for (const road of roads) {
+    stroke(road, asphalt, 16)
+    if (map) continue
+    ctx.lineCap = 'butt'
+    for (const side of [-1, 1]) {
+      stroke(road, '#ebad36', 0.15, 0.21 * side)
+      stroke(road, '#f6ecdb', 0.14, 5.04 * side)
+      stroke(road, '#454b52', 0.28, 7.86 * side)
+      for (const u of [1.7, 3.45]) stroke(road, '#494f59', 0.55, u * side)
+      stroke(road, '#eee5d4', 2.74, 6.43 * side, [0.11, 7.09])
+      stroke(road, '#eae6d7', 0.2, 8.1 * side)
+      stroke(road, '#d9503a', 0.2, 8.1 * side, [1.4, 5.8])
+      stroke(road, '#aaa699', 0.08, 10 * side)
+      stroke(road, '#aaa699', 3.6, 10 * side, [0.06, 2])
+    }
+    ctx.lineCap = 'round'
+  }
+  ctx.setLineDash([])
+  for (const [[x, top], [u, bottom]] of roads) {
+    if (x !== u) continue
+    for (const [[left, z], [right, v]] of roads) {
+      if (z !== v || left > x || right < x || top > z || bottom < z) continue
       ctx.save()
       ctx.translate(x, z)
       rect(asphalt, -8.1, -8.1, 16.2, 16.2)
-      const approaches = [z < city.south, x > city.west, z > city.north, x < city.east]
-      for (const present of approaches) {
-        if (present) {
-          rect(asphalt, -7.78, 7.7, 15.56, 3.3)
-          for (let i = 0; i < 14; i++) rect('#e7e6de', -7.35 + i * 1.08, 8.03, 0.55, 2.38)
-          rect('#e7e6de', 0.2, 10.87, 7.62, 0.24)
+      if (!map)
+        for (const present of [z < bottom, x > left, z > top, x < right]) {
+          if (present) {
+            rect(asphalt, -7.78, 7.7, 15.56, 3.3)
+            for (let i = 0; i < 14; i++) rect('#e7e6de', -7.35 + i * 1.08, 8.03, 0.55, 2.38)
+            rect('#e7e6de', 0.2, 10.87, 7.62, 0.24)
+          }
+          ctx.rotate(Math.PI / 2)
         }
-        ctx.rotate(Math.PI / 2)
-      }
       ctx.restore()
+    }
+  }
+  if (map)
+    for (const b of bridges) {
+      rect('#efc9a0', b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+      rect(asphalt, b.x - b.w / 2 + 1.5, b.z - b.d / 2, b.w - 3, b.d)
     }
   for (let t = 0; t < loop; t += 0.9) {
     const a = railAt(t)
-    if (inTunnel(a.x, a.z) && (!map || t % 9 > 5)) continue
+    if (underground(t) && (!map || t % 9 > 5)) continue
     ctx.save()
     ctx.translate(a.x, a.z)
     ctx.rotate(a.yaw)
@@ -229,6 +250,7 @@ export function landscape(scene: T.Scene, low: boolean) {
   let old: Crater[] = []
   for (let i = 0; i < pos.count; i++) pos.setY(i, heights[i])
   geometry.computeVertexNormals()
+  const updateRiver = river(scene, geometry)
   const normals = geometry.getAttribute('normal') as T.BufferAttribute
   const stride = mapWidth / 2 + 1
   // A blast changes only the terrain under its footprint. Revisit the old
@@ -242,8 +264,10 @@ export function landscape(scene: T.Scene, low: boolean) {
       const z1 = Math.min(mapDepth / 2, Math.ceil((c.z - bounds.north + c.radius) / 2))
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) affected.add(z * stride + x)
     }
+    let waterChanged = false
     for (const i of affected) {
       const h = terrainHeight(pos.getX(i), pos.getZ(i), craters)
+      if (Math.min(h, pos.getY(i)) < riverLevel) waterChanged = true
       pos.setY(i, h)
       // Compare both heights at mesh precision so a healed slope returns to zero.
       depth.setX(i, Math.max(0, heights[i] - pos.getY(i)))
@@ -260,11 +284,12 @@ export function landscape(scene: T.Scene, low: boolean) {
       for (const i of affected) attr.addUpdateRange(attr.itemSize * i, attr.itemSize)
       attr.needsUpdate = true
     }
+    return waterChanged
   }
   const mat = new T.MeshLambertMaterial({ map })
   const ice = { value: false }
   const gravel = gravelTexture()
-  // Add road paint in world units so lane markings stay crisp underfoot.
+
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.ice = ice
     shader.uniforms.gravel = { value: gravel }
@@ -278,23 +303,7 @@ export function landscape(scene: T.Scene, low: boolean) {
         `
    #include <map_fragment>
    vec2 city=vec2(vMapUv.x*${mapWidth}. + ${bounds.west}.,${bounds.south}.-vMapUv.y*${mapDepth}.);
-   float dx=abs(mod(city.x+26.5,53.)-26.5);
-   float dz=1000.;
-   ${avenues.map((z) => `dz=min(dz,abs(city.y - (${z}.)));`).join(' ')}
-   if(city.x>${city.west - 8}. && city.x<8. && dz>12. && city.y>${city.north}. && city.y<${city.south}. && abs(city.y+46.)>3.) {
-    float u=dx;
-    if(u<7.65){
-     float noise=fract(52.982*fract(dot(floor(city*41.),vec2(.06711,.005837))));
-     vec3 asphalt=vec3(.084,.096,.118)+vec3(noise*.019);
-     asphalt*=1.-.086*(1.-smoothstep(.0,.54,min(abs(u-1.7),abs(u-3.45))));
-     vec3 lines=mix(asphalt,vec3(.95,.46,.044),1.-smoothstep(.051,.077,abs(u-.19)));
-     lines=mix(lines,vec3(.794,.8,.77),1.-smoothstep(.04,.065,abs(u-5.08)));
-     if(u>5.08 && u<7.65 && mod(city.y+99.,7.2)<.11)lines=vec3(.76,.74,.69);
-     diffuseColor.rgb=mix(diffuseColor.rgb,lines,1.-smoothstep(18.,36.,length(vViewPosition)));
-    }
-   }
-   // Replace the complete surface, including the close-up paint pass. Stones
-   // break up the rim, with progressively darker soil towards the bottom.
+   // Stones break up the rim, with darker soil towards the bottom.
    if(depthDug > 0.) {
      vec3 dirt=texture2D(gravel,city*.245).rgb;
      float rim=smoothstep(.01,.13,depthDug + (dirt.r-.16)*.22);
@@ -333,7 +342,7 @@ export function landscape(scene: T.Scene, low: boolean) {
     )
     tile.boundingSphere = new T.Sphere(center, 55)
     // Always keep the tiles with tunnel entrances at full detail.
-    if (indices.length === cells * cells * 6) {
+    if (indices.length === cells * cells * 6 && center.z > -224) {
       const first = cells * (row * stride + col)
       levels.push({ tile, center, near: tile.index!, far: distantTile(first, stride) })
     }
@@ -401,15 +410,22 @@ export function landscape(scene: T.Scene, low: boolean) {
     water.material.color.setHex(night ? 0x101537 : winter ? 0x92c7e3 : 0x28c4cf)
     for (const { tile, center, near, far } of levels) {
       const distanceSq = (center.x - player.x) ** 2 + (center.z - player.z) ** 2
-      tile.index = distanceSq > (low ? 145 : 210) ** 2 ? far : near
+      const cut = craters.some(
+        (c) =>
+          Math.abs(c.x - center.x) < tileSize / 2 + c.radius &&
+          Math.abs(c.z - center.z) < tileSize / 2 + c.radius,
+      )
+      tile.index = !cut && distanceSq > (low ? 145 : 210) ** 2 ? far : near
     }
-    if (old.length !== craters.length || craters.some((c, i) => old[i] !== c)) {
+    const changedTerrain = old.length !== craters.length || craters.some((c, i) => old[i] !== c)
+    let waterChanged = false
+    if (changedTerrain) {
       const changed = [...old.filter((c) => !craters.includes(c)), ...craters.filter((c) => !old.includes(c))]
-      rebuild(craters, changed)
+      waterChanged = rebuild(craters, changed)
       old = craters.slice()
-      return true
     }
-    return false
+    updateRiver(waterChanged, night, winter)
+    return changedTerrain
   }
 }
 // Vertical coastal rock faces meet the final terrain vertices exactly. A low,
@@ -448,19 +464,21 @@ function cliffs(scene: T.Scene) {
       )
       const slope = Math.atan2(b - a, 2),
         rot = -Math.atan2(dz, dx)
-      side.box('#38404a', x, a + 0.42, z, 0.2, 0.9, 0.2)
-      side.box(
-        n % 4 ? '#ffd055' : '#35343a',
-        x + dx,
-        (a + b) * 0.5 + 0.65,
-        z + dz,
-        Math.hypot(2, b - a),
-        0.34,
-        0.21,
-        0,
-        rot,
-        slope,
-      )
+      if (Math.min(a, b) > riverLevel) {
+        side.box('#38404a', x, a + 0.42, z, 0.2, 0.9, 0.2)
+        side.box(
+          n % 4 ? '#ffd055' : '#35343a',
+          x + dx,
+          (a + b) * 0.5 + 0.65,
+          z + dz,
+          Math.hypot(2, b - a),
+          0.34,
+          0.21,
+          0,
+          rot,
+          slope,
+        )
+      }
       if ((n + 2) % 96 === 0 || n + 2 >= len) {
         side.mesh(scene, false)
         side = new Model()
@@ -567,8 +585,7 @@ function scenery(scene: T.Scene) {
   for (let i = 0; i < 98; i++) {
     const z = rng() * 210 - 100,
       x = 14 + rng() * 8
-    if (!avenues.some((a) => Math.abs(a - z) < 12) && Math.abs(z + 46) > 5)
-      bushes.push({ x, z, y: 0, scale: 0.5 + rng() * 0.65 })
+    if (!touchesRoad(x, z, 0, 0) && !nearRail(x, z, 1)) bushes.push({ x, z, y: 0, scale: 0.5 + rng() * 0.65 })
   }
   instances(scene, b, bushes)
   const clouds = new Model()

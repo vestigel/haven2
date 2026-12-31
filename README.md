@@ -1,6 +1,6 @@
 # Haven 2
 
-[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. Enter a display name the first time you play. You start on a random city sidewalk and respawn inside the street grid after death or a manual reset. There is no download or account sign-in.
+[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. Enter a display name the first time you play. You start on a random city sidewalk and respawn on a clear sidewalk after death or a manual reset. There is no download or account sign-in.
 
 ![A player standing on Ocean Drive near a yellow coupe, a ramp and the passing train](docs/ocean-drive.png)
 
@@ -51,15 +51,15 @@ Look for the yellow trim above each entrance. Walk up the stairs and use the ais
 
 Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building.
 
-Six towers around the city have 10 to 16 storeys. Remove enough supports along one side and the storeys above tip toward the gap. Taking out all the supports at once drops the building straight down. Falling panels can hit people and vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
+Ten towers around the city have 10 to 16 storeys. Look for the rounded glass corners on the north bank. Remove enough supports along one side and the storeys above tip toward the gap. Taking out all the supports at once drops the building straight down. Falling panels can hit people and vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
 
 Buildings finish repairing one minute after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
 
-The 424 by 513 meter street grid spans most of the 512 by 576 meter island. The street grid is flat, with new buildings around the northern and western junctions. A narrow, flat green strip borders the outer roads.
+Diagonal streets cut through the west side of the 512 by 576 meter island. Three red arch bridges carry roads across the northern river. Follow the bank to find two rail bridges, coves and waterfalls at the cliffs. You can wade across the river. Blast craters flood if a channel below the waterline connects them to the river. When the ground repairs and closes the channel, the water recedes.
 
 Slot 3 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. Each player can have eight active at once. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
 
-Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Loose building blocks disappear after ten continuous seconds at rest on the ground. Picking one up or gathering it into a gravity ball resets the timer. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes a lap in about 162 seconds.
+Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a building. Aim to move it. Fire again to launch, or use the hand action to place it. The gravity gun removes a building block intact. Loose building blocks disappear after ten continuous seconds at rest on the ground. Picking one up or gathering it into a gravity ball resets the timer. Line it up over another loose block and set it down to stack them. Removing a supporting block can trigger a collapse. Place a pink trampoline across the yellow railway on the map to derail the train. The train normally completes the 2.8 km route in about six minutes, including its station stop.
 
 **Hold fire in slot 4** to pull nearby wall panels, trees, vehicles, pedestrians and other objects into a ball. Sweep your aim to gather more. At five pieces the field turns green. Release fire to send it rolling in the direction you face. The colored field disappears on release. Below five, the ball stays suspended until you gather more. Press **E** or tap the hand button to destroy the ball.
 
@@ -74,7 +74,7 @@ Slot 6 is the **grapple gun**. Use it on foot and watch the target near the cros
 
 Switch weapons to let go early or fire again in midair after the line releases. Landing starts a five-second cooldown for both modes. The timer appears on slot 6.
 
-Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. After 30 seconds, dead pedestrians return on a randomly chosen, unoccupied stretch of sidewalk at least 35 meters away. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Pedestrian power-ups
 
@@ -94,7 +94,7 @@ Night and winter change only the target’s view. Everyone shares the crowd, ice
 
 Jump onto the tracks, face the way you want to go and press **E** or tap the hand button to grind the nearest rail. You follow the curves and subway slopes at 42 meters per second. Press **Space** or tap the up arrow to jump off with your momentum. Hitting a train or another obstacle knocks you off. If you hit another player, you both go flying.
 
-Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the underground track. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. The train stays derailed for 30 seconds before returning to service. If a carriage is touching the track then, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
+Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the 672-meter subway. It winds beneath the western districts, passing under the surface rails before straightening out at the platform. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. The train stays derailed for 30 seconds before returning to service. If a carriage is touching the track then, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
 
 ## Development
 
@@ -151,7 +151,9 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | --- | --- |
 | Frame loop, sound, touch and desktop controls | `src/main.ts`, `src/client/input.ts`, `src/client/audio.ts` |
 | HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
-| Terrain, ramps, modular buildings, spatial index and rail curves | `src/shared/map.ts` |
+| Terrain, ramps, modular buildings and spatial index | `src/shared/map.ts` |
+| Streets, river, bridges and flooding | `src/shared/city.ts`, `src/shared/water.ts`, `src/render/river.ts`, `src/render/landscape.ts` |
+| Rail alignment and grades | `src/shared/railway.ts` |
 | Spawn positions, road traffic and nuke pickup | `src/shared/spawn.ts`, `src/shared/traffic.ts`, `src/shared/nuke.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
 | Structural support, falling panels, ladder access and repairs | `src/shared/structures.ts`, `src/shared/fall.ts`, `src/shared/restoration.ts` |

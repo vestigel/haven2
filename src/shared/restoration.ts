@@ -11,7 +11,6 @@ import {
   risingBox,
   roofHatches,
   surface,
-  terrainBottom,
 } from './map.ts'
 import { clamp, mix, type Box, type Point } from './math.ts'
 import { wheelHeight } from './physics.ts'
@@ -29,7 +28,7 @@ function startingHeight(id: number, sim: Simulation, until: number) {
     if (c.until - RESET > until - RESTORE_MS) continue
     const dx = Math.max(0, Math.abs(c.x - b.x) - b.w / 2)
     const dz = Math.max(0, Math.abs(c.z - b.z) - b.d / 2)
-    depth += craterDepth(c, dx, dz, b.base - terrainBottom - depth)
+    depth += craterDepth(c, dx, dz, b.base - b.bottom - depth)
   }
   return b.base - depth
 }

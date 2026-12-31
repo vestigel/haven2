@@ -17,11 +17,14 @@ import {
   bounds,
   wedges,
   district,
+  touchesRoad,
 } from '../src/shared/map.ts'
 import { idle, hitbox, parseInput, MAX_BOMBS, RESET, type SceneState } from '../src/shared/state.ts'
+import { underground } from '../src/shared/railway.ts'
 import { line } from '../src/shared/subway.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
-import { dist } from '../src/shared/math.ts'
+import { dist, random } from '../src/shared/math.ts'
+import { routes } from '../src/shared/pedestrians.ts'
 
 function game() {
   const s = new Simulation(1_000_000),
@@ -35,18 +38,19 @@ function game() {
   return { s, p, input, ticks }
 }
 test('a closed rail loop crosses the city and passes under solid ground', () => {
-  let underground = 0
+  let covered = 0
   for (let d = 0; d < loop; d += 0.5) {
     const a = railAt(d),
       b = railAt(d + 0.5)
     assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.501)
-    if (inTunnel(a.x, a.z)) {
-      underground++
+    if (underground(d)) {
+      assert.ok(inTunnel(a.x, a.z))
+      covered++
       assert.equal(ground(a.x, a.z), 0)
       assert.ok(ground(a.x, a.z, [], true) <= -11)
     }
   }
-  assert.ok(underground > 450)
+  assert.ok(covered > 1200)
 })
 test('rail grade and bank match both rails on the subway descent', () => {
   let inclined = 0
@@ -56,9 +60,9 @@ test('rail grade and bank match both rails on the subway descent', () => {
       const offset = side * railOffset
       const x = pose.x + offset * Math.cos(pose.yaw)
       const z = pose.z + offset * Math.sin(pose.yaw)
-      assert.ok(Math.abs(ground(x, z, [], true) - pose.y - offset * Math.tan(pose.roll)) < 1e-6)
+      assert.ok(Math.abs(ground(x, z, [], underground(d)) - pose.y - offset * Math.tan(pose.roll)) < 1e-6)
     }
-    if (inTunnel(pose.x, pose.z)) assert.ok(pose.y <= -11)
+    if (underground(d)) assert.ok(pose.y <= -11)
     if (Math.abs(pose.pitch) > 0.02) inclined++
   }
   assert.ok(inclined > 30)
@@ -71,11 +75,11 @@ test('rail grade and bank match both rails on the subway descent', () => {
   assert.equal(s.train[0].roll, bed.roll)
   assert.equal(s.train[0].y, bed.y + 2)
 })
-test('the city and narrow green perimeter are flat above the subway', () => {
+test('only the river valley cuts into the city plateau', () => {
   for (const gap of [city.west - bounds.west, city.north - bounds.north, bounds.south - city.south])
     assert.ok(gap - 12 >= 16 && gap - 12 <= 24)
   for (let z = bounds.north; z <= bounds.south; z += 2)
-    for (let x = bounds.west; x <= 30; x += 2) assert.equal(terrainHeight(x, z), 0)
+    if (z < -342 || z > -262) for (let x = bounds.west; x <= 30; x += 2) assert.equal(terrainHeight(x, z), 0)
   for (const [x, z] of [
     [-371, -198],
     [-212, -312],
@@ -246,33 +250,72 @@ test('solid pedestrians cannot walk through a stationary player or be crossed on
   ticks(10)
   assert.ok(n.z <= p.z - 0.699)
 })
-test('dead NPCs stay down for 30 seconds and return elsewhere across room reloads', () => {
-  const { s } = game()
-  const crowd = (sim: Simulation) => [...sim.bodies.values()].filter((b) => b.kind === 'npc')
-  function check(sim: Simulation) {
-    const districts = new Set<string>(crowd(sim).map(district))
-    for (const id of [
-      'Palm Heights',
-      'West End',
-      'Ocean Drive',
-      'Haven Beach',
-      'Cliffside',
-      'South Bluffs',
-      'North Hills',
-    ])
-      assert.ok(districts.has(id), id)
+const crowd = (sim: Simulation) => [...sim.bodies.values()].filter((b) => b.kind === 'npc')
+
+function checkSidewalks(sim: Simulation) {
+  const walkers = crowd(sim)
+  assert.equal(walkers.length, 267)
+  assert.equal(new Set(walkers.map((n) => n.source)).size, walkers.length)
+  for (const n of walkers) {
+    assert.ok(touchesRoad(n.x, n.z, 0, 0) && !touchesRoad(n.x, n.z, 0, 0, 8))
+    assert.ok(ground(n.x, n.z) >= 0)
+    assert.ok(walkers.every((other) => other === n || dist(n, other) >= 5))
+    const r = routes[n.source]
+    for (const side of [-1, 1]) {
+      const x = r.x + side * r.dx,
+        z = r.z + side * r.dz
+      assert.ok(touchesRoad(x, z, 0, 0) && !touchesRoad(x, z, 0, 0, 8))
+    }
   }
-  check(s)
+  // The sand at Haven Beach has no sidewalk.
+  const districts = new Set<string>(walkers.map(district))
+  for (const id of [
+    'Palm Heights',
+    'West End',
+    'Ocean Drive',
+    'Cliffside',
+    'South Bluffs',
+    'North Hills',
+    'North Quarter',
+    'West Central',
+    'Riverfront',
+    'River Crossing',
+  ])
+    assert.ok(districts.has(id), id)
+}
+
+test('dead NPCs stay down for 30 seconds and return elsewhere across room reloads', (t) => {
+  t.mock.method(Math, 'random', random(73))
+  const { s } = game()
+  checkSidewalks(s)
   for (const b of crowd(s)) s.hurt(b, 200, 0)
   const waiting = new Simulation(s.now + 29999, s.save())
   assert.ok(crowd(waiting).every((n) => !n.hp))
   const reloaded = new Simulation(s.now + 30000, waiting.save())
-  assert.equal(crowd(reloaded).length, crowd(s).length)
+  checkSidewalks(reloaded)
   assert.ok(crowd(reloaded).every((n) => n.hp === 100 && dist(n, s.bodies.get(n.id)!) >= 35))
   const old = new Simulation(s.now).save()
   old.bodies = old.bodies.filter((b) => b.kind !== 'npc' || b.id < 45)
   for (const b of old.bodies) if (b.kind === 'npc') b.source = -1
-  check(new Simulation(s.now, old))
+  checkSidewalks(new Simulation(s.now, old))
+})
+test('old rooms disperse clustered walkers once and keep pending respawns', (t) => {
+  t.mock.method(Math, 'random', random(42))
+  const s = new Simulation(1000)
+  const [dead, ...alive] = crowd(s)
+  s.hurt(dead, 1, 0)
+  for (const n of alive) Object.assign(n, { x: 0, z: 0, source: 1 })
+  const save = s.save()
+  save.version = 6
+  const upgraded = new Simulation(s.now, save)
+  assert.equal(upgraded.bodies.get(dead.id)!.hp, 0)
+  const resumed = new Simulation(s.now + 30000, upgraded.save())
+  checkSidewalks(resumed)
+  for (const n of alive) {
+    const restored = resumed.bodies.get(n.id)!
+    assert.equal(restored.style, n.style)
+    assert.equal(dist(restored, upgraded.bodies.get(n.id)!), 0)
+  }
 })
 test('no automatic or solo drones, even after idle timers elapse', () => {
   const { s, p, ticks } = game()

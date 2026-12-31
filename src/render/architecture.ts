@@ -4,6 +4,8 @@ import { ladderTop } from '../shared/structures.ts'
 import {
   ground,
   installedParts,
+  arcDepth,
+  arcWidth,
   parts,
   buildings,
   storey,
@@ -22,13 +24,89 @@ const wallColors = ['#ffe6c6', '#f49776', '#75c8b8', '#fada75', '#eeeeeb', '#dc9
 const accents = ['#ff604c', '#fcede1', '#217585', '#f37954', '#44989c', '#f7ebc7']
 const concrete = '#ddc6a2'
 
+// A quarter of a slab or a half-corner wall, in the same local frame as
+// the straight panels. Keep each section attached to its destructible part.
+function curvedPanel(p: Part, distant: boolean) {
+  const m = new Model()
+  const slab = p.kind !== 'wall'
+  const sign = p.curve!
+  const steps = slab ? 8 : 4
+  const point = (i: number, r: number, y: number): [number, number, number] => {
+    const a = (i * pi) / 16
+    return [
+      sign * (r * Math.sin(a) - (slab ? 2 : arcWidth / 2)),
+      y,
+      r * Math.cos(a) - (slab ? 2 : 4 - arcDepth / 2),
+    ]
+  }
+  const band = (color: string, r: number, lo: number, hi: number) => {
+    for (let i = 0; i < steps; i++)
+      m.face(color, point(i, r, lo), point(i + 1, r, lo), point(i + 1, r, hi), point(i, r, hi))
+  }
+  const color = slab ? (p.kind === 'roof' ? '#e6d8c8' : concrete) : wallColors[p.style]
+  const inner = slab ? 0 : 3.56
+  const h = p.h / 2
+  band(color, 4, -h, h)
+  if (!slab) {
+    band('#fff2d4', inner, -h, h)
+    band('#23627a', 4.025, -1.08, 1.08)
+    band('#50a0ad', 4.04, -0.26, 1.04)
+    band(accents[p.style], 4.08, 1.35, 1.7)
+    if (!distant) {
+      band('#fbf2d9', 4.12, -1.17, -1.06)
+      for (const i of [0, 2]) {
+        const [x, , z] = point(i, 4.07, 0)
+        m.box('#fff1c8', x, 0, z, 0.08, 2.24, 0.08)
+      }
+    }
+  }
+  for (const y of [-h, h])
+    for (let i = 0; i < steps; i++) {
+      const top = slab && y > 0 ? '#efe1c7' : color
+      if (slab) m.face(top, point(i, 0, y), point(i, 4, y), point(i + 1, 4, y))
+      else m.face(top, point(i, inner, y), point(i, 4, y), point(i + 1, 4, y), point(i + 1, inner, y))
+    }
+  for (const i of [0, steps])
+    m.face(color, point(i, 4, -h), point(i, 4, h), point(i, inner, h), point(i, inner, -h))
+  return m
+}
+
+function roundedSkyline(b: (typeof buildings)[number]) {
+  const m = new Model()
+  const h = b.floors * storey
+  const rim: [number, number][] = []
+  for (let k = 0; k < 4; k++)
+    for (let i = 0; i <= 4; i++) {
+      const a = (k * pi) / 2 + (i * pi) / 8
+      rim.push([
+        (k < 2 ? 1 : -1) * (b.w / 2 - 4) + 4 * Math.sin(a),
+        (k === 0 || k === 3 ? 1 : -1) * (b.d / 2 - 4) + 4 * Math.cos(a),
+      ])
+    }
+  for (const [j, [x, z]] of rim.entries()) {
+    const [u, v] = rim[(j + 1) % rim.length]
+    const band = (c: string, a: number, d: number) => m.face(c, [x, a, z], [u, a, v], [u, d, v], [x, d, z])
+    band(concrete, b.bottom, 0)
+    for (let i = 0; i < b.floors; i++) {
+      const y = i * storey
+      band(wallColors[b.style], y, y + 0.74)
+      band('#367e91', y + 0.74, y + 2.88)
+      band(wallColors[b.style], y + 2.88, y + storey)
+    }
+    band('#f1e2ce', h, h + 0.34)
+    m.face('#f1e2ce', [0, h + 0.34, 0], [x, h + 0.34, z], [u, h + 0.34, v])
+  }
+  return m
+}
+
 // One mesh for a distant, intact building. It is replaced immediately when
 // damaged, keeping gaps and collapsing floors visible from across town.
 function skyline(id: number) {
   const b = buildings[id],
     m = new Model()
+  if (b.radius) return roundedSkyline(b)
   const h = b.floors * storey
-  const depth = b.base - terrainBottom
+  const depth = b.base - b.bottom
   m.box(concrete, 0, -depth / 2, 0, b.w, depth, b.d)
   m.box(wallColors[b.style], 0, h / 2, 0, b.w, h, b.d)
   m.box('#f1e2ce', 0, h + 0.17, 0, b.w + 0.12, 0.34, b.d + 0.12)
@@ -101,7 +179,14 @@ export function architecture(scene: T.Scene, low: boolean) {
   for (const p of installedParts) {
     const area = p.building >= 0 ? p.building : Math.floor(p.x / 40) + ',' + Math.floor(p.z / 45)
     const key =
-      area + '/' + p.kind + p.style + (p.level ? 'u' : 'g') + (ladderPanels.has(p.id) ? 'ladder' : '')
+      area +
+      '/' +
+      p.kind +
+      p.style +
+      '/' +
+      (p.curve ?? 0) +
+      (p.level ? 'u' : 'g') +
+      (ladderPanels.has(p.id) ? 'ladder' : '')
     if (!templates.has(key)) templates.set(key, [])
     templates.get(key)!.push(p)
   }
@@ -227,6 +312,7 @@ export function architecture(scene: T.Scene, low: boolean) {
   }
 }
 export function partModel(p: Part, distant = false) {
+  if (p.curve) return curvedPanel(p, distant)
   const m = new Model()
   const s = p.style
   if (p.kind === 'floor') {

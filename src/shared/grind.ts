@@ -14,7 +14,7 @@ export function grindTarget(p: Body): Body['grind'] {
     best = 2 ** 2
   for (let d = 0; d < railSamples.length; d++) {
     const r = railSamples[d]
-    if (Math.abs(p.x - r.x) > 2) continue
+    if (Math.abs(p.x - r.x) > 2 || Math.abs(p.y - p.h / 2 - r.y) > 2.6) continue
     const gap = (p.x - r.x) ** 2 + (p.z - r.z) ** 2
     if (gap < best) {
       nearest = d

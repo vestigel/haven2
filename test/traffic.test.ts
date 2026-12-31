@@ -257,7 +257,7 @@ test('version 3 rooms retain their tanks, boss and train while adding traffic on
   const upgraded = new Simulation(10100, prior)
   for (const s of [upgraded, new Simulation(10200, upgraded.save())]) {
     const bodies = [...s.bodies.values()]
-    assert.equal(s.save().version, 5)
+    assert.equal(s.save().version, 7)
     assert.equal(bodies.filter(isTank).length, 3)
     assert.equal(s.bodies.get(tank.id)?.hp, 98000)
     assert.equal(bodies.filter((b) => b.kind === 'boss').length, 1)

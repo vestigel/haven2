@@ -1,9 +1,9 @@
 import {
   inStation,
+  nearSubway,
   inTunnel,
   line,
   onStairs,
-  onTrack,
   opening,
   stairHeight,
   station,
@@ -11,20 +11,42 @@ import {
   tunnel,
 } from './subway.ts'
 import { clamp, random, type Box, type Point } from './math.ts'
+import { floodRiver } from './water.ts'
+import { nearRail } from './railway.ts'
+import {
+  bridges,
+  riverCenter,
+  riverLevel,
+  mapWidth,
+  sidewalks,
+  touchesRoad,
+  originalStreets,
+  westStreets,
+  centralStreets,
+  streets,
+  originalAvenues,
+  northAvenues,
+  avenues,
+  bounds,
+  mapDepth,
+  city,
+  bridgeAt,
+  riverDepth,
+} from './city.ts'
+export {
+  railAt,
+  railPose,
+  railSamples,
+  railHeight,
+  railOffset,
+  stationDistance,
+  initialDistance,
+  loop,
+} from './railway.ts'
 export { inTunnel } from './subway.ts'
 
-export const originalStreets = [-159, -106, -53, 0],
-  westStreets = [-318, -265, -212],
-  centralStreets = [...westStreets, ...originalStreets],
-  streets = [-424, -371, ...centralStreets],
-  originalAvenues = [-84, -25, 32, 87],
-  northAvenues = [-255, -198, -141],
-  avenues = [-369, -312, ...northAvenues, ...originalAvenues, 144]
-export const bounds = { west: -460, east: 52, north: -400, south: 176 }
-export const mapWidth = bounds.east - bounds.west,
-  mapDepth = bounds.south - bounds.north
+export * from './city.ts'
 export const coast = bounds.east
-export const city = { west: streets[0], east: streets.at(-1)!, north: avenues[0], south: avenues.at(-1)! }
 export const ramps = [
   { x: 3, z: -10, w: 4.8, d: 9, h: 2.1 },
   { x: -56, z: 8, w: 6, d: 13, h: 5 },
@@ -92,19 +114,25 @@ export function createTerrain(hills: { x: number; z: number; radius: number; hei
 const terrain = createTerrain([])
 
 export function ground(x: number, z: number, craters: Crater[] = [], inside = false) {
+  if (bridgeAt(x, z)) return 0
   if (onStairs(x, z)) return stairHeight(x)
   if (inside && inStation(x, z) && z >= station.edge) return station.platform
-  if (onTrack(x, z) && (inside || opening(x, z))) return trackHeight(x)
+  if (inside && inTunnel(x, z)) return line.bed
+  if (opening(x, z)) return trackHeight(x)
   return terrainHeight(x, z, craters)
 }
 export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
-  let h = terrain.height(x, z)
+  let h = terrain.height(x, z) - riverDepth(x, z)
   // Protect the lining, including the lips of the open cuts, from stacked blasts.
   let bottom = terrainBottom
-  if (x >= line.west - 2 && x <= line.east + 2 && z >= line.north - 2 && z <= station.south + 2) {
-    if (inTunnel(x, z)) bottom = tunnel.ceiling + 0.6
-    else if (z >= line.north - 1 && z <= line.south + 1) return 0
-  }
+  if (!craters.length) return h
+  if (inTunnel(x, z)) bottom = tunnel.ceiling + 0.6
+  else if (
+    z >= line.north - 1 &&
+    z <= line.south + 1 &&
+    ((x >= line.west - 2 && x <= tunnel.west + 2) || (x >= tunnel.east - 2 && x <= line.east + 2))
+  )
+    return 0
   // Newer blasts remain when an older crater heals. Cap the actual cut
   // before scaling its depth so even the deepest floor moves on the first tick.
   const edge = Math.min(x - bounds.west, bounds.east - x, z - bounds.north, bounds.south - z)
@@ -115,6 +143,42 @@ export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
   }
   return Math.max(bottom, h)
 }
+// A person in water can wade out. Sample the same river-connected mesh
+// as the renderer, only when an actor actually needs a water contact.
+const waterCache = new WeakMap<Crater[], { cuts: Crater[]; wet: Uint8Array }>()
+export function wadingFloor(x: number, z: number, craters: Crater[], floor: number) {
+  if (floor >= riverLevel - 1 || inTunnel(x, z) || opening(x, z)) return floor
+  const stride = mapWidth / 2 + 1
+  let cache = waterCache.get(craters)
+  if (!cache || cache.cuts.length !== craters.length || craters.some((c, i) => c !== cache!.cuts[i])) {
+    const wet = floodRiver((i) =>
+      terrainHeight(bounds.west + (i % stride) * 2, bounds.north + Math.floor(i / stride) * 2, craters),
+    )
+    cache = { cuts: craters.slice(), wet }
+    waterCache.set(craters, cache)
+  }
+  const index = Math.round((z - bounds.north) / 2) * stride + Math.round((x - bounds.west) / 2)
+  return cache.wet[index] ? riverLevel - 1 : floor
+}
+
+const barriers = bridges.flatMap((b) =>
+  [-1, 1].map((side) => ({
+    x: b.x + side * (b.w / 2 - 0.25),
+    z: b.z,
+    y: 0.54,
+    w: 0.32,
+    d: b.d,
+    h: 1.08,
+  })),
+)
+export function nearScenery(x: number, z: number, r: number) {
+  const boxes = nearSubway(x, z, r)
+  if (z - r < -255)
+    for (const rail of barriers)
+      if (Math.abs(x - rail.x) < r + rail.w / 2 && Math.abs(z - rail.z) < r + rail.d / 2) boxes.push(rail)
+  return boxes
+}
+
 // Both the mesh and contact solver use the same endpoints, including on hills.
 export const wedges = ramps.map((r) => {
   const back = r.z - r.d / 2,
@@ -140,6 +204,8 @@ export function surface(x: number, z: number, craters: Crater[], y: number) {
 export function district(p: Point) {
   if (onStairs(p.x, p.z) || (p.y < tunnel.ceiling && inStation(p.x, p.z))) return 'Central Station'
   if (p.y < tunnel.ceiling && inTunnel(p.x, p.z)) return 'City Subway'
+  if (bridgeAt(p.x, p.z)) return 'River Crossing'
+  if (p.z < -262 && p.z > -330) return 'Riverfront'
   if (p.x < city.west + 16) return 'Cliffside'
   if (p.z < -275) return 'North Hills'
   if (p.z > 105) return 'South Bluffs'
@@ -154,6 +220,7 @@ export type Part = Box & {
   id: number
   kind: 'wall' | 'entry' | 'floor' | 'stairs' | 'roof' | 'palm' | 'pine' | 'light' | 'crate' | 'signal'
   side: number
+  curve?: -1 | 1
   style: number
   level: number
   building: number
@@ -211,21 +278,97 @@ export const buildings: {
   w: number
   d: number
   base: number
+  bottom: number
+  radius: number
   floors: number
   style: number
 }[] = []
-// The solid footprint reaches from the deepest crater to the moving roof.
+// Foundations above the subway stop at its lining, even during repair.
 export function risingBox(id: number, top: number): Box {
-  const { x, z, w, d } = buildings[id]
-  const h = Math.max(0.34, top - terrainBottom)
+  const { x, z, w, d, bottom } = buildings[id]
+  const h = Math.max(0.34, top - bottom)
   return { x, z, w, d, h, y: top - h / 2 }
 }
 
+// Re-site whole lots by their persistent building ID. The legacy batches below
+// still allocate the same walls, slabs, ladders and loose-block IDs in order.
+const relocated: Record<number, [number, number]> = {
+  9: [-134, -99],
+  10: [-80, -99],
+  11: [-26, -99],
+  12: [-98, 117],
+  13: [-84, 102],
+  14: [-76, 109],
+  15: [-24, 117],
+  16: [-29, 72],
+  20: [-284, -99],
+  21: [-341, 72],
+  22: [-226, 53],
+  25: [-249, 57],
+  26: [-273, -106],
+  27: [-213, 129],
+  28: [-199, 72],
+  31: [-209, 112],
+  32: [-186, -99],
+  33: [-186, 122],
+  34: [-182, 129],
+  36: [-338, -270],
+  38: [-189, -270],
+  40: [-166, -270],
+  42: [-156, -277],
+  43: [-81, -227],
+  44: [-38, -270],
+  46: [23, -221],
+  49: [-264, -170],
+  53: [-368, -63],
+  54: [-343, -63],
+  59: [-431, -345],
+  60: [-397, -274],
+  61: [-397, -131],
+  63: [-401, 41],
+  64: [-401, 124],
+  65: [-334, -348],
+  66: [-368, -236],
+  67: [-341, -108],
+  68: [-248, -107],
+  69: [-236, 121],
+  71: [-298, -354],
+  72: [-275, -354],
+  73: [-292, 111],
+  74: [-109, 106],
+  76: [-127, -352],
+  77: [-182, -329],
+  78: [-107, -227],
+  81: [-107, -170],
+  82: [-56, -184],
+  83: [-155, -353],
+  84: [-33, -202],
+  85: [-104, -350],
+  86: [23, -236],
+  87: [-38, -317],
+  88: [-23, -340],
+  89: [-45, -349],
+}
+const rounded = new Set([
+  1, 3, 5, 18, 23, 31, 35, 39, 43, 45, 47, 52, 55, 59, 62, 65, 69, 71, 76, 78, 82, 86, 88,
+])
 function building(x: number, z: number, nx: number, nz: number, floors: number, style: number) {
   const id = buildings.length,
     w = nx * 4,
     d = nz * 4
-  buildings.push({ x, z, w, d, floors, style, base: terrain.foundation(x, z, w, d) })
+  if (relocated[id]) [x, z] = relocated[id]
+  const bottom = nearSubway(x, z, Math.max(w, d) / 2 + 1).length ? tunnel.ceiling + 0.6 : terrainBottom
+  buildings.push({
+    x,
+    z,
+    w,
+    d,
+    floors,
+    style,
+    bottom,
+    radius: rounded.has(id) ? 4 : 0,
+    base: terrain.foundation(x, z, w, d),
+  })
   for (let l = 0; l < floors; l++) {
     for (let s = 0; s < 4; s++) {
       const horizontal = s % 2 === 0,
@@ -334,7 +477,10 @@ function interior(id: number) {
         for (let z = z0; z < z1 - 0.01; z += 4) {
           const w = Math.min(4, x1 - x),
             d = Math.min(4, z1 - z)
-          part('floor', x + w / 2, deck - 0.1, z + d / 2, w, 0.2, d, b.style, level, 0, id)
+          // Start the outer slab at the facade on both sides so the
+          // quarter-circle corner always occupies one complete tile.
+          const cx = b.radius && x0 === right ? x1 - (x - x0) - w / 2 : x + w / 2
+          part('floor', cx, deck - 0.1, z + d / 2, w, 0.2, d, b.style, level, 0, id)
         }
     }
     const west = b.x - b.w / 2,
@@ -427,56 +573,6 @@ function cutHatches(panels: Part[]) {
   }
 }
 cutHatches(parts)
-// Closed loop. Each carriage samples the same path at its own distance.
-const radius = 24,
-  west = -388,
-  width = 2 - west,
-  length = 125,
-  curve = (radius * Math.PI) / 2
-export const stationDistance = station.stop - west
-export const initialDistance = -32 - west
-export const loop = 2 * (width + length) + 4 * curve
-export function railAt(distance: number) {
-  let t = ((distance % loop) + loop) % loop
-  const arc = (x: number, z: number, a: number) => ({
-    x: x + Math.sin(a) * radius,
-    z: z - Math.cos(a) * radius,
-    yaw: a + Math.PI / 2,
-  })
-  if (t < width) return { x: west + t, z: line.z, yaw: Math.PI / 2 }
-  if ((t -= width) < curve) return arc(2, -22, t / radius)
-  if ((t -= curve) < length) return { x: 26, z: -22 + t, yaw: Math.PI }
-  if ((t -= length) < curve) return arc(2, 103, t / radius + Math.PI / 2)
-  if ((t -= curve) < width) return { x: 2 - t, z: 127, yaw: -Math.PI / 2 }
-  if ((t -= width) < curve) return arc(west, 103, t / radius + Math.PI)
-  if ((t -= curve) < length) return { x: west - radius, z: 103 - t, yaw: 0 }
-  return arc(west, -22, (t - length) / radius + Math.PI * 1.5)
-}
-
-// Measure the rail bed along and across the line. Passing through the tunnel
-// samples its floor, never the city above the track.
-export const railOffset = 1.21
-export const railHeight = 0.275
-export function railPose(distance: number, span = 1) {
-  const r = railAt(distance)
-  const before = railAt(distance - span / 2),
-    after = railAt(distance + span / 2)
-  const dx = Math.cos(r.yaw) * railOffset,
-    dz = Math.sin(r.yaw) * railOffset
-  const left = ground(r.x - dx, r.z - dz, [], true)
-  const right = ground(r.x + dx, r.z + dz, [], true)
-  const rise = ground(after.x, after.z, [], true) - ground(before.x, before.z, [], true)
-  return {
-    ...r,
-    y: (left + right) / 2,
-    pitch: Math.atan2(rise, span),
-    roll: Math.atan2(right - left, 2 * railOffset),
-  }
-}
-
-// One-metre samples for finding the track from a player or a derailed carriage.
-export const railSamples = Array.from({ length: Math.ceil(loop) }, (_, d) => railPose(d))
-
 // Use the same grove positions for instancing and sticky projectile contacts.
 const treeRandom = random(470)
 export const groves: (Point & { scale: number })[][] = []
@@ -487,8 +583,9 @@ for (let i = 0; i < 43; i++) {
     const inset = 5 + treeRandom() * 10
     const along = i + treeRandom()
     const x = i < 17 ? bounds.west + inset : city.west + (((along - 17) % 13) * -city.west) / 13
-    const z =
+    let z =
       i < 17 ? bounds.north + (along * mapDepth) / 17 : i < 30 ? bounds.north + inset : bounds.south - inset
+    if (riverDepth(x, z)) z -= 37
     grove.push({ x, y: ground(x, z) - 0.39, z, scale: 0.52 + treeRandom() * 1.3 })
   }
   groves.push(grove)
@@ -561,11 +658,90 @@ for (const infill of [false, true]) {
   cutHatches(parts.slice(firstPanel))
 }
 
+// Finish the riverside skyline after every legacy panel has been allocated.
+raiseTower(65, 11)
+raiseTower(71, 15)
+raiseTower(76, 12)
+raiseTower(86, 14)
+
+// Retain destructible prop IDs while moving displaced street furniture onto
+// dry verges. Reserve clearance for a turning carriage, not just the rails.
+const furniture = parts.filter((p) => p.building < 0 && p.kind !== 'pine')
+function blocked(x: number, z: number) {
+  return (
+    !!bridgeAt(x, z) ||
+    nearRail(x, z, 1) ||
+    ground(x, z) < -0.05 ||
+    opening(x, z) ||
+    buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + 1.4 && Math.abs(b.z - z) < b.d / 2 + 1.4) ||
+    ramps.some((b) => Math.abs(b.x - x) < b.w / 2 + 1 && Math.abs(b.z - z) < b.d / 2 + 1)
+  )
+}
+const verges = sidewalks.filter((q) => !blocked(q.x, q.z) && !bridgeAt(q.x, q.z))
+for (const p of furniture) {
+  if (!blocked(p.x, p.z) && !touchesRoad(p.x, p.z, 0, 0, 8)) continue
+  let best = Infinity,
+    spot
+  for (const q of verges) {
+    const range = (q.x - p.x) ** 2 + (q.z - p.z) ** 2
+    if (
+      range >= best ||
+      furniture.some((other) => Math.abs(other.x - q.x) < 2 && Math.abs(other.z - q.z) < 2)
+    )
+      continue
+    spot = q
+    best = range
+  }
+  if (spot) {
+    p.x = spot.x
+    p.z = spot.z
+    p.y = p.h / 2
+  }
+}
+
+// Plant the open west park and the banks in clusters, leaving daylight
+// between the groves and keeping trunks off the roads and approaches.
+const planting = random(410)
+for (let i = 0; i < 180; i++) {
+  const park = i < 60
+  const x = park ? -407 + planting() * 62 : -440 + planting() * 470
+  const z = park ? -232 + planting() * 122 : riverCenter(x) + (i % 2 ? 1 : -1) * (18 + planting() * 11)
+  if (touchesRoad(x, z, 3, 3) || blocked(x, z) || nearRail(x, z, 3)) continue
+  if (furniture.some((t) => Math.hypot(t.x - x, t.z - z) < 6)) continue
+  const scale = 0.68 + planting() * 0.7
+  furniture.push(part('pine', x, ground(x, z) + 2 * scale - 0.39, z, 0.78 * scale, 4 * scale, 0.78 * scale))
+}
+
+// Each end panel wraps 45 degrees around a 4 m corner. Use the bounds
+// of that arc for support checks, collisions, grappling and loose pieces.
+export const arcWidth = 4 * Math.SQRT1_2
+export const arcDepth = 4 - (4 - 0.44) * Math.SQRT1_2
+function roundCorner(p: Part, b: (typeof buildings)[number]) {
+  const dx = p.x - b.x,
+    dz = p.z - b.z
+  if (Math.abs(dx) < b.w / 2 - 2 || Math.abs(dz) < b.d / 2 - 2) return
+  if (p.kind === 'wall') {
+    const horizontal = p.side % 2 === 0
+    p.curve = [dx, -dz, -dx, dz][p.side] > 0 ? 1 : -1
+    p.w = horizontal ? arcWidth : arcDepth
+    p.d = horizontal ? arcDepth : arcWidth
+    const a = 4 - arcWidth / 2,
+      c = arcDepth / 2
+    p.x = b.x + Math.sign(dx) * (b.w / 2 - (horizontal ? a : c))
+    p.z = b.z + Math.sign(dz) * (b.d / 2 - (horizontal ? c : a))
+  } else if (p.kind === 'floor' || p.kind === 'roof') {
+    p.curve = 1
+    p.side = dx > 0 ? (dz > 0 ? 0 : 1) : dz < 0 ? 2 : 3
+  }
+}
+
 export const buildingParts = buildings.map(() => [] as Part[])
 // Generate in local storeys, then translate before indexing and baking stair treads.
 for (const p of parts) {
   if (p.building < 0) continue
-  p.y += buildings[p.building].base
+  const b = buildings[p.building]
+  if (b.radius) roundCorner(p, b)
+  p.y += b.base
   buildingParts[p.building].push(p)
 }
 for (const [id, b] of buildings.entries()) {
@@ -577,8 +753,9 @@ for (const [id, b] of buildings.entries()) {
 // Keep the original slab in parts for blast distances and loose blocks.
 export const installedParts = parts.map((p) => {
   if (p.kind !== 'floor' || p.level) return p
-  const h = buildings[p.building].base - terrainBottom
-  return { ...p, h, y: terrainBottom + h / 2 }
+  const { base, bottom } = buildings[p.building]
+  const h = base - bottom
+  return { ...p, h, y: bottom + h / 2 }
 })
 for (const p of installedParts) indexPart(p)
 

@@ -1,7 +1,7 @@
 import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
-import { nearSubway, onStairs, onTrack } from './subway.ts'
-import { bounds, nearby, roofHatches, surface, wedges, stairSteps } from './map.ts'
+import { onStairs, onTrack } from './subway.ts'
+import { wadingFloor, nearScenery, bounds, nearby, roofHatches, surface, wedges, stairSteps } from './map.ts'
 import {
   ballHolding,
   crushed,
@@ -226,6 +226,7 @@ function integrateSlice(
   b.y += b.vy * dt
   const wheels = car ? wheelHeight(b, s) : undefined
   let floor = wheels?.height ?? surface(b.x, b.z, s.craters, b.y)
+  if (b.kind === 'player' || b.kind === 'npc') floor = wadingFloor(b.x, b.z, s.craters, floor)
   if (floor > base + 1.1 && was && !(car && velocity(b) * dt > 1)) {
     b.x = previous.x
     b.z = previous.z
@@ -242,7 +243,7 @@ function integrateSlice(
         for (const tread of stairSteps(p)) if (stickFace(b, tread, p.id)) return false
       } else if (stickFace(b, p, p.id)) return false
     }
-    for (const wall of nearSubway(b.x, b.z, r)) if (stickFace(b, wall)) return false
+    for (const wall of nearScenery(b.x, b.z, r)) if (stickFace(b, wall)) return false
     const owner = s.bodies.get(b.owner)
     for (const host of s.bodies.values()) {
       if (
@@ -295,7 +296,7 @@ function integrateSlice(
     if (b[v] * sign < 0) b[v] *= car ? -0.32 : 0
   }
   const reach = Math.max(shape.w, shape.d) / 2 + 0.2
-  for (const wall of nearSubway(b.x, b.z, reach)) collide(wall, -1)
+  for (const wall of nearScenery(b.x, b.z, reach)) collide(wall, -1)
   if (s.rising) for (const box of s.rising.values()) collide(box, -1)
   if (s.covers) for (const id of s.covers) collide(roofHatches[id], -1)
   let stepDown =

@@ -1,13 +1,25 @@
-import { avenues, city, ground, nearby, streets, wedges } from './map.ts'
+import { city, nearScenery, sidewalks, ground, nearby, wedges } from './map.ts'
 import { dist, type Point } from './math.ts'
-import { nearSubway, opening } from './subway.ts'
+import { nearRail } from './railway.ts'
+import { opening } from './subway.ts'
 import type { SceneState } from './state.ts'
 
-export function clear(s: SceneState, p: Point, radius: number) {
-  if (opening(p.x, p.z) || nearSubway(p.x, p.z, radius).some((w) => w.y + w.h / 2 > 0)) return false
+export function clearSite(p: Point, radius: number) {
+  if (
+    nearRail(p.x, p.z, radius) ||
+    p.y < 0 ||
+    opening(p.x, p.z) ||
+    nearScenery(p.x, p.z, radius).some((w) => w.y + w.h / 2 > 0)
+  )
+    return false
   if (nearby(p.x, p.z, radius, p.y, radius).size) return false
   if (wedges.some((r) => Math.abs(p.x - r.x) < r.w / 2 + radius && Math.abs(p.z - r.z) < r.d / 2 + radius))
     return false
+  return true
+}
+
+export function clear(s: SceneState, p: Point, radius: number) {
+  if (!clearSite(p, radius)) return false
   if (s.craters.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.radius + radius)) return false
   for (const b of s.bodies.values()) {
     if (Math.abs(b.x - p.x) < 12 && dist(b, p) < radius + Math.max(b.w, b.d) * 0.6) return false
@@ -16,16 +28,18 @@ export function clear(s: SceneState, p: Point, radius: number) {
 }
 
 // Spread starts across city sidewalks, clear of junctions and the tracks.
-const starts: Point[] = []
-function candidate(x: number, z: number) {
-  starts.push({ x, z, y: ground(x, z) + 0.94 })
-}
-for (const x of streets)
-  for (let z = city.north + 13; z < city.south; z += 4) {
-    if (avenues.some((a) => Math.abs(a - z) < 12) || Math.abs(z + 46) < 8) continue
-    if (x > city.west) candidate(x - 10, z)
-    if (x < city.east) candidate(x + 10, z)
-  }
+const starts = sidewalks
+  .filter(
+    ({ x, z }) =>
+      x >= city.west &&
+      x <= city.east &&
+      z >= city.north &&
+      z <= city.south &&
+      !nearRail(x, z, 2) &&
+      !opening(x, z) &&
+      ground(x, z) >= 0,
+  )
+  .map(({ x, z }) => ({ x, z, y: ground(x, z) + 0.94 }))
 
 export function playerSpawn(s: SceneState, previous?: Point) {
   const first = Math.floor(Math.random() * starts.length)

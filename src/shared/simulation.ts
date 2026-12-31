@@ -6,12 +6,12 @@ import { circuits, trafficCar, cruise, scareTraffic, resetDriver } from './traff
 import { cancelStrike, hideNuke, levelBuildings, updateNuke } from './nuke.ts'
 import { dropPower, expirePowers, frozenStep, updatePowers } from './powerups.ts'
 import { detach, followBomb } from './bombs.ts'
-import { inTunnel, onStairs, opening, nearSubway, tunnel } from './subway.ts'
+import { inTunnel, onStairs, opening, tunnel } from './subway.ts'
 import { collapse, dropPanels, climb } from './structures.ts'
 import { panelPose, strikeTime, type Topple } from './fall.ts'
-import { alertWitnesses, walk, routes, pedestrian } from './pedestrians.ts'
+import { alertWitnesses, walk, routes, pedestrianCount, pedestrianSpawn } from './pedestrians.ts'
 import { flyDrone } from './drones.ts'
-import { bounceOntoRoof, moveTrain } from './train.ts'
+import { bounceOntoRoof, moveTrain, carSpacing } from './train.ts'
 import { destroyBall, rollBall } from './gravity.ts'
 import { finishGrappleStep, landGrapple, moveGrapple } from './grapple.ts'
 import { grind, grindStarts, grindTarget, resolveGrinds } from './grind.ts'
@@ -30,7 +30,9 @@ import {
   type Box,
   type Point,
 } from './math.ts'
+import { nearRail } from './railway.ts'
 import {
+  nearScenery,
   ground,
   surface,
   nearby,
@@ -41,9 +43,11 @@ import {
   city,
   northAvenues,
   initialDistance,
-  westStreets,
   streets,
-  avenues,
+  sidewalks,
+  touchesRoad,
+  stationDistance,
+  railPose,
   type Crater,
   type Part,
 } from './map.ts'
@@ -115,7 +119,9 @@ const simulationSeed = 1003
 function randomPadSpot(rng: () => number) {
   const x = -150 + rng() * 164
   const z = -110 + rng() * 220
-  return Math.abs(x) > 8 && nearby(x, z, 2).size === 0 ? { x, z } : undefined
+  return Math.abs(x) > 8 && !nearRail(x, z, 2) && !opening(x, z) && nearby(x, z, 2).size === 0
+    ? { x, z }
+    : undefined
 }
 
 function padSpawns(rng: () => number) {
@@ -128,7 +134,7 @@ function padSpawns(rng: () => number) {
     [-94, 18],
     [20, 98],
     [-149, -13],
-    [-118, 113],
+    [-127, 95],
   ]
   for (let i = 0; i < 9; i++) {
     const spot = randomPadSpot(rng)
@@ -194,7 +200,7 @@ export class Simulation implements SceneState {
   train: Body[] = []
   constructor(now = Date.now(), save?: Save) {
     this.now = now
-    if (save && [1, 2, 3, 4, 5].includes(save.version)) {
+    if (save && [1, 2, 3, 4, 5, 6, 7].includes(save.version)) {
       this.seq = save.seq
       this.clouds = save.clouds?.slice() ?? []
       if (save.marshalDrop) {
@@ -209,7 +215,12 @@ export class Simulation implements SceneState {
       // Older saves stored only a 90-second deadline. Keep the original drop time.
       if (!save.usedNukeHideouts && !this.nuke && this.nukeReady) this.nukeReady += NUKE_RESPAWN - 90_000
       // The old loop had a different origin, so resume legacy trains on Ocean Drive.
-      this.distance = save.version === 1 ? initialDistance : save.distance
+      this.distance =
+        save.version < 6
+          ? (save.stationUntil ?? 0) > now
+            ? stationDistance
+            : initialDistance
+          : save.distance
       this.stationUntil = save.stationUntil ?? 0
       this.derailed = save.derailed
       if (save.version < 5 && this.derailed) this.derailed += DERAIL_MS - 23_000
@@ -224,7 +235,8 @@ export class Simulation implements SceneState {
       this.craters = save.craters
       this.covers = save.covers?.filter((id) => buildings[id]) ?? []
       this.replacements = save.replacements?.slice() ?? []
-      let count = this.replacements.filter((b) => b.kind === 'npc').length
+      const displaced: Body[] = []
+      const occupied = new Set<number>()
       for (const b of save.bodies) {
         if (b.kind === 'drone' || b.kind === 'bomb' || (b.kind === 'block' && !parts[b.source])) continue
         // Keep ground contact for timed panels so reloading doesn't restart their countdown.
@@ -235,7 +247,6 @@ export class Simulation implements SceneState {
           if (b.style === COMET && b.z === 184) b.z = city.south
         }
         b.boosting = false
-        // Older rooms had free-roaming NPCs with no route. Upgrade them in place.
         // Clear old spawn positions that overlap the shop ladder and a palm.
         if (b.kind === 'pad' && b.x === 16 && b.z === 98) b.x = 20
         if (b.kind === 'pad' && b.x === -96 && b.z === 18) b.x = -94
@@ -248,20 +259,47 @@ export class Simulation implements SceneState {
           if (!b.hp && isVehicle(b)) b.until += RESPAWN - RESET
           if (b.kind === 'car' && b.x === -11 && b.z === 36) b.z = 38.5
           if (b.kind === 'pad' && Math.abs(b.x + 5.1) < 0.1 && Math.abs(b.z - 22.9) < 0.1) b.x = -10
-          if (b.kind === 'npc' && b.hp && b.z < -120 && routes[count])
-            Object.assign(b, pedestrian(b.id, count))
         }
-        if (b.kind === 'npc') {
-          if (b.hp > 0 && !routes[b.source] && routes[count]) Object.assign(b, pedestrian(b.id, count))
-          count++
+        // Old route numbers referred to the grid map. Place those walkers
+        // after the vehicles load, leaving dead pedestrians on their timers.
+        if (b.kind === 'npc' && b.hp) {
+          if (save.version < 7 || !routes[b.source] || occupied.has(b.source)) {
+            displaced.push(b)
+            continue
+          }
+          occupied.add(b.source)
         }
         this.bodies.set(b.id, b)
         if (b.kind === 'train') this.train.push(b)
       }
+      if (save.version < 6) {
+        // The old tunnel no longer exists at its saved coordinates.
+        if (!this.derailed)
+          for (const car of this.train) {
+            Object.assign(car, railPose(this.distance - car.style * carSpacing, 9))
+            car.y += 2
+            car.vx = car.vy = car.vz = 0
+          }
+        if (this.nuke && !this.nuke.target) this.nuke = hideNuke(this)
+        for (const b of this.bodies.values()) {
+          if (!b.hp || b.kind === 'train') continue
+          if (
+            (isVehicle(b) || b.kind === 'pad') &&
+            (nearRail(b.x, b.z, 2) ||
+              ground(b.x, b.z) < -1 ||
+              buildings.some((t) => Math.abs(t.x - b.x) < t.w / 2 + 1 && Math.abs(t.z - b.z) < t.d / 2 + 1))
+          ) {
+            // Moving a stranded vehicle must not repair its damage.
+            const { hp, tires } = b
+            this.replace(b)
+            Object.assign(b, { hp, tires })
+          }
+        }
+      }
       if (save.version === 1) this.westCars()
       if (save.version < 4) this.expandFleet()
       this.specialCars()
-      this.populate(count)
+      this.populate(displaced)
       // Older checkpoints discarded pads collected by balls. Include pending
       // replacements so repeated reloads cannot duplicate them.
       const pads = [...this.bodies.values(), ...this.replacements].filter((b) => b.kind === 'pad')
@@ -285,7 +323,7 @@ export class Simulation implements SceneState {
     this.expandFleet()
     this.specialCars()
     this.nuke = hideNuke(this)
-    this.populate(0)
+    this.populate()
     for (let i = 0; i < 5; i++) this.train.push(this.create('train', 0, 2, 0, 3.65, 4, 11.8, i))
     moveTrain(this, 0)
   }
@@ -309,7 +347,7 @@ export class Simulation implements SceneState {
         [-60, -70, -80, -90, -100].map((x) => [x, city.south]),
       )
 
-    const north = [-340, -328, -286, -274].map((z) => [-377, z])
+    const north = [-356, -360, -354, -358].map((z) => [-377, z])
     const south = [54, 120, 130, 140, 150].map((z) => [-6, z])
     const jets = fleet.filter(isRocketCar)
     // Relocate the old second starter if it is still parked on Ocean Drive.
@@ -323,17 +361,27 @@ export class Simulation implements SceneState {
     }
   }
   westCars() {
-    for (const x of westStreets) {
-      for (const [side, z, style] of [
-        [1, -64, 3],
-        [-1, -7, 5],
-        [1, 18, 1],
-        [-1, 50, 0],
-        [1, 71, 4],
-      ]) {
-        const car = this.create('car', x + side * 6, 0.74, z, 2, CAR_HEIGHT, 4.45, style)
-        car.yaw = side > 0 ? 0 : Math.PI
-      }
+    // Five parked cars per district, including the two new western
+    // approaches where the former north-south roads end at the railway.
+    for (const [x, z, style, side] of [
+      [-324, -64, 3, -1],
+      [-324, 5, 5, -1],
+      [-312, 18, 1, 1],
+      [-324, 50, 0, -1],
+      [-312, 71, 4, 1],
+      [-259, -64, 3, 1],
+      [-271, -7, 5, -1],
+      [-259, 18, 1, 1],
+      [-365, 18, 0, 1],
+      [-365, 64, 4, 1],
+      [-206, -64, 3, 1],
+      [-218, -7, 5, -1],
+      [-206, 18, 1, 1],
+      [-218, 18, 0, -1],
+      [-206, 4, 4, 1],
+    ]) {
+      const car = this.create('car', x, 0.74, z, 2, CAR_HEIGHT, 4.45, style)
+      car.yaw = side > 0 ? 0 : Math.PI
     }
   }
   expandFleet() {
@@ -341,7 +389,7 @@ export class Simulation implements SceneState {
       for (const [j, z] of northAvenues.entries()) {
         const side = (i + j) % 2 ? -1 : 1
         const spot = { x: x + side * 6, y: ground(x + side * 6, z + 24) + 0.74, z: z + 24 }
-        if (!clear(this, spot, 2)) continue
+        if (!touchesRoad(spot.x, spot.z, 0, 0, 7) || !clear(this, spot, 2)) continue
         const car = this.create('car', spot.x, spot.y, spot.z, 2, CAR_HEIGHT, 4.45, (i + j) % 7)
         car.yaw = side === 1 ? 0 : Math.PI
       }
@@ -349,8 +397,8 @@ export class Simulation implements SceneState {
     if (![...this.bodies.values()].some(isTank))
       for (const [x, z] of [
         [-312, 3],
-        [-100, -213],
-        [-206, -158],
+        [-153, -227],
+        [-218, -166],
       ])
         this.create('tank', x, 1.35, z, 3.5, 2.7, 6)
     for (const route of circuits.keys()) {
@@ -367,11 +415,20 @@ export class Simulation implements SceneState {
     const boss = marshal(++this.seq)
     this.bodies.set(boss.id, boss)
   }
-  populate(start: number) {
+  populate(displaced: Body[] = []) {
     if (!this.bossReturnsAt && ![...this.bodies.values()].some((b) => b.kind === 'boss')) this.spawnBoss()
-    for (let i = start; i < routes.length; i++) {
-      const n = pedestrian(++this.seq, i)
-      this.bodies.set(n.id, n)
+    const present = [...this.bodies.values(), ...this.replacements].filter((b) => b.kind === 'npc').length
+    const needed = Math.max(displaced.length, pedestrianCount - present)
+    for (let i = 0; i < needed; i++) {
+      const old = displaced[i]
+      const id = old?.id ?? ++this.seq
+      const n = pedestrianSpawn(this, id)
+      if (!n) {
+        this.queueReplacement(old ?? body(id, 'npc', 0, 0, 0, 0.68, 1.74, 0.68))
+        continue
+      }
+      if (old) Object.assign(n, { style: old.style, hp: old.hp })
+      this.bodies.set(id, n)
     }
   }
   queueReplacement(piece: Body, queue = this.replacements) {
@@ -402,7 +459,7 @@ export class Simulation implements SceneState {
     return {
       bodies,
       replacements,
-      version: 5,
+      version: 7,
       clouds: this.clouds.slice(),
       marshalDrop: this.marshalDrop,
       thrownTrain: this.thrownTrain,
@@ -740,14 +797,16 @@ export class Simulation implements SceneState {
   replace(b: Body) {
     if (b.holder) detachHeld(this, b)
     for (const bomb of this.bodies.values()) if (bomb.kind === 'bomb' && bomb.target === b.id) detach(bomb)
-    const attempts = b.kind === 'npc' ? routes.length : 100
+    if (b.kind === 'npc') {
+      const next = pedestrianSpawn(this, b.id, b)
+      if (next) Object.assign(b, next)
+      return
+    }
+    const attempts = 100
     const start = Math.floor(this.rng() * attempts)
     for (let i = 0; i < attempts; i++) {
       let next: Body
-      if (b.kind === 'npc') {
-        next = pedestrian(b.id, (start + i) % routes.length, this.rng() * 1.6 - 0.8)
-        next.style = b.style
-      } else if (b.kind === 'pad') {
+      if (b.kind === 'pad') {
         const spot = randomPadSpot(this.rng)
         if (!spot) continue
         const { x, z } = spot
@@ -755,19 +814,16 @@ export class Simulation implements SceneState {
       } else if (circuits[b.source]) {
         next = trafficCar(b.id, b.source, (start + i) % 4, 0.1 + this.rng() * 0.8, b.style)
       } else {
-        const side = i % 2 ? -1 : 1
-        const x = streets[(start + i) % streets.length] + side * 6
-        const z = city.north + this.rng() * (city.south - city.north)
-        if (Math.abs(z + 46) < 7 || avenues.some((a) => Math.abs(a - z) < 12)) continue
+        const spot = sidewalks[Math.floor(this.rng() * sidewalks.length)]
+        const side = i % 2 ? 1 : -1
+        const x = spot.x + side * spot.dz * 4
+        const z = spot.z - side * spot.dx * 4
+        if (!touchesRoad(x, z, 0, 0, 7)) continue
         const height = b.kind === 'car' ? CAR_HEIGHT : b.h
         next = body(b.id, b.kind, x, ground(x, z) + height / 2, z, b.w, height, b.d, b.style)
-        next.yaw = side > 0 ? 0 : Math.PI
+        next.yaw = Math.atan2(spot.dx, -spot.dz) + (side > 0 ? Math.PI : 0)
       }
-      if (
-        Math.hypot(b.x - next.x, b.z - next.z) < 35 ||
-        !clear(this, next, b.kind === 'npc' ? 0.65 : next.d / 2)
-      )
-        continue
+      if (Math.hypot(b.x - next.x, b.z - next.z) < 35 || !clear(this, next, next.d / 2)) continue
       if (b.kind === 'car') resetDriver(b)
       Object.assign(b, next)
       return
@@ -924,7 +980,7 @@ export class Simulation implements SceneState {
             (slice + 1) / slices >= impact ||
             b.y - b.h / 2 <= surface(b.x, b.z, this.craters, b.y) ||
             [...this.rising.values()].some((box) => overlap(b, box)) ||
-            nearSubway(b.x, b.z, 1).some((wall) => overlap(b, wall)) ||
+            nearScenery(b.x, b.z, 1).some((wall) => overlap(b, wall)) ||
             [...nearby(b.x, b.z, 1)].some((p) => !this.removed.has(p.id) && overlap(b, p)) ||
             [...this.bodies.values()].some(
               (v) =>

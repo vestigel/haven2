@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation, usable } from '../src/shared/simulation.ts'
-import { camera, STEP, type SceneState } from '../src/shared/state.ts'
+import { camera, hitbox, body, STEP, type SceneState } from '../src/shared/state.ts'
 import {
   surface,
   createTerrain,
@@ -16,13 +16,25 @@ import {
   storey,
   loop,
   stationDistance,
+  initialDistance,
   streets,
   groves,
+  touchesRoad,
+  railPose,
+  railSamples,
+  nearby,
+  ground,
+  bridges,
+  riverCenter,
+  riverLevel,
+  terrainHeight,
+  wadingFloor,
 } from '../src/shared/map.ts'
 import { entrance, line, station, tunnel } from '../src/shared/subway.ts'
 import { drive, integrate } from '../src/shared/physics.ts'
 import { walk } from '../src/shared/pedestrians.ts'
-import { dist, position } from '../src/shared/math.ts'
+import { underground, tunnelStart, tunnelEnd, nearRail } from '../src/shared/railway.ts'
+import { dist, position, overlap } from '../src/shared/math.ts'
 import { hold, release } from '../src/shared/weapons.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
 
@@ -43,7 +55,7 @@ function setup() {
   return { s, p, input, ticks, bomb }
 }
 
-test('the street grid expands on a smaller island with stable panel IDs', () => {
+test('the city retains its bounds and stable panel IDs', () => {
   assert.deepEqual([mapWidth, mapDepth], [512, 576])
   assert.equal((city.east - city.west) * (city.south - city.north), 424 * 513)
   assert.ok(buildings.some((b) => b.x < -318))
@@ -63,22 +75,66 @@ test('the street grid expands on a smaller island with stable panel IDs', () => 
   assert.equal([...new Simulation(s.now, s.save()).bodies.values()].length, s.bodies.size - 1)
 })
 
-test('former hill lots have buildings appended after the saved city panels', () => {
+test('relocated lots keep their panels and clear every street, sidewalk and bank', () => {
   assert.equal(parts[20677].building, 77)
-  for (const [x, z] of [
-    [-371, -198],
-    [-212, -312],
-    [-53, -312],
-  ]) {
-    for (const dx of [-26.5, 26.5])
-      for (const dz of [-28.5, 28.5]) {
-        const id = buildings.findIndex((b) => b.x === x + dx && b.z === z + dz)
-        assert.ok(id >= 78)
-        assert.ok(buildingParts[id].some((p) => p.kind === 'entry'))
-        assert.ok(buildingParts[id].every((p) => p.id > 20677))
-        assert.equal(ladders[id].top, roofHatches[id].y + 0.17)
-      }
+  assert.ok(buildings.some((b) => b.radius > 0 && b.floors >= 10))
+  for (const [id, b] of buildings.entries()) {
+    assert.ok(!touchesRoad(b.x, b.z, b.w, b.d), 'pavement at ' + id)
+    assert.ok(buildingParts[id].some((p) => p.kind === 'entry'))
+    if (id >= 78) assert.ok(buildingParts[id].every((p) => p.id > 20677))
+    if (b.radius) assert.ok(buildingParts[id].some((p) => p.kind === 'wall' && p.curve))
+    for (const other of buildings.slice(id + 1))
+      assert.ok(
+        Math.abs(b.x - other.x) > (b.w + other.w) / 2 || Math.abs(b.z - other.z) > (b.d + other.d) / 2,
+        'overlapping lot ' + id,
+      )
+    for (let x = b.x - b.w / 2; x <= b.x + b.w / 2; x++)
+      for (let z = b.z - b.d / 2; z <= b.z + b.d / 2; z++) assert.equal(terrainHeight(x, z), b.base)
   }
+})
+
+test('train weaves through both banks with clearance even over the subway', () => {
+  const train = body(1, 'train', 0, 0, 0, 3.65, 4, 11.8)
+  let crossing = false
+  for (let d = 0; d < loop; d += 0.5) {
+    const r = railPose(d)
+    const next = railPose(d + 0.5)
+    assert.ok(Math.abs(next.y - r.y) < 0.31)
+    assert.ok(Math.cos(next.yaw - r.yaw) > 0.999)
+    if (r.y === 0 && ground(r.x, r.z, [], true) < -10) crossing = true
+    Object.assign(train, r, { y: r.y + 2 })
+    const box = hitbox(train)
+    for (const p of nearby(r.x, r.z, 7, box.y, 2)) assert.ok(!overlap(p, box), 'track blocked by ' + p.id)
+  }
+  assert.ok(crossing)
+  assert.ok(railSamples.some((r) => r.z < -340))
+  assert.ok(railSamples.some((r) => r.z > 120))
+  assert.ok(railSamples.some((r, i) => underground(i) && r.z < -220))
+  for (const b of new Simulation(0).bodies.values()) {
+    if (b.kind !== 'pad' && b.kind !== 'tank' && !(b.kind === 'car' && !b.target)) continue
+    assert.ok(!nearRail(b.x, b.z, 1), 'parked on rail ' + b.id)
+    const box = hitbox(b)
+    for (const p of nearby(b.x, b.z, 4)) assert.ok(!overlap(box, p), 'parked inside part ' + p.id)
+  }
+})
+
+test('water passes under dry bridge decks, floods connected cuts, and drains behind a restored bank', () => {
+  for (const b of bridges) {
+    assert.ok(terrainHeight(b.x, b.z) < riverLevel)
+    for (let j = -b.d / 2; j <= b.d / 2; j++) assert.equal(ground(b.x, b.z + j), 0)
+  }
+  const x = -390,
+    z = 2 * Math.round(riverCenter(x) / 2)
+  const pit = { x, y: 0, z: z + 46, radius: 14, until: 50000 }
+  const channel = { ...pit, z: z + 25, radius: 23 }
+  const level = (cuts: (typeof pit)[]) => wadingFloor(x, pit.z, cuts, terrainHeight(x, pit.z, cuts))
+  const isolated = level([pit])
+  assert.ok(isolated < riverLevel - 1)
+  const cuts = [pit, channel]
+  assert.equal(level(cuts), riverLevel - 1)
+  cuts.pop()
+  assert.equal(level(cuts), isolated)
+  assert.equal(wadingFloor(-162, -46, [], line.bed), line.bed)
 })
 
 test('a hillside lot levels the footprint and access paths at the center elevation', () => {
@@ -147,7 +203,7 @@ test('train stops below the grid, waits for riders and departs after reload', ()
     assert.equal(b.vx, 0)
     assert.ok(b.x - b.d / 2 > station.west && b.x + b.d / 2 < station.east)
   }
-  for (const x of streets.filter((x) => x > tunnel.west && x < tunnel.east)) {
+  for (const x of streets.filter((x) => x > station.west && x < tunnel.east)) {
     assert.equal(surface(x, line.z, [], 1), 0)
     assert.ok(surface(x, line.z, [], engine.y) <= -11)
   }
@@ -177,23 +233,27 @@ test('train stops below the grid, waits for riders and departs after reload', ()
   assert.equal(s.craters.length, 0)
 })
 
-test('cars can drive through Central Station in both directions without hitting the ramp above', () => {
+test('cars can follow the curved subway both ways and pass under the surface crossing', () => {
   for (const dir of [-1, 1]) {
-    const { s, p, input } = setup()
-    s.distance = loop / 2 // Keep the train on the far side of the city.
+    const { s } = setup()
     const car = s.bodies.get(1)!
-    const start = dir > 0 ? line.west : line.east
-    const exit = dir > 0 ? line.east : line.west
-    Object.assign(car, { x: start, z: line.z, yaw: (dir * Math.PI) / 2, grounded: true })
-    p.ride = car.id
-    input.move = 1
-    for (let i = 0; i < 300 && (exit - car.x) * dir > 0; i++) {
-      s.step()
-      assert.equal(car.hp, 150, `unexpected damage at x=${car.x}`)
-      assert.ok(car.vx * dir > 0)
-      if (car.x > tunnel.west && car.x < tunnel.east) assert.ok(car.y < tunnel.ceiling)
+    s.bodies.clear()
+    s.bodies.set(car.id, car)
+    const start = dir > 0 ? tunnelStart : tunnelEnd
+    // Steer along the rail centre, keeping the actual contact and collision solver.
+    for (let i = 0; i < tunnelEnd - tunnelStart; i++) {
+      const r = railPose(start + i * dir),
+        next = railPose(start + (i + 1) * dir)
+      if (!i) Object.assign(car, r, { y: r.y + car.h / 2, grounded: true })
+      Object.assign(car, {
+        yaw: r.yaw + (dir < 0 ? Math.PI : 0),
+        vx: (next.x - r.x) / STEP,
+        vz: (next.z - r.z) / STEP,
+      })
+      integrate(car, s, STEP, () => false)
+      assert.ok(Math.hypot(car.x - next.x, car.z - next.z) < 0.01, 'wall at ' + i)
+      assert.ok(car.y < tunnel.ceiling && car.grounded)
     }
-    assert.ok((car.x - exit) * dir >= 0)
   }
 })
 
@@ -302,4 +362,27 @@ test('legacy rooms get the west fleet once and retain old damage and population'
   assert.equal(load.bodies.size, s.bodies.size - 1)
   const again = new Simulation(s.now, load.save())
   assert.equal(again.bodies.size, load.bodies.size)
+})
+
+test('previous city saves retain damage and migrate the train to the correct level once', () => {
+  for (const stopped of [false, true]) {
+    const save = new Simulation(1000).save()
+    save.version = 5
+    save.distance = stopped ? 226 : 356
+    save.stationUntil = stopped ? 6000 : 0
+    save.removed = [[8, 51000]]
+    const car = save.bodies.find((b) => b.kind === 'car')!
+    Object.assign(car, { x: -390, z: riverCenter(-390), hp: 77, tires: 1 })
+    const loaded = new Simulation(2000, save)
+    assert.equal(loaded.distance, stopped ? stationDistance : initialDistance)
+    assert.equal(loaded.train[0].y, stopped ? line.bed + 2 : 2)
+    assert.equal(loaded.removed.get(8), 51000)
+    const relocated = loaded.bodies.get(car.id)!
+    assert.equal(ground(relocated.x, relocated.z), 0)
+    assert.equal(relocated.hp, 77)
+    assert.equal(relocated.tires, 1)
+    loaded.step(STEP, 7000)
+    const resumed = new Simulation(8000, loaded.save())
+    assert.equal(resumed.distance, loaded.distance)
+  }
 })

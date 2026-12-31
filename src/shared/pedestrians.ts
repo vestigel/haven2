@@ -1,55 +1,53 @@
-import { ground, originalStreets, westStreets, originalAvenues, northAvenues, centralStreets } from './map.ts'
-import { body, MOVE_SCALE, type Body, type Power } from './state.ts'
+import { ground, sidewalks, touchesRoad } from './map.ts'
+import { clear, clearSite } from './spawn.ts'
+import { body, MOVE_SCALE, type Body, type Power, type SceneState } from './state.ts'
 import { dist, facing, forward } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import { trace } from './weapons.ts'
 
-// Short pedestrian routes keep each district populated even in a long-lived room.
-type Route = { x: number; z: number; dx: number; dz: number }
-export const routes: Route[] = []
-for (const x of originalStreets) {
-  for (const z of [-73, -12, 12, 56, 78]) {
-    for (const side of [-1, 1]) routes.push({ x: x + side * 9.35, z, dx: 0, dz: z === 56 ? 12 : 7 })
+// Keep spare walks so a returning pedestrian can always try another block.
+// Save files and clients refer to the same deterministic list by index.
+export const pedestrianCount = 267
+const reach = 4
+const clearance = 0.8
+export const routes: typeof sidewalks = []
+function walkable({ x, z, dx, dz }: (typeof sidewalks)[number]) {
+  for (let t = -reach; t <= reach; t++) {
+    const px = x + t * dx,
+      pz = z + t * dz
+    const y = ground(px, pz)
+    if (y < 0 || touchesRoad(px, pz, 0, 0, 8.6) || !clearSite({ x: px, y: y + 0.87, z: pz }, clearance))
+      return false
   }
+  return true
 }
-for (const z of originalAvenues)
-  for (const x of [-132, -80, -26]) {
-    routes.push({ x, z: z + (z === 87 ? -9.5 : 9.5), dx: 10, dz: 0 })
+for (const p of sidewalks) {
+  // Leave at least four metres between even the nearest ends of two walks.
+  if (routes.some((r) => Math.hypot(r.x - p.x, r.z - p.z) < 2 * reach + 4)) continue
+  if (walkable(p)) routes.push({ ...p, dx: p.dx * reach, dz: p.dz * reach })
+}
+
+export function pedestrianSpawn(s: SceneState, id: number, previous?: Body) {
+  const walkers = [...s.bodies.values()].filter((b) => b.kind === 'npc' && b.hp)
+  const taken = new Set(walkers.map((b) => b.source))
+  const free = routes.map((_, i) => i).filter((i) => !taken.has(i) && i !== previous?.source)
+  while (free.length) {
+    const [index] = free.splice(Math.floor(Math.random() * free.length), 1)
+    const { x, z, dx, dz } = routes[index]
+    const offset = Math.random() * 1.6 - 0.8
+    const px = x + dx * offset,
+      pz = z + dz * offset
+    if (previous && Math.hypot(previous.x - px, previous.z - pz) < 35) continue
+    if (s.craters.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + reach + clearance)) continue
+    // A pursuit can take a walker far from their reserved sidewalk.
+    if (walkers.some((b) => Math.hypot(b.x - px, b.z - pz) < 5)) continue
+    const n = body(id, 'npc', px, ground(px, pz) + 0.87, pz, 0.68, 1.74, 0.68, previous?.style ?? index % 7)
+    if (!clear(s, n, clearance)) continue
+    n.source = index
+    n.target = offset < 0 ? 1 : -1
+    n.cooldown = 1
+    return n
   }
-for (const z of [-164, -104, -64, -13, 16, 55, 98, 151]) {
-  routes.push({ x: 38, z, dx: 0, dz: 12 })
-}
-for (const x of [-244, -180, -114, -66, -9]) {
-  routes.push({ x, z: 154, dx: 8, dz: 0 }, { x, z: -302, dx: 8, dz: 0 })
-}
-for (const z of [-95, -5, 45, 100]) routes.push({ x: -259, z, dx: 10, dz: 0 })
-for (const x of westStreets) {
-  for (const z of [-64, -9, 14, 55, 72]) {
-    for (const side of [-1, 1]) routes.push({ x: x + side * 9.35, z, dx: 0, dz: 7 })
-  }
-  for (const z of originalAvenues) routes.push({ x: x + 26.5, z: z + (z === 87 ? -9.5 : 9.5), dx: 10, dz: 0 })
-}
-for (const z of [-104, 0, 104]) routes.push({ x: -414.5, z, dx: 0, dz: 6 })
-// Keep route indices from live v3 saves stable before adding the north sidewalks.
-for (const x of [...originalStreets, ...westStreets])
-  for (const z of [-57, -1, 23, 41, 65])
-    for (const side of [-1, 1]) routes.push({ x: x + side * 7.85, z, dx: 0, dz: 5 })
-for (const z of [-88, -61, -27, -9, 8, 25, 47, 70, 90])
-  routes.push({ x: 16.5, z, dx: 0, dz: 7 }, { x: 34, z, dx: 0, dz: 7 })
-for (const z of northAvenues)
-  for (const x of centralStreets) {
-    for (const side of [-1, 1]) routes.push({ x: x + side * 9.5, z: z + 31, dx: 0, dz: 9 })
-    if (x < 0) routes.push({ x: x + 26.5, z: z + 9.5, dx: 10, dz: 0 })
-  }
-export function pedestrian(id: number, index: number, offset = (((index * 17) % 21) - 10) / 13) {
-  const { x, z, dx, dz } = routes[index]
-  const px = x + dx * offset,
-    pz = z + dz * offset
-  const n = body(id, 'npc', px, ground(px, pz) + 0.87, pz, 0.68, 1.74, 0.68, index % 7)
-  n.source = index
-  n.target = offset < 0 ? 1 : -1
-  n.cooldown = 1
-  return n
 }
 function sees(sim: Simulation, n: Body, target: Body) {
   const d = dist(n, target)
