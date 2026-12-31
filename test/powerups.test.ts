@@ -7,7 +7,17 @@ import { updatePowers } from '../src/shared/powerups.ts'
 import { fireLasers } from '../src/shared/robot.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { idle, JETSTREAM, powerOn, STEP, type PowerKind, type SceneState } from '../src/shared/state.ts'
-import { decode, Encoder } from '../src/shared/wire.ts'
+import { compatibleLayout, decode, Encoder, layout } from '../src/shared/wire.ts'
+
+test('refresh accepts the pre-power-up city only with matching panel and tower data', () => {
+  const previous = layout.replace(/^v3\//, 'v2/')
+  assert.ok(compatibleLayout(layout))
+  assert.ok(compatibleLayout(previous))
+  assert.ok(!compatibleLayout())
+  assert.ok(!compatibleLayout(previous.replace(/^v2\/\d+/, 'v2/1')))
+  assert.ok(!compatibleLayout(previous.replace(/\/\d+$/, '/99')))
+  assert.ok(!compatibleLayout(previous.replace(/^v2/, 'v1')))
+})
 
 function arena() {
   const s = new Simulation(1000)
@@ -195,11 +205,11 @@ test('a robot sweeps the ground, replicates mid-shot and disappears after thirty
   assert.ok(first && first.y < 0.5)
   s.now = start + 2350
   updatePowers(s, STEP)
-  sync()
+  const shot = sync()
   const second = powerOn(scene, target.id, 'robot')?.robot?.aim
   assert.ok(second && dist(first, second) > 9)
   assert.ok(target.hp < 100)
-  assert.ok(s.effects.some((e) => e.type === 'blast'))
+  assert.ok(shot.effects.some((e) => e.type === 'blast' && dist(e, second) < 0.01))
   s.now = robot.until
   s.restore()
   sync()

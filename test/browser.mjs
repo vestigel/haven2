@@ -158,11 +158,25 @@ try {
   const swatch = second.getByRole('button', { name: 'Skin tone 8', exact: true })
   await swatch.tap()
   assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
+  // A refreshed phone can load the new client while the city still serves v2.
+  let legacyJoins = 0
+  await second.routeWebSocket('**/room/**', (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((message) => {
+      const packet = JSON.parse(message)
+      if (packet.you) legacyJoins++
+      if (packet.layout) packet.layout = packet.layout.replace(/^v3\//, 'v2/')
+      delete packet.drops
+      delete packet.powers
+      socket.send(JSON.stringify(packet))
+    })
+  })
   await Promise.all([second.waitForEvent('load'), second.locator('#rename').tap()])
   await second.getByText('2 Online').waitFor()
   await second.locator('#online').tap()
   assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
   assert.equal(before.value, (await cookie(second)).value)
+  assert.equal(legacyJoins, 1)
   log('skin tone and player cookie persisted through rejoin')
   await first.keyboard.press('2')
   await first.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Launcher')

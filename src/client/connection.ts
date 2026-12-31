@@ -4,7 +4,7 @@ import { grind } from '../shared/grind.ts'
 import { loop } from '../shared/map.ts'
 import { contain } from '../shared/physics.ts'
 import { angle, dist, mix } from '../shared/math.ts'
-import { decode, layout, type Packet } from '../shared/wire.ts'
+import { compatibleLayout, decode, type Packet } from '../shared/wire.ts'
 import {
   displayName,
   ROOM_PATH,
@@ -101,10 +101,8 @@ export class Connection {
     ws.onmessage = (e) => {
       if (ws !== this.socket || ws.readyState !== WebSocket.OPEN) return
       const data: Packet = JSON.parse(e.data)
-      // The edge checks the asset manifest, but a room still running the
-      // previous simulation could leave newer floors visible and intangible.
-      // Retry the room before accepting any of its world state.
-      if ((data.you || data.layout !== undefined) && data.layout !== layout) return ws.close()
+      // Check every full snapshot, including those sent when another player joins.
+      if ((data.you || data.layout !== undefined) && !compatibleLayout(data.layout)) return ws.close()
       if (data.you) {
         clearTimeout(watchdog)
         this.id = data.you

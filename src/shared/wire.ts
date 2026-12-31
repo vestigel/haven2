@@ -58,9 +58,13 @@ function row(b: Body) {
 }
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
 type FallingSpan = { tip: Topple; drop: number; ids: number[] }
-// A room can outlive its browser build. Reject mismatched packet formats
-// and tower layouts before using counts or applying incremental damage.
-export const layout = ['v3', parts.length, ...buildings.map((b) => b.floors)].join('/')
+// During a rollout the shared room can still be serving v2. The only v3
+// additions are optional drops and powers. Both require the exact same map.
+const cityLayout = [parts.length, ...buildings.map((b) => b.floors)].join('/')
+export const layout = 'v3/' + cityLayout
+export function compatibleLayout(value?: string) {
+  return value === layout || value === 'v2/' + cityLayout
+}
 export type Packet = {
   you?: number
   layout?: string
