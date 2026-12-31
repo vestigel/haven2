@@ -9,6 +9,14 @@ import {
 } from '../client/settings.ts'
 import { weapons } from '../shared/state.ts'
 
+export function updateWeaponLegend(keys: string[]) {
+  document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((button, i) => {
+    const key = keyLabel(keys[i])
+    button.querySelector('span')!.textContent = key
+    button.title = desktop ? weapons[i] + ' (' + key + ')' : weapons[i]
+  })
+}
+
 export function showSettings(body: HTMLElement, current: Settings, save: (settings: Settings) => void) {
   const draft = structuredClone(current)
   body.innerHTML = '<div id="settings"></div>'
@@ -41,6 +49,7 @@ export function showSettings(body: HTMLElement, current: Settings, save: (settin
   if (touch) sensitivity('touch', 'Touch')
 
   if (desktop) {
+    updateWeaponLegend(draft.weaponKeys)
     const hint = 'Select a weapon, then press a letter or number. An assigned key swaps the two weapons.'
     panel.insertAdjacentHTML(
       'beforeend',
@@ -82,6 +91,7 @@ export function showSettings(body: HTMLElement, current: Settings, save: (settin
             return
           }
           finish()
+          updateWeaponLegend(draft.weaponKeys)
           bindings
             .querySelectorAll('kbd')
             .forEach((key, i) => (key.textContent = keyLabel(draft.weaponKeys[i])))

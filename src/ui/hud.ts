@@ -25,8 +25,8 @@ import {
 import { armedBombs, opponentVisible } from '../shared/weapons.ts'
 import { obscured } from '../render/clouds.ts'
 import { streetTexture } from '../render/landscape.ts'
-import { keyLabel, saveSettings } from '../client/settings.ts'
-import { showSettings } from './settings.ts'
+import { saveSettings } from '../client/settings.ts'
+import { showSettings, updateWeaponLegend } from './settings.ts'
 import { desktop, touch, type Controls } from '../client/input.ts'
 import { nickname, saveNickname, type Connection } from '../client/connection.ts'
 import { icon, weaponIcon } from './icons.ts'
@@ -113,19 +113,9 @@ export class Hud {
       .querySelectorAll<HTMLElement>('[data-icon]')
       .forEach((e) => (e.innerHTML = icon(e.dataset.icon!)))
     $('#slots').innerHTML = weapons
-      .map(
-        (w, i) =>
-          '<button aria-label="' +
-          w +
-          '" title="' +
-          w +
-          '"><span>' +
-          keyLabel(controls.settings.weaponKeys[i]) +
-          '</span>' +
-          weaponIcon(i) +
-          '</button>',
-      )
+      .map((w, i) => '<button aria-label="' + w + '"><span></span>' + weaponIcon(i) + '</button>')
       .join('')
+    updateWeaponLegend(controls.settings.weaponKeys)
     document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((b, i) => {
       const select = () => {
         if (!controls.weaponsLocked && !controls.paused) controls.state.weapon = i + 1
@@ -179,6 +169,7 @@ export class Hud {
     if (this.server.outdated) return
     const dialog = $<HTMLDialogElement>('#panel'),
       body = $('#content')
+    if (this.tab === 'settings') updateWeaponLegend(this.controls.settings.weaponKeys)
     if (this.tab === 'join') {
       saveNickname($<HTMLInputElement>('#name').value)
       this.server.start()
@@ -228,9 +219,6 @@ export class Hud {
     } else if (tab === 'settings') {
       showSettings(body, this.controls.settings, (settings) => {
         this.controls.settings = settings
-        document.querySelectorAll('#slots span').forEach((span, i) => {
-          span.textContent = keyLabel(settings.weaponKeys[i])
-        })
         if (!saveSettings(settings)) this.notify('Cookies blocked · Settings apply until reload')
         this.menu('')
       })
