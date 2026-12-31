@@ -18,7 +18,7 @@ import {
 import { detachHeld, release } from './weapons.ts'
 
 const kinds = Object.keys(powerNames) as PowerKind[]
-const dropChance = 0.2
+const dropChance = 0.05
 const maxDrops = 24
 
 export function dropPower(s: Simulation, npc: Body) {
@@ -75,6 +75,7 @@ export function frozenStep(s: Simulation, p: Body, i: Input, dt: number, power: 
 }
 
 function endPower(s: Simulation, power: Power) {
+  if (power.robot) s.bodies.delete(power.robot.id)
   if (power.kind === 'mob') {
     for (const b of s.bodies.values()) {
       if (b.summonedFor !== power.target) continue
@@ -92,13 +93,21 @@ function endPower(s: Simulation, power: Power) {
 export function expirePowers(s: Simulation) {
   for (let i = s.powers.length - 1; i >= 0; i--) {
     const power = s.powers[i]
-    if (
-      (power.until && power.until <= s.now) ||
-      !s.inputs.has(power.owner) ||
-      !s.inputs.has(power.target) ||
-      (power.kind === 'freeze' && !s.bodies.get(power.target)?.hp)
-    )
+    const target = s.bodies.get(power.target)
+    if (!s.inputs.has(power.owner) || (!power.robot && !target)) {
       endPower(s, power)
+      continue
+    }
+    // Resolve every completed second, including the one at the expiry boundary.
+    if (target && power.nextDamage !== undefined) {
+      const through = Math.min(s.now, power.until)
+      if (through >= power.nextDamage) {
+        const ticks = 1 + Math.floor((through - power.nextDamage) / 1000)
+        power.nextDamage += ticks * 1000
+        s.hurt(target, 5 * ticks, power.owner)
+      }
+    }
+    if ((power.until && power.until <= s.now) || (power.kind === 'freeze' && !target?.hp)) endPower(s, power)
   }
   for (let i = s.drops.length - 1; i >= 0; i--) if (s.drops[i].until <= s.now) s.drops.splice(i, 1)
 }
@@ -106,11 +115,13 @@ export function expirePowers(s: Simulation) {
 function activate(s: Simulation, kind: PowerKind, owner: Body, target: Body) {
   const previous = powerOn(s, target.id, kind)
   if (previous) endPower(s, previous)
-  const power: Power = { kind, owner: owner.id, target: target.id, until: s.now + powerDuration[kind] }
+  const until = kind === 'robot' ? 0 : s.now + powerDuration[kind]
+  const power: Power = { kind, owner: owner.id, target: target.id, until }
   s.powers.push(power)
   s.fx('grab', owner)
   if (kind === 'freeze') freeze(s, target, power)
   if (kind === 'mob') summon(s, target)
+  if (kind === 'winter') power.nextDamage = s.now + 1000
   if (kind === 'robot') power.robot = spawnRobot(s, target)
 }
 
@@ -136,5 +147,5 @@ export function updatePowers(s: Simulation, dt: number) {
       break
     }
   }
-  for (const power of s.powers) if (power.robot) updateRobot(s, power, power.robot, dt)
+  for (const power of s.powers.slice()) if (power.robot) updateRobot(s, power, power.robot, dt)
 }

@@ -131,6 +131,7 @@ export type Kind =
   | 'player'
   | 'npc'
   | 'boss'
+  | 'robot'
   | 'tank'
   | 'car'
   | 'pad'
@@ -210,7 +211,14 @@ export function body(
     yaw: 0,
     pitch: 0,
     roll: 0,
-    hp: kind === 'tank' ? TANK_HP : kind === 'boss' ? BOSS_HP : kind === 'car' ? CAR_HP : 100,
+    hp:
+      kind === 'tank'
+        ? TANK_HP
+        : kind === 'boss' || kind === 'robot'
+          ? BOSS_HP
+          : kind === 'car'
+            ? CAR_HP
+            : 100,
     grounded: false,
     boosting: false,
     until: 0,
@@ -257,18 +265,19 @@ export const powerDuration: Record<PowerKind, number> = {
   mob: 15_000,
   freeze: 10_000,
   night: 20_000,
-  robot: 30_000,
+  robot: 0,
   winter: 20_000,
 }
 export type Drop = Point & { kind: PowerKind; until: number }
-export type Robot = Point & { yaw: number; aim?: Point; lock?: Point; pulse?: number }
+export type Robot = { id: number; aim?: Point; lock?: Point; pulse?: number }
 export type Power = {
   kind: PowerKind
   owner: number
   target: number
-  // Zero only while a newly frozen target is falling.
+  // Zero for robots and while a newly frozen target is falling.
   until: number
   robot?: Robot
+  nextDamage?: number
 }
 export function powerOn(s: SceneState, id: number, kind: PowerKind) {
   return s.powers?.find((power) => power.target === id && power.kind === kind)

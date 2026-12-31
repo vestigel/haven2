@@ -234,16 +234,29 @@ test('night eyes, snow, and daylight restore independently when powers overlap',
   assert.deepEqual([sun.intensity, sun.color.getHex(), weather.ambient.intensity, weather.fog.density], day)
 })
 
+test('Nightmare pedestrians reach out with both arms and have a hunched torso', () => {
+  const npc = body(1, 'npc', 0, 1, 0, 0.68, 1.74, 0.68)
+  npc.aggressor = 2
+  const actor = new Group()
+  person(actor, npc, true)(0.03, npc, [], true)
+  assert.ok(actor.children[0].rotation.x < 0)
+  assert.ok(actor.children[2].rotation.x > 1 && actor.children[4].rotation.x > 1)
+  assert.ok(actor.children[1].children.at(-1)!.visible)
+})
+
 test('both robot eyes converge on the replicated impact even when facing sideways', () => {
   const scene = new Scene()
   const models = new PowerModels()
   const s = new Simulation(1000)
   const aim = { x: 12, y: 1, z: 5 }
-  const robot = { x: -14, y: 2, z: 5, yaw: Math.PI / 2, aim }
-  s.powers.push({ kind: 'robot', owner: 1, target: 2, until: 31000, robot })
+  const b = s.create('robot', -14, 23.3, 5, 13.2, 42.6, 11.4)
+  b.yaw = Math.PI / 2
+  const robot = { id: b.id, aim }
+  s.powers.push({ kind: 'robot', owner: 1, target: 2, until: 0, robot })
   models.draw(scene, s, aim, 0.03, s.now)
   scene.updateMatrixWorld()
   const beams = scene.children[0].children.filter((b) => b instanceof Group)
+  assert.equal(scene.children[0].scale.y, 3)
   assert.equal(beams.length, 2)
   for (const beam of beams) assert.ok(beam.localToWorld(new Vector3(0, 1, 0)).distanceTo(aim) < 0.001)
   s.powers = []

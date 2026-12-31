@@ -20,6 +20,7 @@ export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
 }
 export function impulse(b: Body, yaw: number, speed: number, up: number) {
+  if (b.kind === 'robot') return
   b.vx += Math.sin(yaw) * speed
   b.vz -= Math.cos(yaw) * speed
   b.vy = up
@@ -324,7 +325,7 @@ function integrateSlice(
   if (stepDown && floor < base && b.vy <= 0) b.y = floor + b.h / 2
   for (const p of contacts ?? s.bodies.values()) {
     if (p === b || p.holder || Math.abs(p.x - b.x) > 7) continue
-    if (p.kind === 'block') collide(p, -1)
+    if (p.kind === 'block' || (p.kind === 'robot' && !car)) collide(p, -1)
     else if (
       (b.kind === 'player' || b.kind === 'npc' || b.kind === 'boss') &&
       (p.kind === 'player' || p.kind === 'npc' || p.kind === 'boss') &&

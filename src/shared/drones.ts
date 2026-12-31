@@ -56,7 +56,7 @@ export function flyDrone(sim: Simulation, d: Body, dt: number) {
         !ballHolding(sim, b) &&
         (b.pieces
           ? touchesSphere(b, d)
-          : ['car', 'tank', 'boss', 'train', 'block'].includes(b.kind) && overlap(d, hitbox(b))),
+          : ['car', 'tank', 'boss', 'robot', 'train', 'block'].includes(b.kind) && overlap(d, hitbox(b))),
     )
   if (impact) sim.hurt(d, 999, d.owner)
 }

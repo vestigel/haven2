@@ -18,6 +18,7 @@ import { grind, grindStarts, grindTarget, resolveGrinds } from './grind.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
 import {
   add,
+  boxDistanceSquared,
   dist,
   facing,
   forward,
@@ -387,6 +388,7 @@ export class Simulation implements SceneState {
         b.summonedFor ||
         b.kind === 'player' ||
         b.kind === 'drone' ||
+        b.kind === 'robot' ||
         b.kind === 'bomb' ||
         b.kind === 'ball'
       )
@@ -533,7 +535,7 @@ export class Simulation implements SceneState {
     amount: number,
     owner: number,
     cause: 'train' | 'blast' | 'crush' | 'ball' | 'normal' = 'normal',
-    protectedCar = 0,
+    protectedBody = 0,
   ) {
     if (amount <= 0 || b.pieces) return
     if (b.kind === 'block' && parts[b.source]?.building >= 0) {
@@ -556,7 +558,13 @@ export class Simulation implements SceneState {
     if (b.hp > 0) return
     b.hp = 0
     if (b.holder) detachHeld(this, b)
-    if (b.kind === 'npc' || b.kind === 'boss') this.npcKilled(b, owner)
+    if (b.kind === 'npc' || b.kind === 'boss' || b.kind === 'robot') this.npcKilled(b, owner)
+    if (b.kind === 'robot') {
+      this.bodies.delete(b.id)
+      this.powers = this.powers.filter((power) => power.robot?.id !== b.id)
+      this.fx('blast', b, 12)
+      return
+    }
     if (b.kind === 'player') {
       this.record(b.id, 'deaths')
       const killer = this.bodies.get(owner)
@@ -603,16 +611,16 @@ export class Simulation implements SceneState {
           p.y += 1.5
           impulse(p, b.yaw + Math.PI / 2, 7, 7)
         }
-      if (cause !== 'crush') this.explode(b, 9, owner, 1, protectedCar)
+      if (cause !== 'crush') this.explode(b, 9, owner, 1, protectedBody)
       return
     }
     this.bodies.delete(b.id)
-    if (b.kind === 'rocket' && b.style === 1) this.explode(b, TANK_BLAST, owner, 1.6, protectedCar)
+    if (b.kind === 'rocket' && b.style === 1) this.explode(b, TANK_BLAST, owner, 1.6, protectedBody)
     else if (b.kind === 'drone' || b.kind === 'rocket')
-      this.explode(b, b.kind === 'drone' ? 6 : 8, owner, 1, protectedCar)
+      this.explode(b, b.kind === 'drone' ? 6 : 8, owner, 1, protectedBody)
     else this.fx('debris', b)
   }
-  explode(at: Point, radius: number, owner: number, damage = 1, protectedCar = 0) {
+  explode(at: Point, radius: number, owner: number, damage = 1, protectedBody = 0) {
     const source = 'kind' in at ? at.kind : undefined
     if (radius === NUKE_BLAST) {
       // Always include the global flash in the next packet, even in a debris burst.
@@ -623,7 +631,7 @@ export class Simulation implements SceneState {
     const car = driver && this.bodies.get(driver.ride)
     if (source === 'rocket' && car?.kind === 'car' && car.hp && at.y < car.y && dist(car, at) < 4.6) {
       // Preserve forward momentum and protect the jumping car through chain reactions.
-      protectedCar = car.id
+      protectedBody = car.id
       impulse(car, facing(at, car), 3, 21)
     }
     const below = (at.y < tunnel.ceiling && inTunnel(at.x, at.z)) || opening(at.x, at.z)
@@ -649,9 +657,9 @@ export class Simulation implements SceneState {
       (b) => !b.pieces && (!b.holder || (b.kind === 'block' && !ballHolding(this, b))),
     )
     for (const b of targets) {
-      if (b.kind === 'train' || b.id === protectedCar || b === at || !this.bodies.has(b.id)) continue
+      if (b.kind === 'train' || b.id === protectedBody || b === at || !this.bodies.has(b.id)) continue
       if (b.kind === 'bomb' && followBomb(b, this)) continue
-      const d = dist(at, b)
+      const d = b.kind === 'robot' ? Math.sqrt(boxDistanceSquared(at, b)) : dist(at, b)
       if (d >= radius) continue
       const power = 1 - d / radius
       if (source === 'car' && b.kind === 'player') continue
@@ -668,7 +676,7 @@ export class Simulation implements SceneState {
       if (b.hp <= 0) continue
       let amount = (isVehicle(b) ? 285 : 145) * power * damage
       if (source === 'drone' && b.kind === 'player') amount = Math.min(amount, 50)
-      this.hurt(b, amount, owner, 'blast', protectedCar)
+      this.hurt(b, amount, owner, 'blast', protectedBody)
     }
   }
   *players() {
@@ -890,7 +898,7 @@ export class Simulation implements SceneState {
     const cars: Body[] = []
     for (const b of this.bodies.values()) {
       if (b.holder || b.kind === 'train' || b.kind === 'player') continue
-      if (b.kind === 'bomb' || b.kind === 'ball') continue
+      if (b.kind === 'bomb' || b.kind === 'ball' || b.kind === 'robot') continue
       if (b.kind === 'drone') {
         flyDrone(this, b, dt)
         continue
@@ -951,7 +959,7 @@ export class Simulation implements SceneState {
             v.ride ||
             v.holder ||
             !v.hp ||
-            !['car', 'tank', 'boss', 'npc', 'player'].includes(v.kind)
+            !['car', 'tank', 'boss', 'robot', 'npc', 'player'].includes(v.kind)
           )
             continue
           if (!overlap(hitbox(v), b)) continue
@@ -1005,9 +1013,9 @@ export class Simulation implements SceneState {
           b.ride ||
           b.grind ||
           a === b ||
-          Math.abs(a.x - b.x) > 6 ||
+          Math.abs(a.x - b.x) > (b.kind === 'robot' ? b.w / 2 + 3 : 6) ||
           (b.kind === 'player' && powerOn(this, b.id, 'freeze')) ||
-          !['car', 'tank', 'boss', 'npc', 'player'].includes(b.kind) ||
+          !['car', 'tank', 'boss', 'robot', 'npc', 'player'].includes(b.kind) ||
           (isVehicle(b) && b.id < a.id)
         )
           continue
@@ -1025,7 +1033,13 @@ export class Simulation implements SceneState {
           this.fx('crash', car, 1, undefined, 'crash_heavy')
           continue
         }
-        if (!isVehicle(b) && b.kind !== 'boss' && b.y > a.y + a.h * 0.5 + 0.43 && b.vy <= 0) {
+        if (
+          !isVehicle(b) &&
+          b.kind !== 'boss' &&
+          b.kind !== 'robot' &&
+          b.y > a.y + a.h * 0.5 + 0.43 &&
+          b.vy <= 0
+        ) {
           b.y = a.y + a.h * 0.5 + b.h * 0.5
           b.grounded = true
           landGrapple(b, this.now)
@@ -1039,6 +1053,14 @@ export class Simulation implements SceneState {
         const yaw = Math.atan2(nx, -nz)
         const toward = a.vx * nx + a.vz * nz
         const speed = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz
+        if (b.kind === 'robot') {
+          if (speed > 6) this.hurt(b, speed * 6, a.owner)
+          a.x -= nx * Math.min(dx, dz)
+          a.z -= nz * Math.min(dx, dz)
+          a.vx -= nx * Math.max(0, toward)
+          a.vz -= nz * Math.max(0, toward)
+          continue
+        }
         const mass = isVehicle(b) ? 1 : 0.065
         const j = (Math.max(speed, 0) * 1.43) / (1 + mass)
         b.vx += nx * j

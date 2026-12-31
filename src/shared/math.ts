@@ -47,9 +47,13 @@ export function raySphere(o: Point, direction: Point, sphere: Box) {
   return Math.max(0, along - Math.sqrt(delta))
 }
 
+export function boxDistanceSquared(point: Point, box: Box) {
+  const dx = Math.max(0, Math.abs(point.x - box.x) - box.w / 2)
+  const dy = Math.max(0, Math.abs(point.y - box.y) - box.h / 2)
+  const dz = Math.max(0, Math.abs(point.z - box.z) - box.d / 2)
+  return dx * dx + dy * dy + dz * dz
+}
+
 export function touchesSphere(sphere: Box, box: Box) {
-  const dx = Math.max(0, Math.abs(sphere.x - box.x) - box.w / 2)
-  const dy = Math.max(0, Math.abs(sphere.y - box.y) - box.h / 2)
-  const dz = Math.max(0, Math.abs(sphere.z - box.z) - box.d / 2)
-  return dx * dx + dy * dy + dz * dz <= (sphere.w / 2) ** 2
+  return boxDistanceSquared(sphere, box) <= (sphere.w / 2) ** 2
 }

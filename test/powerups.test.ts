@@ -4,9 +4,18 @@ import { buildingParts, buildings } from '../src/shared/map.ts'
 import { dist, position } from '../src/shared/math.ts'
 import { alertWitnesses, walk } from '../src/shared/pedestrians.ts'
 import { updatePowers } from '../src/shared/powerups.ts'
-import { fireLasers } from '../src/shared/robot.ts'
+import { shoot } from '../src/shared/weapons.ts'
+import { fireLasers, landingTime, robotScale } from '../src/shared/robot.ts'
 import { Simulation } from '../src/shared/simulation.ts'
-import { idle, JETSTREAM, powerOn, STEP, type PowerKind, type SceneState } from '../src/shared/state.ts'
+import {
+  BOSS_HP,
+  idle,
+  JETSTREAM,
+  powerOn,
+  STEP,
+  type PowerKind,
+  type SceneState,
+} from '../src/shared/state.ts'
 import { compatibleLayout, decode, Encoder, layout } from '../src/shared/wire.ts'
 
 test('refresh accepts the pre-power-up city only with matching panel and tower data', () => {
@@ -54,9 +63,9 @@ test('each pedestrian rolls once, all five drops are reachable, and lone players
     s.hurt(npc, 1, owner.id)
     s.hurt(npc, 1, owner.id)
   }
-  kill(0.2, 0)
+  kill(0.05, 0)
   assert.equal(s.drops.length, 0)
-  for (let i = 0; i < 5; i++) kill(0.19, (i + 0.5) / 5)
+  for (let i = 0; i < 5; i++) kill(0.04999, (i + 0.5) / 5)
   updatePowers(s, STEP)
   sync(true)
   assert.deepEqual(
@@ -87,12 +96,35 @@ test('the closest living opponent gets winter, keeps sliding, then regains norma
     s.player(p, idle(), STEP)
   }
   assert.ok(target.vz > 7.5 && owner.vz < 4)
+  target.immune = 1
+  s.step(STEP, s.now + 1000)
+  assert.equal(target.hp, 100)
+  target.immune = 0
   s.now = winter.until
   s.restore()
   sync()
   assert.ok(!powerOn(scene, target.id, 'winter'))
+  assert.equal(target.hp, 5)
   s.player(target, idle(), STEP)
   assert.ok(target.vz < 4)
+})
+
+test('black ice takes five HP each second through the final tick and credits the collector', () => {
+  const { s, owner, target, collect, sync, scene } = arena()
+  const winter = collect('winter')
+  sync(true)
+  const start = s.now
+  s.step(STEP, start + 999)
+  assert.equal(target.hp, 100)
+  for (let i = 1; i <= 20; i++) {
+    s.step(STEP, start + i * 1000)
+    sync()
+    assert.equal(scene.bodies.get(target.id)?.hp, 100 - 5 * i)
+  }
+  assert.equal(s.now, winter.until)
+  assert.ok(!powerOn(scene, target.id, 'winter'))
+  assert.equal(owner.hp, 100)
+  assert.equal(owner.kills, 1)
 })
 
 test('ice releases a grapple, suppresses controls and starts ten seconds only on landing', () => {
@@ -193,34 +225,96 @@ test('night overrides witnesses at every distance and restores normal routes at 
   assert.ok(!powerOn(scene, target.id, 'night'))
 })
 
-test('a robot sweeps the ground, replicates mid-shot and disappears after thirty seconds', () => {
+test('a robot brakes to a landing before sweeping, replicates mid-shot and has no expiry', () => {
   const { s, target, collect, scene, sync } = arena()
   const robot = collect('robot')
   const start = s.now
-  assert.equal(robot.until, start + 30000)
-  s.now = start + 1700
+  const b = s.bodies.get(robot.robot!.id)!
+  assert.equal(robot.until, 0)
+  assert.equal(robotScale, 3)
+  assert.equal(b.h, 14.2 * robotScale)
+  assert.equal(b.hp, BOSS_HP)
+  assert.ok(!s.save().bodies.some((body) => body.kind === 'robot'))
+  const sky = b.y
+  s.now += landingTime / 2
+  updatePowers(s, STEP)
+  const halfway = b.y
+  assert.ok(halfway < sky && !b.grounded && !robot.robot!.aim)
+  s.now = start + landingTime
+  updatePowers(s, STEP)
+  assert.ok(b.grounded && b.y < halfway && halfway - b.y < sky - halfway)
+  assert.equal(b.vy, 0)
+  assert.equal(robot.robot!.aim, undefined)
+  s.now += 1700
   updatePowers(s, STEP)
   sync(true)
   const first = powerOn(scene, target.id, 'robot')?.robot?.aim
   assert.ok(first && first.y < 0.5)
-  s.now = start + 2350
+  s.now = start + landingTime + 2350
   updatePowers(s, STEP)
   const shot = sync()
   const second = powerOn(scene, target.id, 'robot')?.robot?.aim
   assert.ok(second && dist(first, second) > 9)
   assert.ok(target.hp < 100)
   assert.ok(shot.effects.some((e) => e.type === 'blast' && dist(e, second) < 0.01))
-  s.now = robot.until
+  s.now = start + 60_000
   s.restore()
+  updatePowers(s, STEP)
   sync()
-  assert.ok(!powerOn(scene, target.id, 'robot'))
+  assert.equal(powerOn(scene, target.id, 'robot')?.robot?.id, b.id)
+  assert.equal(scene.bodies.get(b.id)?.hp, BOSS_HP)
+})
+
+test('rifle and rocket impacts damage the robot and killing it leaves the Marshal alone', () => {
+  const { s, owner, target, collect, scene, sync } = arena()
+  const power = collect('robot')
+  const robot = s.bodies.get(power.robot!.id)!
+  s.now += landingTime
+  updatePowers(s, STEP)
+  Object.assign(robot, { x: 0, y: robot.h / 2, z: 23 })
+  sync(true)
+  shoot(s, target, { ...idle(), weapon: 1 })
+  sync()
+  assert.equal(scene.bodies.get(robot.id)?.hp, BOSS_HP - 24)
+  s.explode({ x: 0, y: 1, z: robot.z + robot.d / 2 }, 8, owner.id)
+  assert.ok(robot.hp < BOSS_HP - 24)
+  s.hurt(robot, robot.hp, target.id)
+  sync()
+  assert.ok(!scene.bodies.has(robot.id) && !powerOn(scene, target.id, 'robot'))
+  assert.equal(s.bossReturnsAt, 0)
+  assert.equal(s.marshalNuke, undefined)
+})
+
+test('a lethal sweep switches to another rival, then the collector can also be hit', () => {
+  const { s, owner, target, collect, scene, sync } = arena()
+  const power = collect('robot')
+  const next = s.bodies.get(s.join('Next'))!
+  Object.assign(next, { x: 0, y: 0.94, z: 55, immune: 0 })
+  target.hp = 1
+  s.now += landingTime + 2350
+  updatePowers(s, STEP)
+  assert.equal(target.hp, 0)
+  assert.equal(owner.kills, 1)
+  sync(true)
+  assert.equal(powerOn(scene, next.id, 'robot')?.robot?.id, power.robot!.id)
+  assert.equal(power.robot!.aim, undefined)
+  next.hp = 1
+  s.now += 2350
+  updatePowers(s, STEP)
+  assert.equal(next.hp, 0)
+  assert.equal(power.target, owner.id)
+  s.now += 2350
+  updatePowers(s, STEP)
+  assert.ok(owner.hp < 100)
+  s.leave(owner.id)
+  assert.ok(!s.bodies.has(power.robot!.id))
 })
 
 test('eye beams pierce both sides of a building and explode on a pedestrian beyond it', () => {
   const { s, owner } = arena()
   const npc = s.create('npc', -21, 0.87, -30.5, 0.68, 1.74, 0.68)
-  const robot = { x: -21, y: 0, z: 26, yaw: 0, pulse: 0 }
-  fireLasers(s, robot, { x: -21, y: 0.12, z: -36 }, owner.id)
+  const robot = s.create('robot', -21, 21.3, 110, 13.2, 42.6, 11.4)
+  fireLasers(s, robot, { x: -21, y: 0.12, z: -32 }, owner.id)
   for (const side of [0, 2])
     assert.ok(buildingParts[0].some((p) => p.kind === 'wall' && p.side === side && s.removed.has(p.id)))
   assert.equal(npc.hp, 0)
@@ -231,7 +325,7 @@ test('cutting a load-bearing face feeds the normal toppling and damage attributi
   const { s, owner } = arena()
   const b = buildings[0]
   for (const x of [-27, -23, -19, -15]) {
-    const robot = { x, y: 0, z: 42, yaw: 0, pulse: 0 }
+    const robot = s.create('robot', x, 21.3, 42, 13.2, 42.6, 11.4)
     fireLasers(s, robot, { x, y: 0.12, z: b.z + b.d / 2 - 2 }, owner.id)
   }
   const panel = buildingParts[0].find((p) => s.toppling.has(p.id))

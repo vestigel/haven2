@@ -78,17 +78,17 @@ Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadou
 
 ## Pedestrian power-ups
 
-Each defeated street pedestrian has a 20% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. The collector sees the target’s name, and the target sees a countdown.
+Each defeated street pedestrian has a 5% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. The collector sees the target’s name, and the target sees the time remaining or the robot’s health.
 
 | Token | Effect |
 | --- | --- |
 | Mob attack | Up to 18 bat-wielding pedestrians close in from several directions and attack for 15 seconds. Summoned pedestrians leave no tokens. |
 | Ice block | The target drops what they’re holding, leaves any ride or grapple and freezes in ice. The ten-second countdown starts when they land. |
-| Nightmare | For 20 seconds, the target sees moonlight and glowing eyes and hears an eerie wind. Pedestrians and the Marshal hunt them until daylight returns. |
-| Laser robot | A giant robot hunts the target for 30 seconds. Move away as its eye beams sweep across the ground. Explosions along the beams can cut through walls and bring down unsupported storeys. |
-| Black ice | The target sees snowfall and icy streets for 20 seconds. They slide on foot and lose traction when driving. |
+| Nightmare | For 20 seconds, the target sees pedestrians as hunched, glowing-eyed zombies and hears nearby growls over the wind. Pedestrians and the Marshal hunt them until daylight returns. |
+| Laser robot | A 43-meter robot lands on rocket jets. Shoot it down to stop its wall-piercing laser sweeps. It has 2,400 HP like the Marshal and no time limit. When its target dies or leaves, it hunts the nearest living rival. If only the collector survives, it turns on them. |
+| Black ice | The target sees snowfall and icy streets for 20 seconds. They lose 5 HP each second, slide on foot and lose traction when driving. |
 
-Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same power against the same opponent restarts it. The effect ends if either player leaves.
+Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same power against the same opponent restarts it. Leaving ends the powers you collected. Timed powers also end when their target leaves.
 
 ## Central Station
 

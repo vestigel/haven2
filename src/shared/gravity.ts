@@ -178,7 +178,8 @@ function impact(sim: Simulation, ball: Body, contacts?: readonly Body[]) {
     if (b === ball || b.holder || Math.abs(b.x - ball.x) > ball.w / 2 + 7) continue
     if (!touchesSphere(ball, hitbox(b)) || !sim.bodies.has(b.id)) continue
     if (b.kind === 'train') derail(sim, b, ball.owner)
-    else if (b.kind === 'player' || b.kind === 'boss') sim.hurt(b, b.hp, ball.owner, 'ball')
+    else if (b.kind === 'player' || b.kind === 'boss' || b.kind === 'robot')
+      sim.hurt(b, b.hp, ball.owner, 'ball')
     else if (b.kind === 'drone' || b.kind === 'rocket') {
       sim.hurt(b, b.hp, b.owner)
       if (!ball.pieces!.length) return

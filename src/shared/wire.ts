@@ -8,7 +8,6 @@ import {
   type SceneState,
 } from './state.ts'
 import { buildings, fillCraters, parts, risingBox, type Crater } from './map.ts'
-import { position } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import type { Topple } from './fall.ts'
 
@@ -116,9 +115,12 @@ export class Encoder {
     if (full || drops !== this.drops) packet.drops = sim.drops.map((d) => ({ ...d }))
     this.drops = drops
     if (sim.powers.length)
-      packet.powers = sim.powers.map(({ robot, ...power }) => ({
-        ...power,
-        robot: robot && { ...position(robot), yaw: robot.yaw, aim: robot.aim },
+      packet.powers = sim.powers.map(({ kind, owner, target, until, robot }) => ({
+        kind,
+        owner,
+        target,
+        until,
+        robot: robot && { id: robot.id, aim: robot.aim },
       }))
     const clouds = sim.clouds.map(cloudKey).join(',')
     if (full || clouds !== this.cloudKey) packet.clouds = sim.clouds.slice()

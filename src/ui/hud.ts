@@ -248,7 +248,7 @@ export class Hud {
         '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land. Exit the Jetstream to use weapons or detonate bombs.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
         '<p>Jump onto the train tracks, face along the line and tap the hand button or press E to grind. Jump again to get off. Hitting an obstacle sends you flying. Hit another player and you both fly off.</p>' +
         `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains.</p>` +
-        '<p>Walk over a dropped token to target the nearest living opponent. You can summon a mob or a laser robot, freeze your rival, turn day into night or cover the streets in ice.</p>' +
+        '<p>Walk over a dropped token to target the nearest living opponent. Nightmare turns pedestrians into zombies. Black ice drains 5 HP per second. Shoot the laser robot to destroy it. After a kill it hunts another player, even you if you are the last one standing.</p>' +
         '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         '<p>In slot 6, a green diamond locks onto a roof edge or corner. Hold fire to swing, steer with movement and release on the upswing to fly.</p>' +
         '<p>A cyan ring marks a zipline target. Fire once to zip up into the sky or down from a roof. You drop at the end of the line. You can fire again in midair. Landing starts a five-second cooldown for both modes.</p>' +
@@ -358,6 +358,7 @@ export class Hud {
           car: '#ececea',
           tank: '#ffd345',
           boss: '#ff3b43',
+          robot: '#ff3b43',
           train: '#ff6223',
           drone: '#ff2f27',
         } as Record<string, string>
@@ -490,15 +491,20 @@ export class Hud {
     const owned = s.powers ? new Set<string>() : undefined
     for (const power of s.powers ?? []) {
       const name = powerNames[power.kind]
-      if (power.owner === p.id) {
+      if (power.owner === p.id && power.target) {
         const key = power.target + '/' + power.kind
         if (!this.ownedPowers.has(key))
           this.notify(name + ' → ' + (s.bodies.get(power.target)?.name ?? 'Opponent'))
         owned?.add(key)
       }
       if (power.target === p.id) {
-        const seconds = Math.max(1, Math.ceil((power.until - roomTime) / 1000))
-        active.push(name + (power.until ? ' · ' + seconds + 's' : ' · Falling'))
+        if (power.robot) {
+          const robot = s.bodies.get(power.robot.id)
+          if (robot) active.push(name + ' · ' + Math.ceil(robot.hp) + ' HP')
+        } else {
+          const seconds = Math.max(1, Math.ceil((power.until - roomTime) / 1000))
+          active.push(name + (power.until ? ' · ' + seconds + 's' : ' · Falling'))
+        }
       }
     }
     if (owned) this.ownedPowers = owned
@@ -650,7 +656,7 @@ export class Hud {
             : b.name
       if (tag.firstChild!.nodeValue !== text) tag.firstChild!.nodeValue = text
       const bar = tag.lastElementChild as HTMLElement
-      const width = (b.kind === 'boss' ? (b.hp * 100) / BOSS_HP : b.hp) + '%'
+      const width = (b.kind === 'boss' || b.kind === 'robot' ? (b.hp * 100) / BOSS_HP : b.hp) + '%'
       if (bar.style.width !== width) bar.style.width = width
     }
     for (const tag of Array.from(labels.children)) if (!used.has(tag.id)) tag.remove()

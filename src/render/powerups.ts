@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { eyeFront, eyeHeight, eyeSpacing } from '../shared/robot.ts'
+import { eyeFront, eyeHeight, eyeSpacing, robotScale } from '../shared/robot.ts'
 import type { Point } from '../shared/math.ts'
-import type { PowerKind, Robot, SceneState } from '../shared/state.ts'
+import type { Body, PowerKind, SceneState } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 
 const colors = {
@@ -57,6 +57,8 @@ function emblem(kind: PowerKind) {
 function sentinel() {
   const root = new T.Group()
   root.visible = false
+  root.scale.setScalar(robotScale)
+  const exhaust = new Model()
   const armor = '#ebebe2',
     plate = '#465672',
     trim = '#ff5024'
@@ -87,6 +89,10 @@ function sentinel() {
     m.box(plate, k * 1.19, 3.65, -1.04, 1.56, 1.14, 0.47)
     m.cyl(ink, k * 1.19, 1.58, 0, 0.88, 0.64)
     lights.cyl('#ff7134', k * 1.19, 0.77, 0, 0.72, 1.23, Math.PI, 0, 10, 0.23)
+    // Concentric, downward-pointing jets anchored to the leg nozzles.
+    exhaust.cyl('#ff5720', k * 1.19, -1.8, 0, 0.69, 3.6, Math.PI, 0, 10, 0)
+    exhaust.cyl('#ffeb8d', k * 1.19, -1.1, 0, 0.76, 2.2, Math.PI, 0, 10, 0)
+    exhaust.cyl('#fffbe6', k * 1.19, -0.58, 0, 0.8, 1.16, Math.PI, 0, 10, 0)
     lights.cyl('#ff1438', k * eyeSpacing, eyeHeight, -eyeFront, 0.45, 0.18, Math.PI / 2)
     lights.cyl('#fff1be', k * eyeSpacing, eyeHeight, -eyeFront - 0.1, 0.24, 0.06, Math.PI / 2)
     const beam = new T.Group()
@@ -109,21 +115,31 @@ function sentinel() {
     beams.push(beam)
     root.add(beam)
   }
+  const jets = new T.Mesh(exhaust.geometry(), unlit)
+  jets.position.y = 0.55
+  root.add(jets)
   m.mesh(root, false)
   root.add(new T.Mesh(lights.geometry(), unlit))
   const delta = new T.Vector3(),
     up = new T.Vector3(0, 1, 0)
   return {
     root,
-    draw(robot: Robot, dt: number) {
-      if (!root.visible || root.position.distanceToSquared(robot) > 100) root.position.copy(robot)
-      else root.position.lerp(robot, 1 - Math.exp(-dt * 24))
+    draw(b: Body, aim: Point | undefined, now: number) {
+      root.position.copy(b)
+      root.position.y -= b.h / 2
       root.visible = true
-      root.rotation.y = -robot.yaw
+      root.rotation.y = -b.yaw
+      jets.visible = !b.grounded
+      jets.scale.y = 1.2 + 0.14 * Math.sin(now * 0.063) + 0.09 * Math.sin(now * 0.097)
       for (const beam of beams) {
-        beam.visible = !!robot.aim
-        if (!robot.aim) continue
-        delta.copy(robot.aim).sub(root.position).applyAxisAngle(up, robot.yaw).sub(beam.position)
+        beam.visible = !!aim
+        if (!aim) continue
+        delta
+          .copy(aim)
+          .sub(root.position)
+          .applyAxisAngle(up, b.yaw)
+          .divideScalar(robotScale)
+          .sub(beam.position)
         beam.scale.y = delta.length()
         beam.quaternion.setFromUnitVectors(up, delta.normalize())
       }
@@ -156,12 +172,14 @@ export class PowerModels {
     count = 0
     for (const power of state.powers ?? []) {
       if (!power.robot) continue
+      const b = state.bodies.get(power.robot.id)
+      if (!b) continue
       let model = this.robots[count]
       if (!model) {
         this.robots.push((model = sentinel()))
         scene.add(model.root)
       }
-      model.draw(power.robot, dt)
+      model.draw(b, power.robot.aim, now)
       count++
     }
     for (let i = count; i < this.robots.length; i++) this.robots[i].root.visible = false

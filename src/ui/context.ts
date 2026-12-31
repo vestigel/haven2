@@ -25,7 +25,7 @@ const blockLength = streets[1] - streets[0]
 export function inLabelRange(p: Body, b: Body) {
   if (b.kind === 'player') return b !== p && dist(p, b) <= blockLength
   if (b.kind === 'drone') return dist(p, b) < 100
-  return b.kind === 'boss' && dist(p, b) < 95
+  return (b.kind === 'boss' || b.kind === 'robot') && dist(p, b) < 95
 }
 
 export function showMapMarker(s: SceneState, b: Body, full: boolean) {

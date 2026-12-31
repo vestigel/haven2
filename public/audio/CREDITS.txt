@@ -3,6 +3,8 @@ Haven 2 audio sources
 The following files were converted to mono MP3, with loudness and sample rate adjustments.
 All files are served locally. No third-party audio requests occur during play.
 
+zombie.mp3 is an original monster growl generated with OpenAI Sound for Haven 2.
+
 PlinkFX 0.3.0 by Maximilian Feix. Sound output is CC0 1.0.
 https://github.com/maximilianfeix/plinkfx
 https://www.npmjs.com/package/plinkfx/v/0.3.0

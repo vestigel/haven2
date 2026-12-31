@@ -209,6 +209,7 @@ export function hold(sim: Simulation, p: Body, b: Body) {
     p.held ||
     b.kind === 'player' ||
     b.kind === 'boss' ||
+    b.kind === 'robot' ||
     b.kind === 'drone' ||
     b.kind === 'ball' ||
     b.holder ||

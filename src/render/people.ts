@@ -137,13 +137,21 @@ function glowingEyes(head: T.Group) {
   return eyes
 }
 
-export function person(parent: T.Group, b: Body) {
+export function person(parent: T.Group, b: Body, zombie = false) {
   const boss = b.kind === 'boss'
   const player = b.kind === 'player' || boss
   if (boss) parent.scale.setScalar(b.h / 1.88)
-  const skin = skinTones[(player ? b.style : b.id * 5) % skinTones.length]
+  const skin = zombie
+    ? ['#9ecb77', '#81bda2', '#b6c877'][b.id % 3]
+    : skinTones[(player ? b.style : b.id * 5) % skinTones.length]
   const hair = ['#332636', '#824831', '#d89e56', '#472d26', '#c0b1a1'][b.id % 5]
-  const shirt = boss ? '#213652' : player ? '#ff5128' : shirts[b.style]
+  const shirt = zombie
+    ? ['#64516c', '#69544c', '#45556a', '#546348'][b.id % 4]
+    : boss
+      ? '#213652'
+      : player
+        ? '#ff5128'
+        : shirts[b.style]
   const segments: T.Group[] = []
   const joints = (x: number, y: number, z: number) => {
     const group = new T.Group()
@@ -170,6 +178,12 @@ export function person(parent: T.Group, b: Body) {
     m.box(ink, -0.068, 0.345, 0.217, 0.057, 0.655, 0.038, 0, 0, -0.64)
     m.box('#343447', -0.18, 0.133, 0.24, 0.213, 0.15, 0.078, 0, 0, -0.23)
   }
+  if (zombie) {
+    for (const k of [-1, 1]) {
+      m.box(skin, k * 0.085, 0.33 + k * 0.07, -0.197, 0.22, 0.045, 0.018, 0, 0, -0.42)
+      m.box(shirt, k * 0.18, 0.055, -0.192, 0.12, 0.14, 0.025, 0, 0, k * 0.3)
+    }
+  }
   m.box(skin, 0, 0.658, 0, 0.199, 0.18, 0.217)
   m.mesh(torso)
   m = new Model()
@@ -179,6 +193,14 @@ export function person(parent: T.Group, b: Body) {
     m.box(skin, k * 0.177, 0.152, 0, 0.055, 0.087, 0.077)
     m.box('#322631', k * 0.086, 0.185, -0.176, 0.042, 0.05, 0.027)
     m.box('#241d25', k * 0.089, 0.231, -0.182, 0.079, 0.024, 0.026)
+  }
+  if (zombie) {
+    m.box('#231a31', 0, 0.069, -0.205, 0.213, 0.097, 0.026, 0, 0, -0.1)
+    for (const k of [-1, 1]) {
+      m.box('#302637', k * 0.086, 0.186, -0.196, 0.134, 0.09, 0.03)
+      m.box(white, k * 0.062, 0.094, -0.222, 0.037, 0.043, 0.018)
+      m.box(white, k * 0.027, 0.035, -0.222, 0.034, 0.029, 0.018)
+    }
   }
   m.box(hair, 0, 0.326, 0.024, 0.373, 0.187, 0.365)
   m.box(hair, 0, 0.204, 0.132, 0.37, 0.18, 0.126)
@@ -218,7 +240,7 @@ export function person(parent: T.Group, b: Body) {
   const weapon = new T.Group()
   parent.add(weapon)
   if (player) gun(weapon, b.weapon)
-  else {
+  else if (!zombie) {
     // Pivot the bat at the right hand, with a wrapped grip and a flared barrel.
     segments[4].add(weapon)
     weapon.position.set(0, -0.57, 0)
@@ -292,6 +314,19 @@ export function person(parent: T.Group, b: Body) {
           arm.rotation.y = 0
         }
       }
+    }
+    if (zombie) {
+      const lunge = Math.sin((p.swing / 0.38) * Math.PI)
+      torso.rotation.x = -0.23 - lunge * 0.16
+      head.position.z = -0.18 - lunge * 0.12
+      head.rotation.z = 0.21 * Math.sin(phase * 0.5 + b.id)
+      head.rotation.x = 0.18 + lunge * 0.24
+      for (const i of [2, 4]) {
+        const arm = segments[i]
+        arm.position.z = -0.11
+        arm.rotation.x = 1.38 + (i === 2 ? 1 : -1) * (0.17 + swing * 0.26) + lunge * 0.42
+      }
+      return
     }
     if (!player) {
       if (p.aggressor) {

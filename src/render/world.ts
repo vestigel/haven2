@@ -139,7 +139,7 @@ export class World {
     )
     this.renderer.setDrawingBufferSize(width, height, ratio * this.resolution.scale)
   }
-  actor(b: Body, key: string) {
+  actor(b: Body, key: string, zombie: boolean) {
     const mesh = new T.Group()
     this.scene.add(mesh)
     const actor: Actor = { mesh, key }
@@ -147,7 +147,7 @@ export class World {
       case 'boss':
       case 'player':
       case 'npc':
-        actor.update = person(mesh, b)
+        actor.update = person(mesh, b, zombie)
         break
       case 'tank':
         mesh.scale.set(b.w / 2.8, b.h / 2.2, b.d / 5.2)
@@ -298,7 +298,9 @@ export class World {
     const o = new T.Object3D()
     for (const [id, actor] of this.actors) if (!s.bodies.has(id)) this.remove(id, actor)
     for (const b of s.bodies.values()) {
+      if (b.kind === 'robot') continue // PowerModels draws the armor and both beams together.
       let a = this.actors.get(b.id)
+      const zombie = night && b.kind === 'npc'
       const distance = dist(b, p)
       const radius = Math.max(b.w, b.h, b.d) * 0.8 + 1
       this.bounds.center.copy(b)
@@ -306,17 +308,17 @@ export class World {
       if (
         (b.kind !== 'ball' && distance > drawDistance(s, b)) ||
         (b !== p && !this.frustum.intersectsSphere(this.bounds)) ||
-        this.traffic.add(b, distance, this.low)
+        (!zombie && this.traffic.add(b, distance, this.low))
       ) {
         if (a) a.mesh.visible = false
         continue
       }
       const key =
-        b.kind +
+        (zombie ? 'zombie' : b.kind) +
         (b.kind === 'player' ? b.weapon : isVehicle(b) ? [b.tires, b.hp < 55, b.hp <= 0].join() : b.source)
       if (!a || a.key !== key) {
         if (a) this.remove(b.id, a)
-        a = this.actor(b, key)
+        a = this.actor(b, key, zombie)
       }
       const g = a.mesh
       g.visible = !(b.ride && isVehicle(s.bodies.get(b.ride)))

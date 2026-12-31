@@ -41,6 +41,7 @@ const files = [
   ...voices,
   ...steps,
   ...Object.values(samples),
+  'zombie',
   'explosion-big',
   'engine.wav',
   'door',
@@ -106,6 +107,7 @@ export class Audio {
   private output?: GainNode
   private clips = new Map<Clip, Promise<AudioBuffer | undefined>>()
   private lastPlayed = new Map<Clip, number>()
+  private growlAfter = 0
   private voiceAfter = 0
   private voiceIndex = 0
   private heard = new Map<number, number>()
@@ -325,9 +327,10 @@ export class Audio {
       this.play(steps[this.nextFoot++ % 2], 0.42, 0, 0.95 + Math.random() * 0.1)
       this.stepAfter = now + clamp(1.85 / speed, 0.22, 0.49)
     }
-    if (now < this.voiceAfter && now < this.hornAfter) return
+    const voiceAfter = night ? this.growlAfter : this.voiceAfter
+    if (now < voiceAfter && now < this.hornAfter) return
     let nearest: Body | undefined,
-      range = 8
+      range = night ? 28 : 8
     for (const b of scene.bodies.values()) {
       if (b.kind === 'train' && !b.style && now >= this.hornAfter && dist(b, p) < 29) {
         this.play('horn.wav', 0.6, pan(p, b, yaw), 0.57)
@@ -338,8 +341,8 @@ export class Audio {
         !b.hp ||
         b.stun ||
         b.holder ||
-        now < this.voiceAfter ||
-        now < (this.heard.get(b.id) ?? 0)
+        now < voiceAfter ||
+        (!night && now < (this.heard.get(b.id) ?? 0))
       )
         continue
       const d = dist(p, b)
@@ -348,7 +351,10 @@ export class Audio {
         range = d
       }
     }
-    if (nearest && !night) {
+    if (nearest && night) {
+      this.play('zombie', 0.95 - 0.026 * range, pan(p, nearest, yaw), 0.76 + Math.random() * 0.42)
+      this.growlAfter = now + 2.8 + Math.random() * 1.2
+    } else if (nearest) {
       this.play(voices[this.voiceIndex++ % voices.length], 1 - 0.052 * range, pan(p, nearest, yaw))
       this.heard.set(nearest.id, now + 23)
       this.voiceAfter = now + 4.5
