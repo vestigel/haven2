@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { LAUNCH_PIECES, gather, pullPart, rollBall } from '../src/shared/gravity.ts'
 import { Simulation } from '../src/shared/simulation.ts'
-import { idle, STEP, type SceneState } from '../src/shared/state.ts'
-import { bounds, parts, storey } from '../src/shared/map.ts'
+import { idle, RESPAWN, STEP, type SceneState } from '../src/shared/state.ts'
+import { bounds, ground, parts, storey } from '../src/shared/map.ts'
 import { dist } from '../src/shared/math.ts'
 import { shoot } from '../src/shared/weapons.ts'
 import { Group } from 'three'
@@ -177,6 +177,38 @@ test('rifle hits and explosions preserve cargo and its replicated size and count
     assert.equal(s.bodies.get(id)?.holder, ball.id)
     assert.ok(!view.bodies.has(id))
   }
+})
+
+test('gravity ball trampolines respawn after destruction or a room checkpoint', () => {
+  const { s, p, charge } = setup()
+  const ball = charge(1)
+  const id = ball.pieces![0]
+  const resumed = new Simulation(s.now, s.save())
+  s.leave(p.id)
+  for (const room of [s, resumed]) {
+    room.now += RESPAWN - 1
+    room.restore()
+    assert.ok(!room.bodies.has(id))
+    room.now++
+    room.restore()
+    const pad = room.bodies.get(id)!
+    assert.equal(pad?.kind, 'pad')
+    assert.ok(pad.hp > 0 && !pad.holder)
+    assert.equal(pad.y, ground(pad.x, pad.z) + pad.h / 2)
+  }
+})
+
+test('rooms missing trampolines recover their original population once', () => {
+  const s = new Simulation(1000)
+  const save = s.save()
+  const count = save.bodies.filter((b) => b.kind === 'pad').length
+  save.bodies = save.bodies.filter((b) => b.kind !== 'pad')
+  const resumed = new Simulation(s.now, save)
+  const room = new Simulation(s.now, resumed.save())
+  room.now += RESPAWN
+  for (let i = 0; i < count; i++) room.restore()
+  assert.equal([...room.bodies.values()].filter((b) => b.kind === 'pad').length, count)
+  assert.equal(room.replacements.length, 0)
 })
 
 test('disconnects and room checkpoints never strand objects in a gravity ball', () => {

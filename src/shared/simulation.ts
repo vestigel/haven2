@@ -108,6 +108,34 @@ const placements = [
   [-125, 26, 4, Math.PI / 2],
   [-6, -77, 6, Math.PI],
 ]
+
+const simulationSeed = 1003
+
+function randomPadSpot(rng: () => number) {
+  const x = -150 + rng() * 164
+  const z = -110 + rng() * 220
+  return Math.abs(x) > 8 && nearby(x, z, 2).size === 0 ? { x, z } : undefined
+}
+
+function padSpawns(rng: () => number) {
+  const spots = [
+    [13, -6],
+    [-9, 14],
+    [19, 12],
+    [-40, 41],
+    [-19, -36],
+    [-94, 18],
+    [20, 98],
+    [-149, -13],
+    [-118, 113],
+  ]
+  for (let i = 0; i < 9; i++) {
+    const spot = randomPadSpot(rng)
+    if (spot) spots.push([spot.x, spot.z])
+  }
+  return spots
+}
+
 export type Save = {
   version: number
   bodies: Body[]
@@ -150,7 +178,7 @@ export class Simulation implements SceneState {
   effects: Effect[] = []
   inputs = new Map<number, Input>()
   queuedFire = new Set<number>()
-  rng = random(1003)
+  rng = random(simulationSeed)
   now: number
   seq = 0
   distance = initialDistance
@@ -233,6 +261,11 @@ export class Simulation implements SceneState {
       if (save.version < 4) this.expandFleet()
       this.specialCars()
       this.populate(count)
+      // Older checkpoints discarded pads collected by balls. Include pending
+      // replacements so repeated reloads cannot duplicate them.
+      const pads = [...this.bodies.values(), ...this.replacements].filter((b) => b.kind === 'pad')
+      for (const [x, z] of padSpawns(random(simulationSeed)).slice(pads.length))
+        this.queueReplacement(body(++this.seq, 'pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8))
       const damaged = new Set<number>()
       for (const id of this.removed.keys()) if (parts[id].building >= 0) damaged.add(parts[id].building)
       for (const id of damaged) {
@@ -246,25 +279,7 @@ export class Simulation implements SceneState {
       const b = this.create('car', x, 0.74, z, 2, CAR_HEIGHT, 4.45, c)
       b.yaw = yaw
     }
-    for (const [x, z] of [
-      [13, -6],
-      [-9, 14],
-      [19, 12],
-      [-40, 41],
-      [-19, -36],
-      [-94, 18],
-      [20, 98],
-      [-149, -13],
-      [-118, 113],
-    ]) {
-      this.create('pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8)
-    }
-    for (let i = 0; i < 9; i++) {
-      const x = -150 + this.rng() * 164,
-        z = -110 + this.rng() * 220
-      if (Math.abs(x) > 8 && nearby(x, z, 2).size === 0)
-        this.create('pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8)
-    }
+    for (const [x, z] of padSpawns(this.rng)) this.create('pad', x, ground(x, z) + 0.21, z, 2.8, 0.42, 2.8)
     this.westCars()
     this.expandFleet()
     this.specialCars()
@@ -359,7 +374,7 @@ export class Simulation implements SceneState {
     }
   }
   queueReplacement(piece: Body, queue = this.replacements) {
-    if (isVehicle(piece) || (piece.kind === 'npc' && !piece.summonedFor))
+    if (isVehicle(piece) || piece.kind === 'pad' || (piece.kind === 'npc' && !piece.summonedFor))
       queue.push({ ...piece, holder: 0, hp: 0, until: this.now + RESPAWN })
   }
   save(): Save {
@@ -724,6 +739,11 @@ export class Simulation implements SceneState {
       if (b.kind === 'npc') {
         next = pedestrian(b.id, (start + i) % routes.length, this.rng() * 1.6 - 0.8)
         next.style = b.style
+      } else if (b.kind === 'pad') {
+        const spot = randomPadSpot(this.rng)
+        if (!spot) continue
+        const { x, z } = spot
+        next = body(b.id, 'pad', x, ground(x, z) + b.h / 2, z, b.w, b.h, b.d)
       } else if (circuits[b.source]) {
         next = trafficCar(b.id, b.source, (start + i) % 4, 0.1 + this.rng() * 0.8, b.style)
       } else {
