@@ -94,24 +94,47 @@ test('a fixed pivot turns a dive into an upswing, then a release carries speed t
   assert.ok(s.effects.some((e) => e.type === 'shot' && e.sound === 'rifle'))
 })
 
-test('a tap pulls to a fixed sky target, releases and falls before the landing cooldown', () => {
+test('releasing fire leaves the zipline with momentum and allows light midair steering', () => {
+  const { p, ticks } = street()
+  ticks(12, sky)
+  assert.equal(p.hook?.kind, 'zipline')
+  const { x, y, vx, z } = p
+  assert.ok(vx > 10 && p.vy > 0)
+  ticks(1, { ...sky, fire: false })
+  assert.equal(p.hook, undefined)
+  assert.ok(p.grappleFlight && !p.grounded && p.y < y && p.x > x)
+  assert.ok(p.vx > vx * 0.95 && p.vx < vx)
+  const released = p.vx
+  const beforeSteering = p.vz
+  ticks(6, { ...sky, fire: false, strafe: 1 })
+  assert.ok(p.vx < released && p.vx > released * 0.8)
+  assert.ok(p.z > z && p.vz > beforeSteering + 1 && p.vz < beforeSteering + 3)
+  assert.equal(p.grappleReadyAt, 0)
+})
+
+test('holding fire carries speed past the fixed ring and starts cooldown only on landing', () => {
   const { s, p, ticks } = street()
   const target = grappleTarget(s, p, sky.yaw, sky.pitch)
   assert.ok(target?.kind === 'zipline' && target.y > 40)
   ticks(1, sky)
   assert.deepEqual(p.hook, target)
-  ticks(8, { ...sky, fire: false, yaw: 0, pitch: -1, strafe: 1 })
+  ticks(8, { ...sky, yaw: 0, pitch: -1, strafe: 1 })
   assert.deepEqual(position(p.hook!), position(target))
   assert.ok(p.y > 8 && p.vy > 0 && !p.grounded)
+  const riding = p.vx
   for (let j = 0; p.hook && j < 70; j++) ticks(1)
   assert.equal(p.hook, undefined)
   assert.ok(dist(p, target) < 0.05 && p.grappleFlight)
   assert.equal(p.grappleReadyAt, 0)
-  ticks(4)
-  assert.ok(p.y < target.y && p.vy < 0)
+  const exit = p.vx
+  assert.ok(exit > riding * 0.9 && exit < riding * 1.1)
+  ticks(4, sky)
+  assert.ok(p.y < target.y && p.vy < 0 && p.x > target.x)
+  assert.ok(p.vx < exit && p.vx > exit * 0.9)
   for (let j = 0; !p.grounded && j < 120; j++) ticks(1)
   assert.ok(p.grounded && !p.grappleFlight)
   assert.equal(p.grappleReadyAt, s.now + 5000)
+  ticks(1, { ...sky, fire: false })
   ticks(1, sky)
   assert.equal(p.hook, undefined)
   assert.equal(s.stats.get(p.id)!.grappleShots, 1)

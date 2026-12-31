@@ -82,7 +82,7 @@ const hints = [
     ['E', 'Destroy'],
   ]),
   tips([
-    ['F', 'Zip to ring'],
+    ['Hold F', 'Zip to ring'],
     ['Hold F', 'Swing from diamond'],
     ['WASD', 'Steer'],
   ]),
@@ -251,7 +251,7 @@ export class Hud {
         '<p>Walk over a dropped token to target the nearest living opponent. Nightmare turns pedestrians into zombies. Black ice drains 5 HP per second. Shoot the laser robot to destroy it. After a kill it hunts another player, even you if you are the last one standing.</p>' +
         '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         '<p>In slot 6, a green diamond locks onto a roof edge or corner. Hold fire to swing, steer with movement and release on the upswing to fly.</p>' +
-        '<p>A cyan ring marks a zipline target. Fire once to zip up into the sky or down from a roof. You drop at the end of the line. You can fire again in midair. Landing starts a five-second cooldown for both modes.</p>' +
+        '<p>Hold fire to zip toward the cyan ring. Release early or ride to the end. You keep moving as you fall and can steer slightly or fire again in midair. Landing starts a five-second cooldown for both modes.</p>' +
         buttons(['Resume'])
       option(0, () => this.menu(''))
     } else if (tab === 'room') {
@@ -582,8 +582,8 @@ export class Hud {
       if (p.held) status = 'Launch object'
       else if (ride || p.ladder || p.grind) status = 'Grapple · Use on foot'
       else if (cooldown > 0) status = 'Grapple · ' + cooldown + 's'
-      else if (p.hook) status = p.hook.kind === 'zipline' ? 'Ziplining' : 'Release to fly'
-      else if (target) status = target.kind === 'zipline' ? 'Fire to zip' : 'Hold fire to swing'
+      else if (p.hook) status = p.hook.kind === 'zipline' ? 'Release to coast' : 'Release to fly'
+      else if (target) status = target.kind === 'zipline' ? 'Hold fire to zip' : 'Hold fire to swing'
       label('#weapon span', status)
     }
     const model = jet ? 'Jetstream' : isSpeedCar(ride) ? 'Comet' : ''

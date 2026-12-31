@@ -13,7 +13,7 @@ import { alertWitnesses, walk, routes, pedestrianCount, pedestrianSpawn } from '
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain, carSpacing } from './train.ts'
 import { destroyBall, rollBall } from './gravity.ts'
-import { finishGrappleStep, landGrapple, moveGrapple } from './grapple.ts'
+import { finishGrappleStep, landGrapple, moveGrapple, releaseGrapple } from './grapple.ts'
 import { grind, grindStarts, grindTarget, resolveGrinds } from './grind.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
 import {
@@ -880,9 +880,11 @@ export class Simulation implements SceneState {
     if (
       p.hook &&
       (p.weapon !== GRAPPLE ||
-        (p.hook.kind === 'edge' && (!i.fire || this.queuedFire.has(p.id) || this.removed.has(p.hook.part))))
+        !i.fire ||
+        this.queuedFire.has(p.id) ||
+        (p.hook.kind === 'edge' && this.removed.has(p.hook.part)))
     )
-      p.hook = undefined
+      releaseGrapple(p)
     if (climb(this, p, i, dt)) {
       landGrapple(p, this.now)
       this.queuedFire.delete(p.id)
@@ -929,7 +931,7 @@ export class Simulation implements SceneState {
       const wasGrounded = p.grounded
       const bounced = integrate(p, this, dt, () => false)
       if (bounced) this.fx('bounce', p)
-      if (p.grappleFlight) finishGrappleStep(p, this.now, wasGrounded, bounced)
+      if (p.grappleFlight) finishGrappleStep(p, this.now, wasGrounded, bounced, dt)
     }
     updateWeapon(this, p, i, dt)
     i.use = i.jump = i.drop = i.respawn = false

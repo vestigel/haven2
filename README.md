@@ -33,7 +33,7 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | Launch and boost the Jetstream | Hold Space | Hold Boost |
 | Climb, dive or steer in flight | W/S and A/D | Left stick |
 | Swing with the grapple gun in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
-| Zip to the cyan ring in slot 6 | Click or press F once | Tap the crosshair button |
+| Zip to the cyan ring in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
 | Select weapon | 1–6, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
@@ -70,9 +70,9 @@ Slot 5 deploys an attack drone. Face another player to select them and check the
 Slot 6 is the **grapple gun**. Use it on foot and watch the target near the crosshair.
 
 - **Green diamond** — Aim close to a roofline or building corner to lock onto the edge. Hold fire to swing and steer with WASD or the left stick. Release on the upswing to carry your speed into the air.
-- **Cyan ring** — Aim away from edges and fire once to zip straight to the ring. Aim up to gain height or down over a roof edge to descend. The line lets go automatically at the end and you fall.
+- **Cyan ring** — Aim away from edges and hold fire to zip toward the ring. Aim up to gain height or down over a roof edge to descend. Release fire to let go early or ride to the end. You keep your horizontal speed and gradually slow as you fall. Steer slightly with WASD or the left stick.
 
-Switch weapons to let go early or fire again in midair after the line releases. Landing starts a five-second cooldown for both modes. The timer appears on slot 6.
+Switching weapons also releases the line. You can fire again in midair. Landing starts a five-second cooldown for both modes. The timer appears on slot 6.
 
 Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. After 30 seconds, dead pedestrians return on a randomly chosen, unoccupied stretch of sidewalk at least 35 meters away. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 

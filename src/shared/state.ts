@@ -178,6 +178,8 @@ export type Body = Box & {
   cooldown: number
   hook?: Hook
   grappleFlight: boolean
+  // Server-only drag after letting go of a zipline.
+  ziplineCoast?: boolean
   grappleReadyAt: number
   target: number
   stun: number

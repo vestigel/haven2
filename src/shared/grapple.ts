@@ -7,6 +7,7 @@ import { trace } from './weapons.ts'
 const range = 80
 const reelSpeed = 29
 const zipSpeed = 42
+const zipDrag = 0.35
 const blocks = buildings.map((b) => {
   const h = b.floors * storey + 0.34
   return { ...b, h, y: b.base + h / 2 }
@@ -117,6 +118,7 @@ export function grappleTarget(s: SceneState, p: Body, yaw: number, pitch: number
 
 export function attach(p: Body, hook: Hook, i: Input) {
   p.hook = hook
+  p.ziplineCoast = false
   if (hook.kind === 'zipline') {
     p.vx = p.vy = p.vz = 0
     p.grappleFlight = true
@@ -145,10 +147,18 @@ export function attach(p: Body, hook: Hook, i: Input) {
   p.grappleFlight = true
 }
 
+export function releaseGrapple(p: Body) {
+  if (p.hook?.kind === 'zipline') {
+    p.ziplineCoast = true
+    p.vy = Math.min(0, p.vy)
+  }
+  p.hook = undefined
+}
+
 export function moveGrapple(p: Body, i: Input, dt: number) {
   const h = p.hook
   if (h?.kind === 'zipline') {
-    // Pull toward the fixed shot, even if the player turns or releases fire.
+    // Pull toward the fixed shot even if the player turns.
     // The normal movement solver still sweeps the body against solid scenery.
     h.length = dist(p, h)
     const rate = Math.min(zipSpeed / h.length, 1 / dt)
@@ -156,6 +166,11 @@ export function moveGrapple(p: Body, i: Input, dt: number) {
     p.vy = (h.y - p.y) * rate + GRAVITY * dt
     p.vz = (h.z - p.z) * rate
     return
+  }
+  if (p.ziplineCoast) {
+    const drag = Math.exp(-zipDrag * dt)
+    p.vx *= drag
+    p.vz *= drag
   }
   const dir = forward(i.yaw)
   const accel = ((p.hook ? 16 : 9) * dt) / Math.max(1, Math.hypot(i.move, i.strafe))
@@ -206,14 +221,22 @@ export function moveGrapple(p: Body, i: Input, dt: number) {
   }
 }
 
-export function finishGrappleStep(p: Body, now: number, wasGrounded: boolean, bounced: boolean) {
+export function finishGrappleStep(p: Body, now: number, wasGrounded: boolean, bounced: boolean, dt: number) {
   const h = p.hook
   if (h?.kind === 'zipline') {
     const remaining = dist(p, h)
     // Slide off the launch roof before counting ground contact as a landing.
     // Release at the endpoint or if a collision stops the pull.
     if (bounced) p.hook = undefined
-    else if (remaining < 0.05 || remaining >= h.length - 0.01 || (p.grounded && !wasGrounded)) {
+    else if (remaining < 0.05 && !p.grounded) {
+      // The last pull may cover only a fraction of a tick. Undo its speed
+      // limit without restoring any velocity lost to a collision.
+      const scale = h.length > 0 ? Math.max(1, (zipSpeed * dt) / h.length) : 1
+      p.vx *= scale
+      p.vz *= scale
+      p.vy *= scale
+      releaseGrapple(p)
+    } else if (remaining < 0.05 || remaining >= h.length - 0.01 || (p.grounded && !wasGrounded)) {
       p.hook = undefined
       p.vx = p.vy = p.vz = 0
     } else {
@@ -228,5 +251,6 @@ export function landGrapple(p: Body, now: number) {
   if (!p.grappleFlight) return
   p.hook = undefined
   p.grappleFlight = false
+  p.ziplineCoast = false
   p.grappleReadyAt = now + 5000
 }
