@@ -51,7 +51,9 @@ Look for the yellow trim above each entrance. Walk up the stairs and use the ais
 
 Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building.
 
-Ten towers around the city have 10 to 16 storeys. Look for the rounded glass corners on the north bank. Remove enough supports along one side and the storeys above tip toward the gap. Taking out all the supports at once drops the building straight down. Falling panels can hit people and vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
+Ten towers around the city have 10 to 16 storeys. Look for the rounded glass corners on the north bank. Remove enough supports along one side and the storeys above tip toward the gap. The tower splits into sections that can spin and collide on the way down. Take out all the supports at once and the sections drop mostly straight down. Falling panels can hit people and vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
+
+While a building is falling, use the rifle to shoot individual panels out of it. A rocket can blast a hole through several floors and knock the surviving sections off course. The gravity gun can catch a falling panel or collect it into a gravity ball.
 
 Buildings finish repairing one minute after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
 
@@ -156,7 +158,8 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Rail alignment and grades | `src/shared/railway.ts` |
 | Spawn positions, road traffic and nuke pickup | `src/shared/spawn.ts`, `src/shared/traffic.ts`, `src/shared/nuke.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
-| Structural support, falling panels, ladder access and repairs | `src/shared/structures.ts`, `src/shared/fall.ts`, `src/shared/restoration.ts` |
+| Structural support, ladder access and repairs | `src/shared/structures.ts`, `src/shared/restoration.ts` |
+| Rigid sections, falling panels and client prediction | `src/shared/collapsePhysics.ts`, `src/shared/fall.ts`, `src/client/falling.ts` |
 | Weapon targeting, firing, tire hits, object grabbing and stacking | `src/shared/weapons.ts` |
 | Grapple targeting, swings, ziplines, air steering and landing | `src/shared/grapple.ts` |
 | Gravity ball collection, rolling contacts and growth | `src/shared/gravity.ts`, `src/render/gravity.ts` |
@@ -178,7 +181,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 
 The simulation uses meters, seconds, Y up and yaw zero toward negative Z. Expiration timestamps use Unix milliseconds. The server runs physics at 30 Hz and sends changed entities at 15 Hz. Clients submit controls. The browser interpolates motion and solves visual ragdoll joints locally. Vehicles use a simplified wheel contact and traction model. Collision shapes approximate the meshes. Ragdoll limbs and debris particles may differ between clients.
 
-The server checks support only when parts change. Connected floors bridge small gaps. When a wall fails, the difference in support between opposite faces determines the direction of the fall. The server sends the panel IDs, direction, failure level and fall distance for each tipping section. The camera, renderer and server use the same panel positions. Intact distant buildings use simpler meshes. Distant vehicles and pedestrians share a draw call, and the renderer reuses scenery shadows between updates.
+The server checks support only when parts change. Connected floors bridge small gaps. When a wall fails, the difference in support between opposite faces determines the direction of the fall. The server uses cannon-es to simulate tipping sections and vertical tower collapses. Each rigid body carries a group of panels. Impacts can remove individual panels and change the group's velocity and spin. Small vertical drops use free fall. The server sends one transform and a list of surviving panel IDs per rigid section. The browser predicts motion between packets and uses the same transforms for rendering, camera collisions and aiming. Intact distant buildings use simpler meshes. Distant vehicles and pedestrians share a draw call, and the renderer reuses scenery shadows between updates.
 
 Static part IDs come from deterministic map generation. Preserve their order when updating a live map or migrate the saved state version in `Simulation`. When adding a replicated field update the encoder and decoder together and cover it in the replication tests.
 

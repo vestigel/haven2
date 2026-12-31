@@ -17,6 +17,7 @@
     "@fontsource/anton": "^5.3.1",
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
+    "cannon-es": "^0.20.0",
     "three": "^0.180.0"
   },
   "devDependencies": {

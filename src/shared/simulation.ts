@@ -7,6 +7,7 @@ import { cancelStrike, hideNuke, levelBuildings, updateNuke } from './nuke.ts'
 import { dropPower, expirePowers, frozenStep, updatePowers } from './powerups.ts'
 import { detach, followBomb } from './bombs.ts'
 import { inTunnel, onStairs, opening, tunnel } from './subway.ts'
+import { CollapsePhysics } from './collapsePhysics.ts'
 import { collapse, dropPanels, climb } from './structures.ts'
 import { panelPose, strikeTime, type Topple } from './fall.ts'
 import { alertWitnesses, walk, routes, pedestrianCount, pedestrianSpawn } from './pedestrians.ts'
@@ -167,6 +168,7 @@ export class Simulation implements SceneState {
   replacements: Body[] = []
   removed = new Map<number, number>()
   falling = new Map<number, number>()
+  collapsePhysics = new CollapsePhysics()
   toppling = new Map<number, Topple>()
   rising = new Map<number, Box>()
   covers: number[] = []
@@ -563,6 +565,8 @@ export class Simulation implements SceneState {
     this.damageOwners.clear()
   }
   stopFall(id: number) {
+    const tip = this.toppling.get(id)
+    if (tip) this.collapsePhysics.remove(tip)
     this.falling.delete(id)
     this.toppling.delete(id)
     this.fallOwners.delete(id)
@@ -702,14 +706,22 @@ export class Simulation implements SceneState {
       const p = parts[id]
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
     }
+    this.resolveSupport()
     for (const [id, drop] of this.falling) {
-      const pose = panelPose(parts[id], drop, this.toppling.get(id))
-      if (dist(at, pose) < radius * 0.91) {
+      const tip = this.toppling.get(id)
+      const pose = panelPose(parts[id], drop, tip)
+      const d = dist(at, pose)
+      // The pressure wave reaches past the hole and twists the surviving
+      // section about the actual impact, even on a glancing hit.
+      if (tip && d < radius * 1.6) {
+        const strength = (30 * damage * (1 - d / (radius * 1.6))) / Math.max(1, d)
+        this.collapsePhysics.impulse(tip, pose, add(pose, at, -1), strength)
+      }
+      if (d < radius * 0.91) {
         this.stopFall(id)
         if (this.effects.length < 80) this.fx('debris', pose)
       }
     }
-    this.resolveSupport()
     const targets = [...this.bodies.values()].filter(
       (b) => !b.pieces && (!b.holder || (b.kind === 'block' && !ballHolding(this, b))),
     )
@@ -969,8 +981,10 @@ export class Simulation implements SceneState {
         if (this.falling.size) {
           const end = { ...b, x: b.x + b.vx * dt, y: b.y + b.vy * dt, z: b.z + b.vz * dt }
           for (const [id, drop] of this.falling) {
-            const pose = panelPose(parts[id], drop, this.toppling.get(id))
-            impact = Math.min(impact, strikeTime(b, end, pose))
+            const tip = this.toppling.get(id)
+            const pose = panelPose(parts[id], drop, tip)
+            const start = tip ? panelPose(parts[id], drop, this.collapsePhysics.previous(tip)) : pose
+            impact = Math.min(impact, strikeTime(b, end, start, pose))
           }
         }
         for (let slice = 0; slice < slices; slice++) {

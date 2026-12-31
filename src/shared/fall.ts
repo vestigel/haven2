@@ -1,19 +1,109 @@
-import { buildings, ground, nearby, storey, type Part } from './map.ts'
-import { rayBox, type Box } from './math.ts'
+import { buildings, ground, nearby, parts, storey, type Part } from './map.ts'
+import { add, rayBox, type Box, type Point } from './math.ts'
 import type { SceneState } from './state.ts'
 
-// Unit vector toward the failed face and the storey where the span broke free.
-export type Topple = { x: number; z: number; level: number }
+// The server sends one rigid transform per section. Positions in the
+// intact building are relative to origin, positions in flight to center.
+export type Motion = {
+  origin: Point
+  center: Point
+  rotation: Point & { w: number }
+  velocity: Point
+  spin: Point
+}
+export type Topple = { x: number; z: number; level: number; motion?: Motion }
 
 export function advanceDrop(drop: number, dt: number) {
   return (Math.sqrt(drop) + Math.sqrt(19 / 2) * dt) ** 2
 }
 
-// The same transform drives the instanced meshes, camera and server contacts.
-// Drop is the free-fall distance (½gt²), shared by all panels in a span.
-export function panelPose(p: Part, drop: number, tip?: Topple) {
-  if (!tip) return { x: p.x, y: p.y - drop, z: p.z, w: p.w, h: p.h, d: p.d, angle: 0 }
+// Columns of the quaternion's rotation matrix, shared by all panels in a
+// section. Its transpose takes a weapon ray back to the intact building.
+const bases = new WeakMap<Motion, Point[]>()
+function basis(m: Motion) {
+  let axes = bases.get(m)
+  if (!axes) {
+    const { x, y, z, w } = m.rotation
+    axes = [
+      { x: 1 - 2 * (y * y + z * z), y: 2 * (x * y + w * z), z: 2 * (x * z - w * y) },
+      { x: 2 * (x * y - w * z), y: 1 - 2 * (x * x + z * z), z: 2 * (y * z + w * x) },
+      { x: 2 * (x * z + w * y), y: 2 * (y * z - w * x), z: 1 - 2 * (x * x + y * y) },
+    ]
+    bases.set(m, axes)
+  }
+  return axes
+}
 
+function sectionPose(p: Part, m: Motion) {
+  const [a, b, c] = basis(m)
+  const x = p.x - m.origin.x,
+    y = p.y - m.origin.y,
+    z = p.z - m.origin.z
+  return {
+    x: m.center.x + a.x * x + b.x * y + c.x * z,
+    y: m.center.y + a.y * x + b.y * y + c.y * z,
+    z: m.center.z + a.z * x + b.z * y + c.z * z,
+    w: Math.abs(a.x) * p.w + Math.abs(b.x) * p.h + Math.abs(c.x) * p.d,
+    h: Math.abs(a.y) * p.w + Math.abs(b.y) * p.h + Math.abs(c.y) * p.d,
+    d: Math.abs(a.z) * p.w + Math.abs(b.z) * p.h + Math.abs(c.z) * p.d,
+    angle: 0,
+  }
+}
+
+// Small unsupported pieces tumble around their own center as they drop.
+function looseAngle(p: Part, drop: number) {
+  return Math.min(0.65, drop * 0.09) * Math.sin(p.id * 19)
+}
+
+export function fallingHit(s: SceneState, eye: Point, front: Point, limit: number) {
+  if (!s.falling?.size) return
+  const rays = new Map<Motion, { from: Point; dir: Point }>()
+  let hit: Part | undefined
+  for (const [id, drop] of s.falling) {
+    const p = parts[id]
+    const tip = s.toppling?.get(id)
+    const m = tip?.motion
+    let t: number
+    if (m) {
+      let ray = rays.get(m)
+      if (!ray) {
+        const [a, b, c] = basis(m)
+        const local = (v: Point) => ({
+          x: v.x * a.x + v.y * a.y + v.z * a.z,
+          y: v.x * b.x + v.y * b.y + v.z * b.z,
+          z: v.x * c.x + v.y * c.y + v.z * c.z,
+        })
+        ray = { from: add(m.origin, local(add(eye, m.center, -1))), dir: local(front) }
+        rays.set(m, ray)
+      }
+      t = rayBox(ray.from, ray.dir, p, limit)
+    } else if (!tip) {
+      const angle = looseAngle(p, drop)
+      const cos = Math.cos(angle),
+        sin = Math.sin(angle)
+      const local = ({ x, y, z }: Point) => ({ x: x * cos + y * sin, y: y * cos - x * sin, z })
+      const offset = add(eye, p, -1)
+      offset.y += drop
+      t = rayBox(add(p, local(offset)), local(front), p, limit)
+    } else t = rayBox(eye, front, panelPose(p, drop, tip), limit)
+    if (t < limit) {
+      hit = p
+      limit = t
+    }
+  }
+  if (hit) return { part: hit, distance: limit }
+}
+
+export function panelPose(p: Part, drop: number, tip?: Topple) {
+  if (tip?.motion) return sectionPose(p, tip.motion)
+  if (!tip) {
+    const angle = looseAngle(p, drop)
+    const c = Math.cos(angle),
+      s = Math.abs(Math.sin(angle))
+    return { x: p.x, y: p.y - drop, z: p.z, w: c * p.w + s * p.h, h: s * p.w + c * p.h, d: p.d, angle }
+  }
+
+  // Older rooms only send an axis and drop distance during a rollout.
   const b = buildings[p.building]
   const { x, z, level } = tip
   const base = b.base + level * storey

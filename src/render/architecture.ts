@@ -229,6 +229,7 @@ export function architecture(scene: T.Scene, low: boolean) {
   const old = new Set<number>()
   const fallingPose = new T.Matrix4()
   const axis = new T.Vector3()
+  const rotation = new T.Quaternion()
   const moving = new Set<T.InstancedMesh>()
   const damaged = new Set<number>()
   const dropping = new Set<number>()
@@ -298,10 +299,11 @@ export function architecture(scene: T.Scene, low: boolean) {
         const tip = state.toppling?.get(id)
         const panel = panelPose(parts[id], drop, tip)
         if (tip) {
-          fallingPose.makeRotationAxis(axis.set(tip.z, 0, -tip.x), panel.angle)
+          if (tip.motion) fallingPose.makeRotationFromQuaternion(rotation.copy(tip.motion.rotation))
+          else fallingPose.makeRotationAxis(axis.set(tip.z, 0, -tip.x), panel.angle)
           m.frustumCulled = false
           moving.add(m)
-        } else fallingPose.makeRotationZ(Math.min(0.65, drop * 0.09) * Math.sin(id * 19))
+        } else fallingPose.makeRotationZ(panel.angle)
         fallingPose.multiply(pose).setPosition(panel.x, panel.y, panel.z)
         m.setMatrixAt(i, fallingPose)
         m.instanceMatrix.needsUpdate = true

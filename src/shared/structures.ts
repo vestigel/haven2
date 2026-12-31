@@ -114,7 +114,8 @@ function support(id: number, removed: Map<number, number>) {
     if (level === buildings[id].floors) break
     const result = checkWalls(id, level, walls, load[level + 1])
     if (result.failed) {
-      tip = result.tip
+      // Towers also fracture when the supports give way evenly.
+      tip = result.tip ?? (b.floors >= 10 ? { x: 0, z: 0, level } : undefined)
       // Keep the sound lower floors and the remaining wall stubs in place.
       loose.push(...active.filter((p) => p.level > level))
       decks.push([])
@@ -157,8 +158,8 @@ export function collapse(sim: Simulation, id: number, loading = false) {
     if (loading) continue
     sim.falling.set(p.id, 0)
     sim.fallOwners.set(p.id, sim.damageOwners.get(id) ?? 0)
-    if (tip && p.level > tip.level) sim.toppling.set(p.id, tip)
   }
+  if (tip && !loading && loose.length) sim.collapsePhysics.release(loose, tip, sim.now, sim.toppling)
 }
 
 function impactDust(sim: Simulation, building: number, at: Point) {
@@ -180,6 +181,7 @@ function cells(box: Box, visit: (key: number) => void) {
 
 export function dropPanels(sim: Simulation, dt: number) {
   if (!sim.falling.size) return
+  sim.collapsePhysics.step(dt)
   const grid = new Map<number, Target[]>()
   function insert(target: Target) {
     cells(target.box, (key) => {
@@ -197,7 +199,7 @@ export function dropPanels(sim: Simulation, dt: number) {
     const p = parts[id]
     const next = advanceDrop(drop, dt)
     const tip = sim.toppling.get(id)
-    const before = panelPose(p, drop, tip)
+    const before = panelPose(p, drop, tip && sim.collapsePhysics.previous(tip))
     const after = panelPose(p, next, tip)
     const path = sweptBox(before, after)
     const hit = tip && struckPanel(sim, p, before, after, path)
@@ -205,6 +207,7 @@ export function dropPanels(sim: Simulation, dt: number) {
       // Both panels shatter. Check the struck building's support after this
       // batch of impacts, retaining credit for the original damage.
       sim.breakPart(hit, 'crush', sim.fallOwners.get(id))
+      if (tip.motion) sim.collapsePhysics.impulse(tip, after, tip.motion.velocity, -0.5)
       sim.stopFall(id)
       continue
     }
@@ -234,10 +237,13 @@ export function dropPanels(sim: Simulation, dt: number) {
       sim.falling.set(id, next)
       if (multiple) insert({ panel: p, box: path, before, after })
     } else {
+      if (tip?.motion && tip.motion.velocity.y < 0)
+        sim.collapsePhysics.impulse(tip, after, { x: 0, y: -tip.motion.velocity.y * 0.35, z: 0 })
       sim.stopFall(id)
       const at = { x: after.x, y: base, z: after.z }
       if (p.y - p.h / 2 - base > 0.4) impactDust(sim, p.building, at)
-      if (id % 4 === 0 && sim.effects.length < 80) sim.fx('debris', { ...at, y: base + 0.2 })
+      // Leave room for midair strikes during a burst of ground impacts.
+      if (id % 4 === 0 && sim.effects.length < 60) sim.fx('debris', { ...at, y: base + 0.2 })
     }
   }
 }

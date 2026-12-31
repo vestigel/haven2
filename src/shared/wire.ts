@@ -57,8 +57,28 @@ function row(b: Body) {
 }
 type Schema = [number, Body['kind'], number, number, number, number, number, string]
 type FallingSpan = { tip: Topple; drop: number; ids: number[] }
-// During a rollout the shared room can still be serving v2. The only v3
-// additions are optional drops and powers. Both require the exact same map.
+
+// Keep quaternion precision high enough for the far corners of a section.
+// Copy all mutable state so later impulses cannot change an earlier packet.
+function snapshotTip(tip: Topple): Topple {
+  const m = tip.motion
+  if (!m) return tip
+  const vector = ({ x, y, z }: typeof m.center) => ({ x: round(x), y: round(y), z: round(z) })
+  const { x, y, z, w } = m.rotation
+  const unit = (v: number) => Math.round(v * 100000) / 100000
+  return {
+    ...tip,
+    motion: {
+      origin: m.origin,
+      center: vector(m.center),
+      velocity: vector(m.velocity),
+      spin: vector(m.spin),
+      rotation: { x: unit(x), y: unit(y), z: unit(z), w: unit(w) },
+    },
+  }
+}
+// During rollout a room may omit section motion, drops or powers.
+// Both versions still require the exact same map.
 const cityLayout = [parts.length, ...buildings.map((b) => b.floors)].join('/')
 export const layout = 'v3/' + cityLayout
 export function compatibleLayout(value?: string) {
@@ -126,7 +146,7 @@ export class Encoder {
     if (full || clouds !== this.cloudKey) packet.clouds = sim.clouds.slice()
     this.cloudKey = clouds
     if (sim.falling.size || this.wasFalling || full) {
-      // A whole tower shares one axis and clock, even on a mid-fall join.
+      // Share each transform across its surviving panels, including on mid-fall joins.
       packet.falling = []
       const groups = new Map<Topple, FallingSpan>()
       for (const [id, d] of sim.falling) {
@@ -135,7 +155,7 @@ export class Encoder {
         else {
           const group = groups.get(tip)
           if (group) group.ids.push(id)
-          else groups.set(tip, { tip, drop: round(d), ids: [id] })
+          else groups.set(tip, { tip: snapshotTip(tip), drop: round(d), ids: [id] })
         }
       }
       if (groups.size) packet.toppling = [...groups.values()]

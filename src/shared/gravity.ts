@@ -1,5 +1,6 @@
+import { panelPose } from './fall.ts'
 import { buildings, nearby, parts, surface, type Part } from './map.ts'
-import { add, forward, position, rayBox, touchesSphere } from './math.ts'
+import { add, forward, position, rayBox, touchesSphere, type Point } from './math.ts'
 import { contain, impulse } from './physics.ts'
 import { hitbox, isVehicle, type Body, type SceneState } from './state.ts'
 import { derail } from './train.ts'
@@ -13,8 +14,11 @@ const speed = 48
 
 export function pullPart(sim: Simulation, source: Part, owner: number) {
   const part = parts[source.id]
-  sim.breakPart(part, 'grab', owner)
-  const b = sim.create('block', part.x, part.y, part.z, part.w, part.h, part.d, part.style)
+  const drop = sim.falling.get(part.id)
+  const at = drop === undefined ? part : panelPose(part, drop, sim.toppling.get(part.id))
+  if (drop === undefined) sim.breakPart(part, 'grab', owner)
+  else sim.stopFall(part.id)
+  const b = sim.create('block', at.x, at.y, at.z, part.w, part.h, part.d, part.style)
   b.source = part.id
   if (part.building < 0) b.until = sim.removed.get(part.id)!
   return b
@@ -69,10 +73,10 @@ export function gather(sim: Simulation, p: Body) {
 
   const aim = forward(p.yaw, p.pitch)
   const candidates: { item: Body | Part; score: number }[] = []
-  const consider = (item: Body | Part, penalty = 0) => {
-    const dx = item.x - p.x,
-      dy = item.y - p.y - 0.6,
-      dz = item.z - p.z
+  const consider = (item: Body | Part, penalty = 0, at: Point = item) => {
+    const dx = at.x - p.x,
+      dy = at.y - p.y - 0.6,
+      dz = at.z - p.z
     const ahead = dx * aim.x + dy * aim.y + dz * aim.z
     const d2 = dx * dx + dy * dy + dz * dz
     if (ahead <= 0 || d2 > GRAB_RANGE ** 2 || d2 - ahead ** 2 > (3 + ahead * 0.55) ** 2) return
@@ -85,6 +89,10 @@ export function gather(sim: Simulation, p: Body) {
     const part = parts[id]
     // Strip the facade before pulling the floors out from under the player.
     consider(part, part.kind === 'floor' || part.kind === 'roof' ? 200 : 0)
+  }
+  for (const [id, drop] of sim.falling) {
+    const part = parts[id]
+    consider(part, 0, panelPose(part, drop, sim.toppling.get(id)))
   }
   if (!candidates.length) return
   candidates.sort((a, b) => a.score - b.score)
@@ -173,6 +181,10 @@ function impact(sim: Simulation, ball: Body, contacts?: readonly Body[]) {
   for (const part of nearby(ball.x, ball.z, r, ball.y, r)) {
     if (sim.removed.has(part.id) || !touchesSphere(ball, part)) continue
     attach(ball, pullPart(sim, part, ball.owner))
+  }
+  for (const [id, drop] of sim.falling) {
+    if (touchesSphere(ball, panelPose(parts[id], drop, sim.toppling.get(id))))
+      attach(ball, pullPart(sim, parts[id], ball.owner))
   }
   for (const b of contacts ?? sim.bodies.values()) {
     if (b === ball || b.holder || Math.abs(b.x - ball.x) > ball.w / 2 + 7) continue

@@ -1,3 +1,4 @@
+import { fallingHit } from './fall.ts'
 import { alertWitnesses } from './pedestrians.ts'
 import { aimBall, gather, GRAB_RANGE, LAUNCH_PIECES, pullPart, releaseBall, unlinkPiece } from './gravity.ts'
 import { detach } from './bombs.ts'
@@ -76,6 +77,12 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
         object = undefined
       }
     }
+  }
+  const falling = fallingHit(sim, eye, front, distance)
+  if (falling) {
+    distance = falling.distance
+    part = falling.part
+    object = undefined
   }
   return { point: add(eye, front, distance), object, part }
 }
@@ -353,7 +360,12 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
       sim.hurt(object, bulletDamage(object, 24), p.id)
       if (object.kind === 'npc') impulse(object, yaw, 6, 3)
     }
-    if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part, 'bullet')
+    if (part && sim.falling.has(part.id)) {
+      const tip = sim.toppling.get(part.id)
+      if (tip) sim.collapsePhysics.impulse(tip, point, forward(yaw, pitch), 12)
+      sim.stopFall(part.id)
+      sim.fx('debris', point)
+    } else if (part && sim.rng() < (part.kind === 'crate' ? 0.55 : 0.19)) sim.breakPart(part, 'bullet')
     if (object || part)
       sim.fx(
         'hit',
