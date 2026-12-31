@@ -25,7 +25,6 @@ export class Controls {
       this.keys.add(action)
       if (action === 'jump') i.jump = true
       if (action === 'use') i.use = true
-      if (action === 'drop') i.drop = true
       if (action === 'detonate') i.detonate = true
       if (action === 'fire') {
         i.fire = true

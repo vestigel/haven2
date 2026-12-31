@@ -73,9 +73,9 @@ function run(now: number) {
   const i = controls.frame(dt, before ? server.scene.bodies.get(before.ride) : undefined, before)
   if (controls.firstFire) {
     server.send({ ...i, fire: true })
-    i.use = i.jump = i.drop = i.respawn = i.detonate = false
+    i.use = i.jump = i.respawn = i.detonate = false
     controls.firstFire = false
-  } else if (i.use || i.jump || i.drop || i.respawn || i.detonate) server.send(i)
+  } else if (i.use || i.jump || i.respawn || i.detonate) server.send(i)
   const p = server.frame(dt, i)
   if (!p) hud.waiting()
   else {

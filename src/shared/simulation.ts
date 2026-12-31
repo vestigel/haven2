@@ -523,7 +523,7 @@ export class Simulation implements SceneState {
     const old = this.inputs.get(id)
     if (!old) return
     if (i.fire && !old.fire) this.queuedFire.add(id)
-    for (const k of ['jump', 'use', 'drop', 'respawn', 'detonate'] as const) i[k] ||= old[k]
+    for (const k of ['jump', 'use', 'respawn', 'detonate'] as const) i[k] ||= old[k]
     this.inputs.set(id, i)
   }
   clearBombs(owner: number, detonate: boolean) {
@@ -910,14 +910,13 @@ export class Simulation implements SceneState {
     if (climb(this, p, i, dt)) {
       landGrapple(p, this.now)
       this.queuedFire.delete(p.id)
-      i.use = i.jump = i.drop = i.respawn = false
+      i.use = i.jump = i.respawn = false
       return
     }
     // A jump and a hand press can arrive together. Only a fresh jump exits.
     const jumpOff = p.grind && i.jump
     if (i.use) this.interact(p)
     if (p.held) p.hook = undefined
-    if (i.drop) release(this, p, false)
     const ride = this.bodies.get(p.ride)
     if (isTank(ride)) p.weapon = 2
     if (jumpOff) {
@@ -956,7 +955,7 @@ export class Simulation implements SceneState {
       if (p.grappleFlight) finishGrappleStep(p, this.now, wasGrounded, bounced, dt)
     }
     updateWeapon(this, p, i, dt)
-    i.use = i.jump = i.drop = i.respawn = false
+    i.use = i.jump = i.respawn = false
   }
   step(dt = STEP, now = this.now + dt * 1000) {
     this.now = now

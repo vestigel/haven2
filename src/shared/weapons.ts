@@ -272,7 +272,7 @@ export function updateWeapon(sim: Simulation, p: Body, i: Input, dt: number) {
     if (p.weapon === GRAPPLE) {
       if (fired) shoot(sim, p, i)
     } else if ((fired || (i.fire && p.weapon !== 5)) && p.cooldown <= 0) shoot(sim, p, i)
-  } else if (i.use || i.drop || i.respawn) gravityPress.set(p, 'wait')
+  } else if (i.use || i.respawn) gravityPress.set(p, 'wait')
   else if ((fired || i.fire) && p.cooldown <= 0) {
     const press = gravityPress.get(p)
     if (press === 'gather' || held?.pieces) {

@@ -86,7 +86,6 @@ export type Input = {
   detonate: boolean
   jump: boolean
   use: boolean
-  drop: boolean
   sprint: boolean
   brake: boolean
   respawn: boolean
@@ -101,7 +100,6 @@ export const idle = (): Input => ({
   detonate: false,
   jump: false,
   use: false,
-  drop: false,
   sprint: false,
   brake: false,
   respawn: false,
@@ -120,7 +118,6 @@ export function parseInput(data: unknown): Input | null {
     detonate: i.detonate === true,
     jump: !!i.jump,
     use: !!i.use,
-    drop: !!i.drop,
     sprint: !!i.sprint,
     brake: !!i.brake,
     respawn: !!i.respawn,

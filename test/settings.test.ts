@@ -13,7 +13,7 @@ test('every action can be rebound, including letters already used by gameplay', 
     assert.equal(actionFor(keys, original), undefined)
     assert.equal(bindKey(keys, action, original), '')
   }
-  for (const code of ['KeyW', 'KeyF', 'KeyR', 'KeyE', 'KeyQ', 'KeyM', 'Space', 'ArrowUp', 'Digit6']) {
+  for (const code of ['KeyW', 'KeyF', 'KeyR', 'KeyE', 'KeyM', 'Space', 'ArrowUp', 'Digit6']) {
     const previous = actionFor(keys, code)!
     const old = keys.weapon1
     assert.equal(bindKey(keys, 'weapon1', code), '')
@@ -24,6 +24,17 @@ test('every action can be rebound, including letters already used by gameplay', 
   assert.equal(bindKey(keys, 'weapon2', 'ShiftLeft'), '')
   assert.equal(actionFor(keys, 'ShiftRight'), 'weapon2')
   assert.equal(actionFor(keys, 'Digit2'), 'sprint')
+})
+
+test('retiring Drop frees Q and preserves other custom bindings from older cookies', () => {
+  const { keys } = defaultSettings()
+  assert.equal(actionFor(keys, 'KeyQ'), undefined)
+  assert.equal(bindKey(keys, 'weapon1', 'KeyQ'), '')
+  const saved = parseSettings(cookie({ keys: { ...keys, drop: 'Digit1' } }))
+  assert.equal(actionFor(saved.keys, 'KeyQ'), 'weapon1')
+  assert.equal(actionFor(saved.keys, 'Digit1'), undefined)
+  assert.equal('drop' in saved.keys, false)
+  assert.equal(saved.keys.use, 'KeyE')
 })
 
 test('invalid bindings and Escape conflicts leave controls intact', () => {

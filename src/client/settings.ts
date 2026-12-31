@@ -21,7 +21,6 @@ export const groups = {
   Actions: [
     ['fire', 'Fire', 'KeyF'],
     ['use', 'Interact', 'KeyE'],
-    ['drop', 'Drop', 'KeyQ'],
     ['detonate', 'Detonate', 'KeyR'],
     ['map', 'City map', 'KeyM'],
     ['menu', 'Game menu', 'Escape'],

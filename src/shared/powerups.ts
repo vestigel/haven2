@@ -63,7 +63,7 @@ function freeze(s: Simulation, p: Body, power: Power) {
 
 export function frozenStep(s: Simulation, p: Body, i: Input, dt: number, power: Power) {
   s.queuedFire.delete(p.id)
-  i.jump = i.use = i.drop = i.respawn = false
+  i.jump = i.use = i.respawn = false
   p.vx = p.vz = 0
   p.vy = Math.min(0, p.vy)
   integrate(p, s, dt, () => false)

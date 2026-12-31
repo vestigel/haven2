@@ -145,7 +145,7 @@ export class Connection {
     if (this.socket?.readyState !== WebSocket.OPEN || this.status !== 'Online') return
     const last = this.lastInput
     const now = performance.now()
-    if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.drop && !i.respawn && !i.detonate) {
+    if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.respawn && !i.detonate) {
       let changed = false
       for (const key in i) {
         const field = key as keyof Input
@@ -159,7 +159,7 @@ export class Connection {
     this.socket.send(JSON.stringify(i))
     this.lastSend = now
     this.lastInput = { ...i }
-    i.use = i.jump = i.drop = i.respawn = i.detonate = false
+    i.use = i.jump = i.respawn = i.detonate = false
   }
   frame(dt: number, i: Input) {
     // Direction changes should reach the next physics tick. Keep ordinary
