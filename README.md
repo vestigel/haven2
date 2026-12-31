@@ -6,9 +6,11 @@
 
 When a new release goes live, Haven 2 stops play and shows **Refresh to play**. Refreshing rejoins the shared city.
 
-## Mouse and sound
+## Settings and sound
 
 Click once in the world to capture the mouse. Move the mouse to turn the camera, with the crosshair fixed in the center. Click again to fire. Press **Esc** to release the mouse and use the menus. Moving with WASD or turning with the arrow keys hides the pointer even without mouse capture. Browsers without pointer lock support still accept ordinary mouse motion and the arrow keys.
+
+Open **Game menu → Settings** to adjust how quickly the camera turns. On a computer, select a weapon and press a letter or number to change its shortcut. Choosing another weapon’s key swaps their shortcuts. Use **Save & resume** to keep these preferences in a separate browser cookie for one year. Closing the panel discards changes.
 
 Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, vehicle sounds and voices use recordings from Port Haven. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. Use the speaker icon to mute all game sounds. See [audio sources and license notes](public/audio/CREDITS.txt).
 
@@ -34,10 +36,10 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | Climb, dive or steer in flight | W/S and A/D | Left stick |
 | Swing with the grapple gun in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
 | Zip to the cyan ring in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
-| Select weapon | 1–6, scroll or click a slot | Tap a slot |
+| Select weapon | 1–6 by default, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
-| Controls, players or respawn | Esc or menu button | Menu button |
+| Settings, players or respawn | Esc or menu button | Menu button |
 
 Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
 

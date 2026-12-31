@@ -1,9 +1,13 @@
 import { angle, clamp } from '../shared/math.ts'
 import { isVehicle, isRocketCar, isTank, idle, weapons, type Body } from '../shared/state.ts'
+import { parseSettings } from './settings.ts'
+
 export const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
+export const desktop = !touch || matchMedia('(pointer:fine)').matches
 const motionKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 export class Controls {
   canvas: HTMLCanvasElement
+  settings = parseSettings(document.cookie)
   state = idle()
   keys = new Set<string>()
   look = 0
@@ -23,18 +27,18 @@ export class Controls {
         i.fire = true
         this.firstFire = true
       }
-      if (!this.weaponsLocked && /^Digit[1-9]$/.test(code) && Number(code.at(-1)) <= weapons.length)
-        i.weapon = Number(code.at(-1))
+      const slot = this.settings.weaponKeys.indexOf(code)
+      if (!this.weaponsLocked && slot >= 0) i.weapon = slot + 1
     }
-    const aim = (dx: number, dy: number) => {
-      i.yaw += dx * 0.0042
-      i.pitch = clamp(i.pitch - dy * 0.0036, -1.31, 1.2)
+    const aim = (dx: number, dy: number, scale: number) => {
+      i.yaw += dx * 0.0021 * scale
+      i.pitch = clamp(i.pitch - dy * 0.0018 * scale, -1.31, 1.2)
       this.look = performance.now()
     }
     const touchScale = () => Math.max(1, window.visualViewport?.scale ?? 1)
     const swipe = (e: PointerEvent, p: { x: number; y: number }) => {
-      const scale = touchScale()
-      aim((e.clientX - p.x) * scale, (e.clientY - p.y) * scale)
+      // A thumb covers a much shorter distance than a mouse for the same turn.
+      aim(e.clientX - p.x, e.clientY - p.y, (4 * touchScale() * this.settings.touch) / 100)
       p.x = e.clientX
       p.y = e.clientY
     }
@@ -98,7 +102,7 @@ export class Controls {
           ?.firesTouchEvents
       )
         return
-      if (e.movementX || e.movementY) aim(e.movementX, e.movementY)
+      if (e.movementX || e.movementY) aim(e.movementX, e.movementY, this.settings.mouse / 100)
     })
     canvas.addEventListener('pointerdown', (e) => {
       if (this.paused) return

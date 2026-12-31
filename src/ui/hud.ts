@@ -25,7 +25,9 @@ import {
 import { armedBombs, opponentVisible } from '../shared/weapons.ts'
 import { obscured } from '../render/clouds.ts'
 import { streetTexture } from '../render/landscape.ts'
-import { touch, type Controls } from '../client/input.ts'
+import { keyLabel, saveSettings } from '../client/settings.ts'
+import { showSettings } from './settings.ts'
+import { desktop, touch, type Controls } from '../client/input.ts'
 import { nickname, saveNickname, type Connection } from '../client/connection.ts'
 import { icon, weaponIcon } from './icons.ts'
 
@@ -106,6 +108,7 @@ export class Hud {
     this.controls = controls
     this.server = server
     document.body.classList.toggle('touch', touch)
+    document.body.classList.toggle('desktop', desktop)
     document
       .querySelectorAll<HTMLElement>('[data-icon]')
       .forEach((e) => (e.innerHTML = icon(e.dataset.icon!)))
@@ -117,7 +120,7 @@ export class Hud {
           '" title="' +
           w +
           '"><span>' +
-          (i + 1) +
+          keyLabel(controls.settings.weaponKeys[i]) +
           '</span>' +
           weaponIcon(i) +
           '</button>',
@@ -193,10 +196,13 @@ export class Hud {
     this.tab = tab
     if (!dialog.open) dialog.showModal()
     $('h1').textContent = (
-      { join: 'Haven 2', room: 'Multiplayer', map: 'City map', help: 'Controls', pause: 'Haven 2' } as Record<
-        string,
-        string
-      >
+      {
+        join: 'Haven 2',
+        room: 'Multiplayer',
+        map: 'City map',
+        settings: 'Settings',
+        pause: 'Haven 2',
+      } as Record<string, string>
     )[tab]
     const option = (i: number, cb: () => void) => ($('#option' + i).onclick = cb)
     if (tab === 'join') {
@@ -210,49 +216,24 @@ export class Hud {
         if (e.key === 'Enter' && !e.isComposing) this.menu('')
       }
     } else if (tab === 'pause') {
-      body.innerHTML = buttons(['Resume', 'Controls', 'Multiplayer', 'City map', 'Respawn somewhere new'])
+      body.innerHTML = buttons(['Resume', 'Settings', 'Multiplayer', 'City map', 'Respawn somewhere new'])
       option(0, () => this.menu(''))
-      option(1, () => this.menu('help'))
+      option(1, () => this.menu('settings'))
       option(2, () => this.menu('room'))
       option(3, () => this.menu('map'))
       option(4, () => {
         this.controls.state.respawn = true
         this.menu('')
       })
-    } else if (tab === 'help') {
-      const rows = touch
-        ? [
-            ['Move / drive', 'Left stick'],
-            ['Look / aim', 'Swipe the world'],
-            ['Switch weapons', 'Tap a slot'],
-            ['Shoot / grab / launch', 'Crosshair'],
-            ['Trigger pipe bombs', 'Detonate'],
-            ['Enter / exit / place / ladder / grind', 'Hand'],
-            ['Jump / brake / jet boost', 'Up arrow'],
-          ]
-        : [
-            ['Move / drive', 'W A S D'],
-            ['Free look', 'Click, then move mouse'],
-            ['Release mouse', 'Esc'],
-            ['Shoot / grab / launch', 'Left click or F'],
-            ['Trigger pipe bombs', 'R'],
-            ['Enter / exit / place / ladder / grind', 'E'],
-            ['Jump / brake / jet boost', 'Space'],
-            ['Sprint', 'Shift'],
-            ['Weapons', '1–6 or scroll'],
-            ['Map', 'M'],
-          ]
-      body.innerHTML =
-        rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land. Exit the Jetstream to use weapons or detonate bombs.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
-        '<p>Jump onto the train tracks, face along the line and tap the hand button or press E to grind. Jump again to get off. Hitting an obstacle sends you flying. Hit another player and you both fly off.</p>' +
-        `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains.</p>` +
-        '<p>Walk over a dropped token to target the nearest living opponent. Nightmare turns pedestrians into zombies. Black ice drains 5 HP per second. Laser robots land at random and walk through buildings to attack nearby players. Destroy one and collect Laser Eyes for 30 seconds. Hold fire to cut through buildings and dig into the ground.</p>' +
-        '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
-        '<p>In slot 6, a green diamond locks onto a roof edge or corner. Hold fire to swing, steer with movement and release on the upswing to fly.</p>' +
-        '<p>Hold fire to zip toward the cyan ring. Release early or ride to the end. You keep moving as you fall and can steer slightly or fire again in midair. Landing starts a five-second cooldown for both modes.</p>' +
-        buttons(['Resume'])
-      option(0, () => this.menu(''))
+    } else if (tab === 'settings') {
+      showSettings(body, this.controls.settings, (settings) => {
+        this.controls.settings = settings
+        document.querySelectorAll('#slots span').forEach((span, i) => {
+          span.textContent = keyLabel(settings.weaponKeys[i])
+        })
+        if (!saveSettings(settings)) this.notify('Cookies blocked · Settings apply until reload')
+        this.menu('')
+      })
     } else if (tab === 'room') {
       body.innerHTML =
         '<article>Room <b>' +
