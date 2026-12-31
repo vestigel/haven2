@@ -110,7 +110,8 @@ try {
   a.ws.send(JSON.stringify({ ...idle(), use: true }))
   await until(() => !peer.held, 'block release')
   const initial = position(peer)
-  a.ws.send(JSON.stringify({ ...idle(), yaw: grab.yaw, move: 1 }))
+  // Walk along the sidewalk instead of into the dropped panel.
+  a.ws.send(JSON.stringify({ ...idle(), yaw: 0, move: 1 }))
   await until(() => dist(initial, peer) > 1, 'movement replicated')
   a.ws.send(JSON.stringify(idle()))
   await delay(360)
