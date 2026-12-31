@@ -19,7 +19,7 @@ export function showSettings(body: HTMLElement, current: Settings, save: (settin
     label.textContent = name + ' sensitivity'
     const value = document.createElement('span')
     value.setAttribute('aria-hidden', 'true')
-    label.append(value)
+    label.appendChild(value)
     const slider = document.createElement('input')
     slider.type = 'range'
     slider.id = label.htmlFor
@@ -34,7 +34,8 @@ export function showSettings(body: HTMLElement, current: Settings, save: (settin
     }
     slider.oninput = update
     update()
-    panel.append(label, slider)
+    panel.appendChild(label)
+    panel.appendChild(slider)
   }
   if (desktop) sensitivity('mouse', 'Mouse')
   if (touch) sensitivity('touch', 'Touch')
@@ -86,7 +87,7 @@ export function showSettings(body: HTMLElement, current: Settings, save: (settin
             .forEach((key, i) => (key.textContent = keyLabel(draft.weaponKeys[i])))
         }
       }
-      bindings.append(button)
+      bindings.appendChild(button)
     })
   }
   panel.insertAdjacentHTML(
