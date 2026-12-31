@@ -19,7 +19,6 @@ export const groups = {
     ['lookDown', 'Look down', 'ArrowDown'],
   ],
   Actions: [
-    ['fire', 'Fire', 'KeyF'],
     ['use', 'Interact', 'KeyE'],
     ['detonate', 'Detonate', 'KeyR'],
     ['map', 'City map', 'KeyM'],

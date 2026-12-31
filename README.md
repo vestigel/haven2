@@ -25,8 +25,8 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | Walk, steer or reverse | WASD | Left stick |
 | Sprint | Shift | Push stick to the edge |
 | Aim | Move mouse or use arrows | Swipe on the world |
-| Fire, grab or launch | Left click or F | Crosshair button, drag to aim |
-| Gather a gravity ball in slot 4 | Hold left click or F | Hold the crosshair button |
+| Fire, grab or launch | Left click | Crosshair button, drag to aim |
+| Gather a gravity ball in slot 4 | Hold left click | Hold the crosshair button |
 | Get in, get out, board, pick up a trampoline or set down an object | E | Hand button |
 | Grab or release a ladder | E | Hand button |
 | Grind a train track | E | Hand button |
@@ -34,8 +34,8 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | Jump, leave a ladder or rail, or handbrake | Space | Up arrow |
 | Launch and boost the Jetstream | Hold Space | Hold Boost |
 | Climb, dive or steer in flight | W/S and A/D | Left stick |
-| Swing with the grapple gun in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
-| Zip to the cyan ring in slot 6 | Hold left click or F, release to let go | Hold the crosshair button, lift to let go |
+| Swing with the grapple gun in slot 6 | Hold left click, release to let go | Hold the crosshair button, lift to let go |
+| Zip to the cyan ring in slot 6 | Hold left click, release to let go | Hold the crosshair button, lift to let go |
 | Select weapon | 1–6 by default, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |

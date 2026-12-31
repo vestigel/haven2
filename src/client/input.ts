@@ -21,15 +21,15 @@ export class Controls {
   constructor(canvas: HTMLCanvasElement, menu: (tab: string) => void, sound: () => void) {
     this.canvas = canvas
     const i = this.state
+    const startFire = () => {
+      i.fire = true
+      this.firstFire = true
+    }
     const press = (action: string) => {
       this.keys.add(action)
       if (action === 'jump') i.jump = true
       if (action === 'use') i.use = true
       if (action === 'detonate') i.detonate = true
-      if (action === 'fire') {
-        i.fire = true
-        this.firstFire = true
-      }
       const slot = weaponBindings.findIndex(([id]) => id === action)
       if (!this.weaponsLocked && slot >= 0) i.weapon = slot + 1
     }
@@ -81,7 +81,6 @@ export class Controls {
       const action = actionFor(this.settings.keys, e.code)
       if (!action || !this.keys.delete(action)) return
       if (!motionKeys.some((key) => this.keys.has(key))) canvas.classList.remove('moving')
-      if (action === 'fire') i.fire = false
     })
     window.addEventListener('blur', () => this.reset())
     document.addEventListener('wheel', (e) => {
@@ -129,10 +128,7 @@ export class Controls {
           }
           if (lockAvailable) return
         }
-        if (e.button === 0) {
-          i.fire = true
-          this.firstFire = true
-        }
+        if (e.button === 0) startFire()
         return
       }
       canvas.setPointerCapture(e.pointerId)
@@ -154,8 +150,10 @@ export class Controls {
       button.onpointerdown = (e) => {
         sound()
         button.setPointerCapture(e.pointerId)
-        press(action)
-        if (action === 'fire') pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (action === 'fire') {
+          startFire()
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        } else press(action)
       }
       button.onpointermove = (e) => {
         const p = pointers.get(e.pointerId)
