@@ -1,33 +1,37 @@
 import { angle, clamp } from '../shared/math.ts'
 import { isVehicle, isRocketCar, isTank, idle, weapons, type Body } from '../shared/state.ts'
-import { parseSettings } from './settings.ts'
+import { actionFor, parseSettings, weaponBindings } from './settings.ts'
 
 export const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
 export const desktop = !touch || matchMedia('(pointer:fine)').matches
-const motionKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
+const motionKeys = ['forward', 'left', 'back', 'right', 'lookLeft', 'lookRight', 'lookUp', 'lookDown']
 export class Controls {
   canvas: HTMLCanvasElement
   settings = parseSettings(document.cookie)
   state = idle()
   keys = new Set<string>()
   look = 0
-  paused = false
+  panel = ''
+  get paused() {
+    return !!this.panel
+  }
   firstFire = false
   weaponsLocked = false
   stick = { x: 0, y: 0 }
   constructor(canvas: HTMLCanvasElement, menu: (tab: string) => void, sound: () => void) {
     this.canvas = canvas
     const i = this.state
-    const key = (code: string) => {
-      if (code === 'Space') i.jump = true
-      if (code === 'KeyE') i.use = true
-      if (code === 'KeyQ') i.drop = true
-      if (code === 'KeyR') i.detonate = true
-      if (code === 'KeyF') {
+    const press = (action: string) => {
+      this.keys.add(action)
+      if (action === 'jump') i.jump = true
+      if (action === 'use') i.use = true
+      if (action === 'drop') i.drop = true
+      if (action === 'detonate') i.detonate = true
+      if (action === 'fire') {
         i.fire = true
         this.firstFire = true
       }
-      const slot = this.settings.weaponKeys.indexOf(code)
+      const slot = weaponBindings.findIndex(([id]) => id === action)
       if (!this.weaponsLocked && slot >= 0) i.weapon = slot + 1
     }
     const aim = (dx: number, dy: number, scale: number) => {
@@ -44,34 +48,41 @@ export class Controls {
     }
     const cycle = (n: number) => (i.weapon = 1 + ((i.weapon - 1 + n + weapons.length) % weapons.length))
     document.addEventListener('keydown', (e) => {
-      if (e.repeat) return
-      if (e.code === 'Escape') {
-        if (document.pointerLockElement === canvas) {
-          document.exitPointerLock()
-          return
-        }
+      if (e.code === 'Escape' && document.pointerLockElement === canvas) {
+        document.exitPointerLock()
+        return
+      }
+      if (this.paused && e.code === 'Escape') {
         e.preventDefault()
-        menu(this.paused ? '' : 'pause')
+        if (!e.repeat) menu('')
         return
       }
-      if (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)) {
-        menu('map')
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
+      const action = actionFor(this.settings.keys, e.code)
+      if (!action) return
+      if (
+        this.paused &&
+        !((this.panel === 'pause' && action === 'menu') || (this.panel === 'map' && action === 'map'))
+      )
+        return
+      e.preventDefault()
+      if (e.repeat) return
+      if (action === 'menu' || action === 'map') {
+        menu(action === 'menu' ? 'pause' : 'map')
         return
       }
-      if (this.paused || e.ctrlKey || e.metaKey) return
       sound()
-      this.keys.add(e.code)
-      if (motionKeys.includes(e.code)) {
+      if (motionKeys.includes(action)) {
         canvas.classList.remove('released')
         canvas.classList.add('moving')
       }
-      key(e.code)
-      if (e.code === 'Space') e.preventDefault()
+      press(action)
     })
     document.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code)
-      if (!motionKeys.some((code) => this.keys.has(code))) canvas.classList.remove('moving')
-      if (e.code === 'KeyF') i.fire = false
+      const action = actionFor(this.settings.keys, e.code)
+      if (!action || !this.keys.delete(action)) return
+      if (!motionKeys.some((key) => this.keys.has(key))) canvas.classList.remove('moving')
+      if (action === 'fire') i.fire = false
     })
     window.addEventListener('blur', () => this.reset())
     document.addEventListener('wheel', (e) => {
@@ -139,14 +150,13 @@ export class Controls {
     }
     document.addEventListener('pointerup', end)
     document.addEventListener('pointercancel', end)
-    document.querySelectorAll<HTMLElement>('[data-key]').forEach((button) => {
-      const code = button.dataset.key!
+    document.querySelectorAll<HTMLElement>('[data-action]').forEach((button) => {
+      const action = button.dataset.action!
       button.onpointerdown = (e) => {
         sound()
         button.setPointerCapture(e.pointerId)
-        key(code)
-        this.keys.add(code)
-        if (code === 'KeyF') pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        press(action)
+        if (action === 'fire') pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       }
       button.onpointermove = (e) => {
         const p = pointers.get(e.pointerId)
@@ -154,9 +164,9 @@ export class Controls {
         swipe(e, p)
       }
       button.onlostpointercapture = (e) => {
-        this.keys.delete(code)
+        this.keys.delete(action)
         pointers.delete(e.pointerId)
-        if (code === 'KeyF') i.fire = false
+        if (action === 'fire') i.fire = false
       }
     })
     const stick = document.querySelector<HTMLElement>('#stick')!
@@ -194,12 +204,12 @@ export class Controls {
     if (isRocketCar(ride)) this.state.fire = this.state.detonate = this.firstFire = false
     const i = this.state,
       down = (s: string) => Number(this.keys.has(s))
-    i.move = clamp(down('KeyW') - down('KeyS') - this.stick.y, -1, 1)
-    i.strafe = clamp(down('KeyD') - down('KeyA') + this.stick.x, -1, 1)
-    i.brake = !!down('Space')
-    i.sprint = !!(down('ShiftLeft') || down('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.94)
-    const dx = down('ArrowRight') - down('ArrowLeft'),
-      dy = down('ArrowUp') - down('ArrowDown')
+    i.move = clamp(down('forward') - down('back') - this.stick.y, -1, 1)
+    i.strafe = clamp(down('right') - down('left') + this.stick.x, -1, 1)
+    i.brake = !!down('jump')
+    i.sprint = !!(down('sprint') || Math.hypot(this.stick.x, this.stick.y) > 0.94)
+    const dx = down('lookRight') - down('lookLeft'),
+      dy = down('lookUp') - down('lookDown')
     if (dx || dy) {
       i.yaw += dx * dt * 2.4
       i.pitch = clamp(i.pitch + dy * dt * 1.7, -1.31, 1.2)

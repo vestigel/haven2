@@ -7,7 +7,6 @@ import { dist, clamp } from '../shared/math.ts'
 import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
 import { contextPrompt, inLabelRange, powerNotice, showMapMarker } from './context.ts'
 import {
-  isVehicle,
   powerNames,
   powerOn,
   colors,
@@ -25,8 +24,8 @@ import {
 import { armedBombs, opponentVisible } from '../shared/weapons.ts'
 import { obscured } from '../render/clouds.ts'
 import { streetTexture } from '../render/landscape.ts'
-import { saveSettings } from '../client/settings.ts'
-import { showSettings, updateWeaponLegend } from './settings.ts'
+import { keyLabel, saveSettings, weaponBindings } from '../client/settings.ts'
+import { showSettings } from './settings.ts'
 import { desktop, touch, type Controls } from '../client/input.ts'
 import { nickname, saveNickname, type Connection } from '../client/connection.ts'
 import { icon, weaponIcon } from './icons.ts'
@@ -39,83 +38,32 @@ function label(selector: string, text: string) {
 const score = (kills: number) => kills + (kills === 1 ? ' kill' : ' kills')
 const buttons = (labels: string[]) =>
   labels.map((l, i) => '<button id="option' + i + '">' + l + '</button>').join('')
-const tips = (list: string[][]) => list.map(([k, t]) => '<span><kbd>' + k + '</kbd>' + t + '</span>').join('')
 const privacy =
   '<p>Haven uses a browser cookie to save your name and lifetime stats. Admins can also see your last visit, IP address, country and browser information.</p>'
-const hints = [
-  tips([
-    ['WASD', 'Move'],
-    [icon('mouse'), 'Mouse look'],
-    ['F', 'Fire'],
-    ['Space', 'Jump'],
-  ]),
-  tips([
-    ['WASD', 'Drive'],
-    ['Space', 'Brake'],
-    ['F', 'Fire'],
-    ['E', 'Exit'],
-  ]),
-  tips([
-    ['E', 'Place'],
-    ['F', 'Launch'],
-  ]),
-  tips([
-    ['E', 'Leave train'],
-    ['Space', 'Jump'],
-    ['F', 'Fire'],
-  ]),
-  tips([
-    ['Space', 'Hold to boost'],
-    ['W/S', 'Pitch'],
-    ['A/D', 'Turn'],
-    ['E', 'Exit'],
-  ]),
-  tips([
-    ['Tap F', 'Grab'],
-    ['Hold F', 'Gather'],
-  ]),
-  tips([
-    ['Hold F', 'Gather'],
-    ['E', 'Destroy'],
-  ]),
-  tips([
-    ['Release F', 'Roll'],
-    ['E', 'Destroy'],
-  ]),
-  tips([
-    ['Hold F', 'Zip to ring'],
-    ['Hold F', 'Swing from diamond'],
-    ['WASD', 'Steer'],
-  ]),
-  tips([
-    ['Space', 'Jump off'],
-    [icon('mouse'), 'Look'],
-  ]),
-]
 export class Hud {
   city = streetTexture(1024, true)
-  tab = ''
+  get tab() {
+    return this.controls.panel
+  }
   controls: Controls
   server: Connection
   noticeUntil = 0
   ownedPowers = new Set<string>()
   nextMap = 0
   lastHeading = NaN
-  hint = -1
   lastHealth = 100
   lastWeapon = -1
   constructor(controls: Controls, server: Connection, toggleSound: () => boolean, muted: boolean) {
     this.controls = controls
     this.server = server
     document.body.classList.toggle('touch', touch)
-    document.body.classList.toggle('desktop', desktop)
     document
       .querySelectorAll<HTMLElement>('[data-icon]')
       .forEach((e) => (e.innerHTML = icon(e.dataset.icon!)))
     $('#slots').innerHTML = weapons
-      .map((w, i) => '<button aria-label="' + w + '"><span></span>' + weaponIcon(i) + '</button>')
+      .map((w, i) => '<button aria-label="' + w + '">' + weaponIcon(i) + '</button>')
       .join('')
-    updateWeaponLegend(controls.settings.weaponKeys)
+    this.updateShortcuts()
     document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((b, i) => {
       const select = () => {
         if (!controls.weaponsLocked && !controls.paused) controls.state.weapon = i + 1
@@ -147,6 +95,18 @@ export class Hud {
       if (e.target === $('#panel')) this.menu('')
     }
   }
+  updateShortcuts() {
+    const { keys } = this.controls.settings
+    const title = (name: string, action: string) =>
+      desktop ? name + ' (' + keyLabel(keys[action]) + ')' : name
+    $('#map').title = title('City map', 'map')
+    $('#menu').title = title('Game menu', 'menu')
+    label('#remote kbd', keyLabel(keys.detonate))
+    delete $('#context').dataset.prompt
+    document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((button, i) => {
+      button.title = title(weapons[i], weaponBindings[i][0])
+    })
+  }
   waiting() {
     const status = this.server.status
     const retry = status === 'Room full' || status === 'Reconnecting'
@@ -154,7 +114,7 @@ export class Hud {
   }
   requireUpdate() {
     if (document.pointerLockElement) document.exitPointerLock()
-    this.controls.paused = true
+    this.controls.panel = 'update'
     this.controls.reset()
     const dialog = $<HTMLDialogElement>('#panel')
     $('#close').hidden = true
@@ -169,22 +129,20 @@ export class Hud {
     if (this.server.outdated) return
     const dialog = $<HTMLDialogElement>('#panel'),
       body = $('#content')
-    if (this.tab === 'settings') updateWeaponLegend(this.controls.settings.weaponKeys)
     if (this.tab === 'join') {
       saveNickname($<HTMLInputElement>('#name').value)
       this.server.start()
       tab = ''
     }
     if (this.tab === tab || !tab || (tab === 'pause' && this.tab)) {
-      this.tab = ''
-      this.controls.paused = false
+      this.controls.panel = ''
       dialog.close()
       return
     }
     if (document.pointerLockElement) document.exitPointerLock()
-    this.controls.paused = true
+    this.controls.panel = tab
     this.controls.reset()
-    this.tab = tab
+    dialog.scrollTop = 0
     if (!dialog.open) dialog.showModal()
     $('h1').textContent = (
       {
@@ -219,6 +177,7 @@ export class Hud {
     } else if (tab === 'settings') {
       showSettings(body, this.controls.settings, (settings) => {
         this.controls.settings = settings
+        this.updateShortcuts()
         if (!saveSettings(settings)) this.notify('Cookies blocked · Settings apply until reload')
         this.menu('')
       })
@@ -494,13 +453,7 @@ export class Hud {
     const pieces = s.bodies.get(p.held)?.pieceCount ?? 0
     const ready = pieces >= LAUNCH_PIECES
     const eyes = !tank && !jet && !p.held && powerOn(s, p.id, 'eyes')
-    let hint = eyes ? 0 : i.weapon === GRAPPLE ? 8 : i.weapon === 4 ? 5 : 0
-    if (p.grind) hint = 9
-    if (ride) hint = jet ? 4 : isVehicle(ride) ? 1 : 3
-    if (p.held) hint = pieces ? (ready ? 7 : 6) : 2
-    if (this.hint !== hint) {
-      this.hint = hint
-      $('#tips').innerHTML = hints[hint]
+    if (jet !== (this.lastWeapon === 0)) {
       $('#jump').setAttribute('aria-label', jet ? 'Hold to boost' : 'Jump')
       $('#jump').innerHTML = jet ? 'Boost' : '<i>' + icon('jump') + '</i>'
     }
@@ -574,7 +527,10 @@ export class Hud {
     ctx.hidden = !prompt
     if (prompt && ctx.dataset.prompt !== prompt) {
       ctx.dataset.prompt = prompt
-      ctx.innerHTML = (p.hp ? '<kbd>' + (touch ? icon('hand') : 'E') + '</kbd>' : '') + prompt
+      ctx.innerHTML =
+        (p.hp
+          ? '<kbd>' + (touch ? icon('hand') : keyLabel(this.controls.settings.keys.use)) + '</kbd>'
+          : '') + prompt
     }
     const labels = $('#labels'),
       used = new Set<string>()

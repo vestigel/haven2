@@ -1,21 +1,13 @@
 import { desktop, touch } from '../client/input.ts'
 import {
-  bindWeapon,
+  bindKey,
+  groups,
   defaultSettings,
   keyLabel,
   maxSensitivity,
   minSensitivity,
   type Settings,
 } from '../client/settings.ts'
-import { weapons } from '../shared/state.ts'
-
-export function updateWeaponLegend(keys: string[]) {
-  document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((button, i) => {
-    const key = keyLabel(keys[i])
-    button.querySelector('span')!.textContent = key
-    button.title = desktop ? weapons[i] + ' (' + key + ')' : weapons[i]
-  })
-}
 
 export function showSettings(body: HTMLElement, current: Settings, save: (settings: Settings) => void) {
   const draft = structuredClone(current)
@@ -49,56 +41,60 @@ export function showSettings(body: HTMLElement, current: Settings, save: (settin
   if (touch) sensitivity('touch', 'Touch')
 
   if (desktop) {
-    updateWeaponLegend(draft.weaponKeys)
-    const hint = 'Select a weapon, then press a letter or number. An assigned key swaps the two weapons.'
-    panel.insertAdjacentHTML(
-      'beforeend',
-      '<h2>Weapon keys</h2><div id="bindings"></div><p role="status"></p>',
-    )
-    const bindings = panel.querySelector<HTMLElement>('#bindings')!
-    const status = panel.querySelector<HTMLElement>('p')!
+    const hint = 'Select an action and press a key. Choosing a key already in use swaps the two actions.'
+    const bindings = document.createElement('div')
+    bindings.id = 'bindings'
+    const status = document.createElement('p')
+    status.setAttribute('role', 'status')
     status.textContent = hint
-    weapons.forEach((weapon, index) => {
-      const button = document.createElement('button')
-      button.innerHTML = weapon + '<kbd></kbd>'
-      const key = button.querySelector('kbd')!
-      const finish = () => {
-        button.removeAttribute('aria-pressed')
-        key.textContent = keyLabel(draft.weaponKeys[index])
-        button.onkeydown = null
-        status.textContent = hint
-      }
-      finish()
-      button.onblur = finish
-      button.onclick = () => {
-        button.focus()
-        button.setAttribute('aria-pressed', 'true')
-        key.textContent = '…'
-        status.textContent = 'Press a letter or number for ' + weapon + '. Esc cancels.'
-        button.onkeydown = (event) => {
-          if (event.code === 'Tab') return
-          event.stopPropagation()
-          event.preventDefault()
-          if (event.repeat) return
-          if (event.code === 'Escape') return finish()
-          if (
-            event.ctrlKey ||
-            event.altKey ||
-            event.metaKey ||
-            !bindWeapon(draft.weaponKeys, index, event.code)
-          ) {
-            status.textContent = 'Use a letter or number that isn’t reserved for another action.'
-            return
-          }
-          finish()
-          updateWeaponLegend(draft.weaponKeys)
-          bindings
-            .querySelectorAll('kbd')
-            .forEach((key, i) => (key.textContent = keyLabel(draft.weaponKeys[i])))
+    panel.appendChild(bindings)
+    const keycaps = new Map<string, HTMLElement>()
+    for (const [title, entries] of Object.entries(groups)) {
+      const group = document.createElement('div')
+      group.innerHTML = '<h2>' + title + '</h2>'
+      bindings.appendChild(group)
+      for (const [action, name] of entries) {
+        const button = document.createElement('button')
+        button.dataset.binding = action
+        button.innerHTML = name + '<kbd></kbd>'
+        const key = button.querySelector('kbd')!
+        keycaps.set(action, key)
+        const finish = () => {
+          button.removeAttribute('aria-pressed')
+          key.textContent = keyLabel(draft.keys[action])
+          button.onkeydown = null
+          status.textContent = hint
         }
+        finish()
+        button.onblur = finish
+        button.onclick = () => {
+          button.focus()
+          button.setAttribute('aria-pressed', 'true')
+          key.textContent = '…'
+          status.textContent =
+            'Press a key for ' + name + (action === 'menu' ? '. Esc restores the default.' : '. Esc cancels.')
+          button.onkeydown = (event) => {
+            if (event.code === 'Tab') return
+            event.stopPropagation()
+            event.preventDefault()
+            if (event.repeat) return
+            if (event.code === 'Escape' && action !== 'menu') return finish()
+            const error =
+              event.ctrlKey || event.altKey || event.metaKey
+                ? 'Press a single key without Ctrl, Alt or Command.'
+                : bindKey(draft.keys, action, event.code)
+            if (error) {
+              status.textContent = error
+              return
+            }
+            finish()
+            keycaps.forEach((cap, id) => (cap.textContent = keyLabel(draft.keys[id])))
+          }
+        }
+        group.appendChild(button)
       }
-      bindings.appendChild(button)
-    })
+    }
+    panel.appendChild(status)
   }
   panel.insertAdjacentHTML(
     'beforeend',
@@ -108,7 +104,7 @@ export function showSettings(body: HTMLElement, current: Settings, save: (settin
     const defaults = defaultSettings()
     if (!desktop) {
       defaults.mouse = current.mouse
-      defaults.weaponKeys = current.weaponKeys
+      defaults.keys = current.keys
     }
     if (!touch) defaults.touch = current.touch
     showSettings(body, defaults, save)

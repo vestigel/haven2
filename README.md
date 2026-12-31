@@ -10,7 +10,7 @@ When a new release goes live, Haven 2 stops play and shows **Refresh to play**. 
 
 Click once in the world to capture the mouse. Move the mouse to turn the camera, with the crosshair fixed in the center. Click again to fire. Press **Esc** to release the mouse and use the menus. Moving with WASD or turning with the arrow keys hides the pointer even without mouse capture. Browsers without pointer lock support still accept ordinary mouse motion and the arrow keys.
 
-Open **Game menu → Settings** to adjust how quickly the camera turns. On a computer, select a weapon and press a letter or number to change its shortcut. Choosing another weapon’s key swaps their shortcuts. Use **Save & resume** to keep these preferences in a separate browser cookie for one year. Closing the panel discards changes.
+Open **Game menu → Settings** to adjust how quickly the camera turns. On a computer, select any movement, camera, action or weapon binding and press a key. Weapons accept letters as well as numbers. Choosing an occupied key swaps the two actions. To move the game menu off Esc, choose a free key. Esc still releases the mouse and closes dialogs. Hover over a weapon icon to see its shortcut. Use **Save & resume** to keep these preferences in a separate browser cookie for one year. Closing the panel discards changes.
 
 Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, vehicle sounds and voices use recordings from Port Haven. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. Use the speaker icon to mute all game sounds. See [audio sources and license notes](public/audio/CREDITS.txt).
 
@@ -20,7 +20,7 @@ Open **Online** in the top bar to see everyone’s name and kill count. The mini
 
 Haven uses a first-party browser cookie to keep lifetime statistics across visits and name changes. Administrators can see your latest name, IP address, country, browser information, last play time and gameplay totals. Clearing the cookie or using a different browser starts a separate record. Clearing the cookie leaves the previous record in the database.
 
-| Action | Computer | Phone |
+| Action | Computer defaults | Phone |
 | --- | --- | --- |
 | Walk, steer or reverse | WASD | Left stick |
 | Sprint | Shift | Push stick to the edge |

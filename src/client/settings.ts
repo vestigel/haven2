@@ -2,25 +2,95 @@ import { weapons } from '../shared/state.ts'
 
 export const minSensitivity = 25
 export const maxSensitivity = 300
+export const weaponBindings = weapons.map((name, i) => ['weapon' + (i + 1), name, 'Digit' + (i + 1)] as const)
+export const groups = {
+  Movement: [
+    ['forward', 'Forward', 'KeyW'],
+    ['back', 'Backward', 'KeyS'],
+    ['left', 'Move left', 'KeyA'],
+    ['right', 'Move right', 'KeyD'],
+    ['sprint', 'Sprint', 'Shift'],
+    ['jump', 'Jump / brake / boost', 'Space'],
+  ],
+  Camera: [
+    ['lookLeft', 'Look left', 'ArrowLeft'],
+    ['lookRight', 'Look right', 'ArrowRight'],
+    ['lookUp', 'Look up', 'ArrowUp'],
+    ['lookDown', 'Look down', 'ArrowDown'],
+  ],
+  Actions: [
+    ['fire', 'Fire', 'KeyF'],
+    ['use', 'Interact', 'KeyE'],
+    ['drop', 'Drop', 'KeyQ'],
+    ['detonate', 'Detonate', 'KeyR'],
+    ['map', 'City map', 'KeyM'],
+    ['menu', 'Game menu', 'Escape'],
+  ],
+  Weapons: weaponBindings,
+} as const
+const bindings = Object.values(groups).flat()
+const defaults: Record<string, string> = Object.fromEntries(
+  bindings.map(([action, , code]) => [action, code]),
+)
 export const defaultSettings = () => ({
   mouse: 100,
   touch: 100,
-  weaponKeys: weapons.map((_, i) => 'Digit' + (i + 1)),
+  keys: { ...defaults },
 })
 export type Settings = ReturnType<typeof defaultSettings>
 
-const reserved = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyR', 'KeyF', 'KeyM'])
-export function weaponKey(code: string) {
-  return /^(Key[A-Z]|Digit[0-9]|Numpad[0-9])$/.test(code) && !reserved.has(code)
+const labels: Record<string, string> = {
+  Escape: 'Esc',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Backquote: '`',
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  NumpadAdd: 'Num +',
+  NumpadSubtract: 'Num -',
+  NumpadMultiply: 'Num *',
+  NumpadDivide: 'Num /',
+  NumpadDecimal: 'Num .',
+  NumpadEnter: 'Num ↵',
 }
-export const keyLabel = (code: string) => code.replace(/^(Key|Digit)/, '').replace('Numpad', 'N')
+export const keyLabel = (code: string) =>
+  labels[code] ?? code.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ')
+export const keyCode = (code: string) => (code === 'ShiftLeft' || code === 'ShiftRight' ? 'Shift' : code)
 
-export function bindWeapon(keys: string[], index: number, code: string) {
-  if (!weaponKey(code)) return false
-  const previous = keys.indexOf(code)
-  if (previous !== -1) keys[previous] = keys[index]
-  keys[index] = code
-  return true
+function allowed(action: string, code: string) {
+  if (code === 'Escape') return action === 'menu'
+  return (
+    typeof code === 'string' &&
+    (Object.hasOwn(labels, code) ||
+      /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Space|Shift|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown)$/.test(
+        code,
+      ))
+  )
+}
+
+export function actionFor(keys: Settings['keys'], code: string) {
+  const key = keyCode(code)
+  return bindings.find(([action]) => keys[action] === key)?.[0]
+}
+
+export function bindKey(keys: Settings['keys'], action: string, code: string) {
+  const key = keyCode(code)
+  if (!allowed(action, key)) return 'Choose a letter, number, arrow or another game key.'
+  const other = actionFor(keys, key)
+  if (other && !allowed(other, keys[action])) return 'Choose a free key for the menu. Esc closes dialogs.'
+  if (other) keys[other] = keys[action]
+  keys[action] = key
+  return ''
 }
 
 export function parseSettings(cookie: string): Settings {
@@ -34,14 +104,18 @@ export function parseSettings(cookie: string): Settings {
       if (Number.isInteger(level) && level >= minSensitivity && level <= maxSensitivity)
         settings[device] = level
     }
-    const keys = data.weaponKeys
+    const keys = { ...defaults }
+    if (data.keys) {
+      for (const [action] of bindings) keys[action] = data.keys[action]
+    } else if (Array.isArray(data.weaponKeys) && data.weaponKeys.length === weaponBindings.length) {
+      // Preserve the original weapon-only cookie when upgrading.
+      weaponBindings.forEach(([action], i) => (keys[action] = data.weaponKeys[i]))
+    }
     if (
-      Array.isArray(keys) &&
-      keys.length === weapons.length &&
-      new Set(keys).size === keys.length &&
-      keys.every((key) => typeof key === 'string' && weaponKey(key))
+      bindings.every(([action]) => allowed(action, keys[action])) &&
+      new Set(Object.values(keys)).size === bindings.length
     )
-      settings.weaponKeys = keys
+      settings.keys = keys
   } catch {
     // A malformed cookie shouldn't prevent the game from starting.
   }
