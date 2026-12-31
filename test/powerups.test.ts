@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { powerNotice } from '../src/ui/context.ts'
 import { buildingParts, buildings } from '../src/shared/map.ts'
 import { dist, position } from '../src/shared/math.ts'
 import { alertWitnesses, walk } from '../src/shared/pedestrians.ts'
@@ -88,6 +89,9 @@ test('the closest living opponent gets winter, keeps sliding, then regains norma
   sync(true)
   const winter = collect('winter')
   assert.equal(winter.until, s.now + 20000)
+  assert.equal(powerNotice(s, owner, winter), 'Black ice → Rival')
+  assert.equal(powerNotice(s, target, winter), '')
+  assert.equal(powerNotice(s, far, winter), '')
   sync()
   assert.ok(powerOn(scene, target.id, 'winter'))
   assert.ok(!powerOn(scene, owner.id, 'winter') && !powerOn(scene, far.id, 'winter'))
@@ -303,6 +307,7 @@ test('a lethal sweep switches to another rival, then the collector can also be h
   updatePowers(s, STEP)
   assert.equal(next.hp, 0)
   assert.equal(power.target, owner.id)
+  assert.equal(powerNotice(s, owner, power), '')
   s.now += 2350
   updatePowers(s, STEP)
   assert.ok(owner.hp < 100)

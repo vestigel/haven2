@@ -1,7 +1,16 @@
 import { usable } from '../shared/simulation.ts'
 import { streets } from '../shared/map.ts'
 import { dist } from '../shared/math.ts'
-import { ballHolding, powerOn, isRocketCar, isSpeedCar, type Body, type SceneState } from '../shared/state.ts'
+import {
+  ballHolding,
+  powerNames,
+  powerOn,
+  type Power,
+  isRocketCar,
+  isSpeedCar,
+  type Body,
+  type SceneState,
+} from '../shared/state.ts'
 import { ladderNear } from '../shared/structures.ts'
 import { grindTarget } from '../shared/grind.ts'
 
@@ -18,6 +27,11 @@ export function contextPrompt(s: SceneState, p: Body): { prompt: string; near?: 
   if (near?.kind === 'train') return { prompt: 'Ride train', near }
   if (near?.kind === 'pad') return { prompt: 'Pick up trampoline', near }
   return { prompt: '' }
+}
+
+export function powerNotice(s: SceneState, viewer: Body, power: Power) {
+  if (power.owner !== viewer.id || !power.target || power.target === viewer.id) return ''
+  return powerNames[power.kind] + ' → ' + (s.bodies.get(power.target)?.name ?? 'Opponent')
 }
 
 const blockLength = streets[1] - streets[0]

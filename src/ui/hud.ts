@@ -5,7 +5,7 @@ import { grappleTarget } from '../shared/grapple.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
 import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
-import { contextPrompt, inLabelRange, showMapMarker } from './context.ts'
+import { contextPrompt, inLabelRange, powerNotice, showMapMarker } from './context.ts'
 import {
   isVehicle,
   powerNames,
@@ -487,32 +487,19 @@ export class Hud {
       label('#raid strong', 'Nuke launch in ' + Math.ceil(nuke.remaining / 1000) + '...')
     }
     const roomTime = Date.now() + this.server.clockOffset
-    const active: string[] = []
     const owned = s.powers ? new Set<string>() : undefined
     for (const power of s.powers ?? []) {
-      const name = powerNames[power.kind]
-      if (power.owner === p.id && power.target) {
-        const key = power.target + '/' + power.kind
-        if (!this.ownedPowers.has(key))
-          this.notify(name + ' → ' + (s.bodies.get(power.target)?.name ?? 'Opponent'))
-        owned?.add(key)
-      }
-      if (power.target === p.id) {
-        if (power.robot) {
-          const robot = s.bodies.get(power.robot.id)
-          if (robot) active.push(name + ' · ' + Math.ceil(robot.hp) + ' HP')
-        } else {
-          const seconds = Math.max(1, Math.ceil((power.until - roomTime) / 1000))
-          active.push(name + (power.until ? ' · ' + seconds + 's' : ' · Falling'))
-        }
-      }
+      const message = powerNotice(s, p, power)
+      if (!message) continue
+      const key = power.target + '/' + power.kind
+      if (!this.ownedPowers.has(key)) this.notify(message)
+      owned?.add(key)
     }
     if (owned) this.ownedPowers = owned
     else this.ownedPowers.clear()
     const notice = $('#notice')
     if (this.noticeUntil < now) {
       const drop = s.drops?.find((d) => dist(p, d) < 4)
-      const warning = active.join('   /   ')
       let hint = ''
       if (drop)
         hint =
@@ -520,7 +507,7 @@ export class Hud {
           (players.some((b) => b !== p && b.hp) ? ' · Walk over to use' : ' · Needs another player')
       else if (players.length === 1 && [s.nuke, s.marshalNuke].some((n) => n && dist(p, n) < 3))
         hint = 'Nuke · Needs another player'
-      label('#notice', warning || hint)
+      label('#notice', hint)
     }
     notice.hidden = raid || !notice.textContent
     if (now >= this.nextMap) {
