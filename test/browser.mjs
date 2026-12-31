@@ -101,15 +101,22 @@ try {
   await first.waitForFunction(() => document.querySelector('#roster').textContent.split('\n').length === 2)
   await first.locator('#close').click()
   log('third browser rejoined after an initial connection failure, live roster verified')
+  await second.bringToFront()
   const session = await second.context().newCDPSession(second)
   const touch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints })
   const stick = await second.locator('#stick').boundingBox()
-  const slot = await second.getByRole('button', { name: 'Gravity gun' }).boundingBox()
   const thumb = { x: stick.x + stick.width / 2, y: stick.y + 12, id: 1 }
+  const stickEngaged = () => {
+    const offset = document.querySelector('#stick b').style.transform
+    return !!offset && offset !== 'translate(0px, 0px)'
+  }
   await touch('touchStart', [thumb])
+  // Let the browser establish capture before adding the second finger.
+  await second.waitForFunction(stickEngaged)
+  const slot = await second.getByRole('button', { name: 'Gravity gun' }).boundingBox()
   await touch('touchStart', [thumb, { x: slot.x + slot.width / 2, y: slot.y + slot.height / 2, id: 2 }])
   await second.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Gravity gun')
-  assert.notEqual(await second.locator('#stick b').evaluate((b) => b.style.transform), 'translate(0px, 0px)')
+  assert.ok(await second.evaluate(stickEngaged))
   await touch('touchEnd', [])
   log('touch weapon switched while the stick stayed engaged')
   await second.getByRole('button', { name: 'Net Missle' }).tap()
