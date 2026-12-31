@@ -1,6 +1,7 @@
-# Before your first task
+# Before any repository work
 
-Every new agent must run `git fetch origin main` before starting its first task.
+Every new agent must run `git fetch origin main` as its first repository action.
+Complete the following sync before inspecting project files, editing, or testing.
 Check `git status --short --branch`. If the working tree is clean, run
 `git merge --ff-only origin/main` on the task branch. Verify that
 `git merge-base --is-ancestor origin/main HEAD` exits with status 0 before
