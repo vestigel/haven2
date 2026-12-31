@@ -90,3 +90,12 @@ test('opponents have no map marker and their badge disappears beyond one block',
   opponent.x += 0.01
   assert.equal(inLabelRange(p, opponent), false)
 })
+
+test('incoming drones have no badge, even at close range', () => {
+  const { p } = scene()
+  const drone = body(2, 'drone', p.x + 2, p.y, p.z, 1.55, 0.76, 1.55)
+  drone.target = p.id
+  assert.equal(inLabelRange(p, drone), false)
+  drone.target = p.id + 1
+  assert.equal(inLabelRange(p, drone), true)
+})

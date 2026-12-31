@@ -64,6 +64,23 @@ try {
   log('first loaded')
   const second = await load(true)
   log('second loaded')
+  for (const page of [first, second]) {
+    const message = await page.locator('#eliminations').evaluate((feed) => {
+      const entry = document.createElement('div')
+      entry.textContent = 'Killed by Kai'
+      feed.prepend(entry)
+      const { top } = feed.parentElement.getBoundingClientRect()
+      const { bottom, right } = entry.getBoundingClientRect()
+      const size = parseFloat(getComputedStyle(entry).fontSize)
+      const nav = document.querySelector('nav').getBoundingClientRect()
+      const overlaps = bottom > nav.top && right > nav.left
+      entry.remove()
+      return { top, size, overlaps }
+    })
+    assert.ok(message.top >= 0 && message.top < 10)
+    assert.ok(message.size <= 12)
+    assert.equal(message.overlaps, false)
+  }
   await first.getByText('2 Online').waitFor()
   await first.locator('#online').click()
   assert.equal(await first.locator('#link').inputValue(), new URL('/', origin).href)

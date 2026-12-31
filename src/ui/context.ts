@@ -14,7 +14,7 @@ import {
 import { ladderNear } from '../shared/structures.ts'
 import { grindTarget } from '../shared/grind.ts'
 
-export function contextPrompt(s: SceneState, p: Body): { prompt: string; near?: Body } {
+export function contextPrompt(s: SceneState, p: Body): { prompt: string } {
   if (!p.hp) return { prompt: 'Respawning…' }
   if (p.ladder || powerOn(s, p.id, 'freeze')) return { prompt: '' }
   if (ladderNear(s, p)) return { prompt: 'Climb ladder' }
@@ -24,8 +24,8 @@ export function contextPrompt(s: SceneState, p: Body): { prompt: string; near?: 
   if (p.grind) return { prompt: '' }
   if (grindTarget(p)) return { prompt: 'Grind track' }
   const near = usable(s, p)
-  if (near?.kind === 'train') return { prompt: 'Ride train', near }
-  if (near?.kind === 'pad') return { prompt: 'Pick up trampoline', near }
+  if (near?.kind === 'train') return { prompt: 'Ride train' }
+  if (near?.kind === 'pad') return { prompt: 'Pick up trampoline' }
   return { prompt: '' }
 }
 
@@ -41,7 +41,7 @@ const blockLength = streets[1] - streets[0]
 
 export function inLabelRange(p: Body, b: Body) {
   if (b.kind === 'player') return b !== p && dist(p, b) <= blockLength
-  if (b.kind === 'drone') return dist(p, b) < 100
+  if (b.kind === 'drone') return b.target !== p.id && dist(p, b) < 100
   return (b.kind === 'boss' || b.kind === 'robot') && dist(p, b) < 95
 }
 

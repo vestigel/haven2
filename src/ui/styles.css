@@ -130,8 +130,6 @@ section,
 #tips,
 #compass,
 #reticle,
-#notice,
-#context,
 #vehicle-status {
   position: absolute;
 }
@@ -214,7 +212,7 @@ nav button,
 }
 #compass {
   left: 50%;
-  top: 19px;
+  top: max(100%, 15px);
   transform: translateX(-50%);
   width: min(26vw, 340px);
   filter: drop-shadow(0 1px 3px #14243799);
@@ -409,32 +407,37 @@ kbd i {
   width: 15px;
   height: 15px;
 }
-#context,
-#notice {
+#messages {
+  position: absolute;
+  z-index: 2;
+  top: calc(4px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  border-radius: 10px;
-  padding: 9px 15px;
+  width: min(94%, 340px);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 12px;
   font-weight: 700;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
-#context {
-  bottom: 18%;
+#context,
+#notice {
+  border-radius: 6px;
+  padding: 3px 8px;
 }
 #context kbd svg {
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
 }
 #context kbd {
+  height: 16px;
+  min-width: 16px;
+  padding: 0 3px;
+  font-size: 11px;
   background: var(--lime);
   color: var(--ink);
-}
-#notice {
-  top: 14%;
-  width: max-content;
-  max-width: 90%;
-  white-space: normal;
-  text-align: center;
 }
 #vehicle-status {
   bottom: calc(var(--edge) + 127px);
@@ -545,7 +548,24 @@ h1 {
     display: none;
   }
 }
+/* Reserve the space used by messages above the controls on narrow screens. */
 @media (max-width: 930px) {
+  #hud {
+    display: grid;
+    grid-template-rows: max-content 1fr;
+  }
+  #messages {
+    position: relative;
+    grid-area: 1 / 1;
+  }
+  #place,
+  nav,
+  .touch aside,
+  .touch section,
+  .touch #vehicle-status {
+    grid-row: 2;
+  }
+
   #tips,
   #compass {
     display: none;
@@ -651,16 +671,9 @@ h1 {
 .touch #weapon i {
   height: 19px;
 }
-.touch #context {
-  bottom: 26%;
-  font-size: 13px;
-}
 .touch #vehicle-status {
   bottom: 45%;
   font-size: 16px;
-}
-.touch #notice {
-  top: 23%;
 }
 .touch #place,
 .touch nav {
@@ -726,9 +739,6 @@ h1 {
     top: calc(var(--top) + 134px);
     bottom: auto;
   }
-  .touch #notice {
-    top: 29%;
-  }
 }
 @container (max-height: 500px) and (orientation: landscape) {
   .touch aside {
@@ -736,9 +746,6 @@ h1 {
   }
   .touch #map {
     width: clamp(60px, 21cqh, 82px);
-  }
-  .touch #context {
-    bottom: 25%;
   }
   .touch #stick {
     width: 94px;
@@ -763,9 +770,6 @@ h1 {
   }
   .touch #weapon {
     font-size: 14px;
-  }
-  .touch #notice {
-    top: 19%;
   }
 }
 @container (max-height: 305px) and (orientation: landscape) {
@@ -868,15 +872,8 @@ h1 {
 }
 
 #raid {
-  position: absolute;
-  z-index: 2;
-  top: max(68px, 13%);
-  left: 50%;
-  transform: translateX(-50%) skew(-5deg);
-  padding: 9px 24px 11px;
+  padding: 3px 8px;
   text-transform: uppercase;
-  text-align: center;
-  white-space: nowrap;
   background: linear-gradient(105deg, #811c17f5, #ae2b1af5);
   box-shadow: 0 4px 18px #23080766;
   border-inline: 5px solid #ffd54a;
@@ -886,14 +883,14 @@ h1 {
   display: block;
   color: #ffea9f;
   font:
-    700 clamp(12px, 1.4vw, 16px) 'Barlow Condensed',
+    700 11px 'Barlow Condensed',
     sans-serif;
   letter-spacing: 0.08em;
   margin-bottom: 3px;
 }
 #raid strong {
   font:
-    400 clamp(23px, 3vw, 36px)/1.1 Anton,
+    400 15px/1.1 Anton,
     sans-serif;
   letter-spacing: 0.04em;
 }
@@ -950,20 +947,18 @@ h1 {
   white-space: pre-line;
   line-height: 1.5;
 }
+#eliminations:empty {
+  display: none;
+}
 #eliminations {
-  position: absolute;
-  top: 29%;
-  left: 50%;
-  transform: translateX(-50%);
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  font-weight: 700;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
 }
 #eliminations div {
-  white-space: nowrap;
   background: var(--glass);
-  border-radius: 7px;
+  border-radius: 6px;
   border-left: 3px solid var(--lime);
-  padding: 5px 10px;
+  padding: 3px 8px;
 }

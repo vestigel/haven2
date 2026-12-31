@@ -18,6 +18,13 @@
     </div>
     <div id="dust" hidden></div>
     <div id="hud">
+      <div id="messages">
+        <div id="raid" role="alert" hidden><small></small><strong></strong></div>
+        <div id="notice" hidden></div>
+        <div id="eliminations" role="status"></div>
+        <div id="context" hidden></div>
+        <canvas id="compass" width="680" height="110"></canvas>
+      </div>
       <div id="place">
         <div class="logo">HAVEN<span>2</span></div>
         <div id="district"><i data-icon="pin"></i><span>Ocean Drive</span></div>
@@ -30,14 +37,9 @@
         <button id="full" aria-label="Fullscreen" title="Fullscreen"><i data-icon="fullscreen"></i></button>
         <button id="menu" aria-label="Game menu" title="Game menu (Esc)"><i data-icon="menu"></i></button>
       </nav>
-      <canvas id="compass" width="680" height="110"></canvas>
       <div id="labels"></div>
       <div id="reticle"><div></div></div>
       <div id="hook-target" hidden></div>
-      <div id="raid" role="alert" hidden><small></small><strong></strong></div>
-      <div id="notice" hidden></div>
-      <div id="eliminations" role="status"></div>
-      <div id="context" hidden></div>
       <aside>
         <div id="kills">0 kills</div>
         <button id="map" title="City map (M)"><canvas width="364" height="364"></canvas></button>

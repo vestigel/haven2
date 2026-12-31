@@ -600,17 +600,9 @@ export class Hud {
       $('#health b').style.width = p.hp + '%'
       $('#health span').textContent = '' + Math.ceil(p.hp)
     }
-    const { prompt, near } = contextPrompt(s, p)
+    const { prompt } = contextPrompt(s, p)
     const ctx = $('#context')
     ctx.hidden = !prompt
-    if (near && prompt && p.hp) {
-      const v = new T.Vector3(near.x, near.y + near.h * 0.5 + 0.31, near.z).project(view)
-      const visible = v.z < 1 && Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.5
-      ctx.style.left = visible ? (1 + v.x) * 50 + '%' : ''
-      ctx.style.bottom = visible ? (1 - v.y) * 50 + '%' : ''
-    } else {
-      ctx.style.left = ctx.style.bottom = ''
-    }
     if (prompt && ctx.dataset.prompt !== prompt) {
       ctx.dataset.prompt = prompt
       ctx.innerHTML = (p.hp ? '<kbd>' + (touch ? icon('hand') : 'E') + '</kbd>' : '') + prompt
@@ -636,13 +628,7 @@ export class Hud {
       tag.style.top = (1 - v.y) * 50 + '%'
       tag.classList.toggle('target', b === lock)
       const text =
-        b.kind === 'drone'
-          ? b.target === p.id
-            ? '⚠ INCOMING'
-            : 'DRONE'
-          : b.kind === 'player'
-            ? b.name + ' · ' + score(b.kills)
-            : b.name
+        b.kind === 'drone' ? 'DRONE' : b.kind === 'player' ? b.name + ' · ' + score(b.kills) : b.name
       if (tag.firstChild!.nodeValue !== text) tag.firstChild!.nodeValue = text
       const bar = tag.lastElementChild as HTMLElement
       const width = (b.kind === 'boss' || b.kind === 'robot' ? (b.hp * 100) / BOSS_HP : b.hp) + '%'

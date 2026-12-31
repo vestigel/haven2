@@ -94,7 +94,6 @@ function run(now: number) {
         if (!nearestCollapse || dist(e, p) < dist(nearestCollapse, p)) nearestCollapse = e
       } else sound.effect(e, p, i.yaw)
       if (e.type === 'horn' && dist(e, p) < 2) hud.notify('Incoming attack drone')
-      if (e.type === 'derail') hud.notify('Train derailed!')
     }
     if (nearestCollapse) sound.effect(nearestCollapse, p, i.yaw)
     const roomTime = Date.now() + server.clockOffset
