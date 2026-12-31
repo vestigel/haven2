@@ -4,7 +4,7 @@ import { Controls, touch } from './client/input.ts'
 import { Connection, nickname } from './client/connection.ts'
 import { Audio } from './client/audio.ts'
 import { Hud } from './ui/hud.ts'
-import { NUKE_BLAST } from './shared/state.ts'
+import { NUKE_BLAST, type Effect } from './shared/state.ts'
 import { dist } from './shared/math.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -79,8 +79,9 @@ function run(now: number) {
   const p = server.frame(dt, i)
   if (!p) hud.waiting()
   else {
+    let nearestCollapse: Effect | undefined
     for (const e of server.effects.splice(0)) {
-      world.effect(e)
+      world.effect(e, p)
       if (e.type === 'blast' && e.scale === NUKE_BLAST) {
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
         document.querySelector('#flash')!.animate([{ opacity: reduced ? 0.3 : 1 }, { opacity: 0 }], {
@@ -88,10 +89,14 @@ function run(now: number) {
           easing: 'ease-out',
         })
       }
-      sound.effect(e, p, i.yaw)
+      // A distant impact shouldn't use up the audio cooldown for a nearby one.
+      if (e.sound === 'collapse') {
+        if (!nearestCollapse || dist(e, p) < dist(nearestCollapse, p)) nearestCollapse = e
+      } else sound.effect(e, p, i.yaw)
       if (e.type === 'horn' && dist(e, p) < 2) hud.notify('Incoming attack drone')
       if (e.type === 'derail') hud.notify('Train derailed!')
     }
+    if (nearestCollapse) sound.effect(nearestCollapse, p, i.yaw)
     const roomTime = Date.now() + server.clockOffset
     sound.update(server.scene, p, i.yaw, controls.paused, roomTime)
     world.draw(dt, server.scene, p, i, roomTime)

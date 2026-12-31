@@ -30,7 +30,10 @@ export function contextPrompt(s: SceneState, p: Body): { prompt: string; near?: 
 }
 
 export function powerNotice(s: SceneState, viewer: Body, power: Power) {
-  if (power.owner !== viewer.id || !power.target || power.target === viewer.id) return ''
+  if (power.owner !== viewer.id) return ''
+  if (power.kind === 'eyes') return 'Laser eyes · Hold fire to cut through the city'
+  if (power.robot) return 'Laser robot deployed'
+  if (!power.target || power.target === viewer.id) return ''
   return powerNames[power.kind] + ' → ' + (s.bodies.get(power.target)?.name ?? 'Opponent')
 }
 

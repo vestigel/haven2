@@ -256,9 +256,10 @@ export function person(parent: T.Group, b: Body, zombie = false) {
     rag: Ragdoll | undefined
   const base = segments.map((s) => s.position.clone())
   let ice: T.Group | undefined, eyes: T.Mesh | undefined
-  return (dt: number, p: Body, craters: Crater[], night = false, frozen = false) => {
-    if (night && p.kind !== 'player') eyes ??= glowingEyes(head)
-    if (eyes) eyes.visible = night && !!p.hp && !p.stun
+  return (dt: number, p: Body, craters: Crater[], night = false, frozen = false, lasers = false) => {
+    const glow = lasers || (night && p.kind !== 'player')
+    if (glow) eyes ??= glowingEyes(head)
+    if (eyes) eyes.visible = glow && !!p.hp && !p.stun
     if (frozen) ice ??= iceBlock(parent)
     if (ice) ice.visible = frozen && !!p.hp
     if (!p.hp || p.stun > 0) {
@@ -274,7 +275,7 @@ export function person(parent: T.Group, b: Body, zombie = false) {
         s.rotation.set(0, 0, 0)
       })
     }
-    weapon.visible = player ? !p.ladder && !frozen : !!p.aggressor
+    weapon.visible = player ? !p.ladder && !frozen && !lasers : !!p.aggressor
     const speed = p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
     phase += dt * Math.min(14, speed * 3.3)
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
@@ -295,13 +296,13 @@ export function person(parent: T.Group, b: Body, zombie = false) {
       }
       arm.rotation.x = p.ladder
         ? 2.3 - swing * k * 0.65
-        : player
+        : player && !lasers
           ? i
             ? 1.54 + p.pitch
             : 1.34 + p.pitch
           : swing * -k
       arm.rotation.order = 'YXZ'
-      arm.rotation.y = player && !p.ladder ? (i ? 0.05 : -0.87) : 0
+      arm.rotation.y = player && !p.ladder && !lasers ? (i ? 0.05 : -0.87) : 0
       arm.rotation.z = frozen ? k * 0.22 : 0
       if (frozen) {
         arm.rotation.x = 0.29

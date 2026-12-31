@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { laserRange, playerEye } from '../shared/laserEyes.ts'
 import { eyeFront, eyeHeight, eyeSpacing, robotScale } from '../shared/robot.ts'
 import type { Point } from '../shared/math.ts'
 import type { Body, PowerKind, SceneState } from '../shared/state.ts'
@@ -10,6 +11,7 @@ const colors = {
   night: '#bc84ff',
   robot: '#ff4944',
   winter: '#b4dcff',
+  eyes: '#ff296b',
 }
 const ink = '#0c1a34'
 const unlit = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
@@ -33,6 +35,11 @@ function emblem(kind: PowerKind) {
       disc(c, k * 0.25, 0.13, 0.09, 0.103)
       m.box(c, k * 0.25, -0.11, 0.09, 0.19, k ? 0.2 : 0.32, 0.05)
     }
+  } else if (kind === 'eyes') {
+    for (const k of [-1, 1]) {
+      m.box('#ffffff', k * 0.2, 0.1, 0.1, 0.28, 0.12, 0.03, 0, 0, k * 0.35)
+      m.box(color, k * 0.2, -0.1, 0.13, 0.078, 0.48, 0.03, 0, 0, k * 0.22)
+    }
   } else if (kind === 'robot') {
     m.box(color, 0, 0, 0.1, 0.66, 0.44, 0.05)
     for (const k of [-1, 1]) {
@@ -52,6 +59,26 @@ function emblem(kind: PowerKind) {
     }
   }
   return m.geometry()
+}
+
+function laser(width: number) {
+  const beam = new T.Group()
+  for (const halo of [true, false]) {
+    const radius = halo ? width : width * 0.31
+    const geo = new T.CylinderGeometry(radius, radius, 1, 8).translate(0, 0.5, 0)
+    beam.add(
+      new T.Mesh(
+        geo,
+        new T.MeshBasicMaterial({
+          color: halo ? '#ff0836' : '#fff1ca',
+          transparent: halo,
+          opacity: halo ? 0.52 : 1,
+          depthWrite: !halo,
+        }),
+      ),
+    )
+  }
+  return beam
 }
 
 function sentinel() {
@@ -75,6 +102,7 @@ function sentinel() {
   m.box(armor, 0, eyeHeight, 0, 3.5, 2.2, 2.75)
   m.box(ink, 0, eyeHeight, -1.32, 3.6, 1.12, 0.48)
   const beams: T.Group[] = []
+  const legs: T.Mesh[] = []
   for (const k of [-1, 1]) {
     m.box(plate, k * 1.7, 13.2, 0, 0.2, 2.1, 0.32, 0, 0, -k * 0.2)
     m.box(trim, k * 1.84, 13.98, 0, 0.23, 0.38, 0.35, 0, 0, -k * 0.2)
@@ -84,34 +112,24 @@ function sentinel() {
     m.cyl(ink, k * 3.35, 8.2, 0, 0.58, 2.8)
     m.box(plate, k * 3.35, 6.52, -0.1, 1.65, 2.44, 1.8, 0.15)
     m.box(ink, k * 3.35, 4.95, -0.4, 1.32, 0.95, 1.6)
-    m.box(ink, k * 1.14, 4.8, 0, 1.36, 2.33, 1.64)
-    m.box(armor, k * 1.19, 3.08, 0, 1.8, 2.8, 2.3)
-    m.box(plate, k * 1.19, 3.65, -1.04, 1.56, 1.14, 0.47)
-    m.cyl(ink, k * 1.19, 1.58, 0, 0.88, 0.64)
-    lights.cyl('#ff7134', k * 1.19, 0.77, 0, 0.72, 1.23, Math.PI, 0, 10, 0.23)
+    const leg = new Model()
+    leg.box(ink, k * 1.14, 4.8, 0, 1.36, 2.33, 1.64)
+    leg.box(armor, k * 1.19, 3.08, 0, 1.8, 2.8, 2.3)
+    leg.box(plate, k * 1.19, 3.65, -1.04, 1.56, 1.14, 0.47)
+    leg.cyl(ink, k * 1.19, 1.58, 0, 0.88, 0.64)
+    leg.cyl('#ff7134', k * 1.19, 0.77, 0, 0.72, 1.23, Math.PI, 0, 10, 0.23)
+    const limb = leg.mesh(root, false)
+    limb.geometry.translate(0, -5.8, 0)
+    limb.position.y = 5.8
+    legs.push(limb)
     // Concentric, downward-pointing jets anchored to the leg nozzles.
     exhaust.cyl('#ff5720', k * 1.19, -1.8, 0, 0.69, 3.6, Math.PI, 0, 10, 0)
     exhaust.cyl('#ffeb8d', k * 1.19, -1.1, 0, 0.76, 2.2, Math.PI, 0, 10, 0)
     exhaust.cyl('#fffbe6', k * 1.19, -0.58, 0, 0.8, 1.16, Math.PI, 0, 10, 0)
     lights.cyl('#ff1438', k * eyeSpacing, eyeHeight, -eyeFront, 0.45, 0.18, Math.PI / 2)
     lights.cyl('#fff1be', k * eyeSpacing, eyeHeight, -eyeFront - 0.1, 0.24, 0.06, Math.PI / 2)
-    const beam = new T.Group()
+    const beam = laser(0.27)
     beam.position.set(k * eyeSpacing, eyeHeight, -eyeFront)
-    for (const halo of [true, false]) {
-      const radius = halo ? 0.27 : 0.083
-      const geo = new T.CylinderGeometry(radius, radius, 1, 8).translate(0, 0.5, 0)
-      beam.add(
-        new T.Mesh(
-          geo,
-          new T.MeshBasicMaterial({
-            color: halo ? '#ff0836' : '#fff1ca',
-            transparent: halo,
-            opacity: halo ? 0.52 : 1,
-            depthWrite: !halo,
-          }),
-        ),
-      )
-    }
     beams.push(beam)
     root.add(beam)
   }
@@ -129,6 +147,12 @@ function sentinel() {
       root.position.y -= b.h / 2
       root.visible = true
       root.rotation.y = -b.yaw
+      const walking = b.grounded && Math.hypot(b.vx, b.vz) > 0.1
+      for (const [i, leg] of legs.entries()) {
+        const phase = now * 0.004 + i * Math.PI
+        leg.rotation.x = walking ? 0.22 * Math.sin(phase) : 0
+        leg.position.y = 5.8 + (walking ? Math.max(0, Math.cos(phase)) * 0.42 : 0)
+      }
       jets.visible = !b.grounded
       jets.scale.y = 1.2 + 0.14 * Math.sin(now * 0.063) + 0.09 * Math.sin(now * 0.097)
       for (const beam of beams) {
@@ -150,6 +174,7 @@ function sentinel() {
 export class PowerModels {
   private badges = new Map<PowerKind, T.BufferGeometry>()
   private tokens: T.Mesh[] = []
+  private beams: T.Group[] = []
   private robots: ReturnType<typeof sentinel>[] = []
   draw(scene: T.Scene, state: SceneState, eye: Point, dt: number, now: number) {
     let count = 0
@@ -170,7 +195,23 @@ export class PowerModels {
     }
     for (let i = count; i < this.tokens.length; i++) this.tokens[i].visible = false
     count = 0
+    let active = 0
     for (const power of state.powers ?? []) {
+      if (power.beam && power.beam.until > now) {
+        const player = state.bodies.get(power.owner)
+        if (!player?.hp) continue
+        for (const side of [-1, 1]) {
+          let beam = this.beams[active++]
+          if (!beam) {
+            this.beams.push((beam = laser(0.072)))
+            scene.add(beam)
+          }
+          beam.visible = true
+          beam.position.copy(playerEye(player, side))
+          beam.scale.y = laserRange
+          beam.quaternion.setFromUnitVectors(beam.up, new T.Vector3().copy(power.beam.direction))
+        }
+      }
       if (!power.robot) continue
       const b = state.bodies.get(power.robot.id)
       if (!b) continue
@@ -182,6 +223,7 @@ export class PowerModels {
       model.draw(b, power.robot.aim, now)
       count++
     }
+    for (let i = active; i < this.beams.length; i++) this.beams[i].visible = false
     for (let i = count; i < this.robots.length; i++) this.robots[i].root.visible = false
   }
 }

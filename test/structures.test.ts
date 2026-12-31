@@ -101,6 +101,37 @@ test('removing support brings down the entire span and replicates motion through
   assert.ok(!parts.some((q) => s.removed.has(q.id)))
 })
 
+test('a single collapsing panel sounds and damages the player who removed its support', () => {
+  const { s, p } = city()
+  const roof = buildingParts[0].find((q) => q.kind === 'roof')!
+  Object.assign(p, { x: roof.x, z: roof.z, y: 0.94, immune: 0 })
+  for (const q of buildingParts[0]) if (q !== roof) s.breakPart(q, 'grab', p.id)
+  s.resolveSupport()
+  assert.equal(s.falling.size, 1)
+  const packet = new Encoder().snapshot(s, true)
+  assert.equal(packet.effects.filter((e) => e.sound === 'collapse').length, 1)
+  for (let i = 0; i < 45; i++) dropPanels(s, STEP)
+  assert.ok(p.hp < 100)
+  assert.equal(p.kills, 0)
+  assert.equal(s.panelHits.size, 0)
+  assert.ok(s.effects.some((e) => e.sound === 'collapse' && e.y === 0))
+})
+
+test('a loose building segment falling vertically hurts the player underneath it', () => {
+  const { s, p } = city()
+  const roof = buildingParts[0].find((q) => q.kind === 'roof')!
+  Object.assign(p, { x: 0, z: 40, immune: 0 })
+  const block = s.create('block', p.x, 3, p.z, roof.w, roof.h, roof.d)
+  block.source = roof.id
+  block.vy = -16
+  s.step()
+  s.step()
+  assert.ok(p.hp > 0 && p.hp < 100)
+  const hp = p.hp
+  s.step()
+  assert.equal(p.hp, hp)
+})
+
 test('losing one face shears the loaded edge and leaves the opposite side standing', () => {
   const id = 41
   for (const side of [0, 1, 2, 3]) {

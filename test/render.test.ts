@@ -11,6 +11,7 @@ import {
   Vector3,
   type Object3D,
 } from 'three'
+import { World } from '../src/render/world.ts'
 import { PowerModels } from '../src/render/powerups.ts'
 import { Weather } from '../src/render/weather.ts'
 import { person } from '../src/render/people.ts'
@@ -262,4 +263,50 @@ test('both robot eyes converge on the replicated impact even when facing sideway
   s.powers = []
   models.draw(scene, s, aim, 0.03, s.now)
   assert.ok(!scene.children[0].visible)
+})
+
+test('collapse shake falls off with player distance and concurrent panels cannot stack it', () => {
+  const world: World = Object.create(World.prototype)
+  world.effects = []
+  world.shake = 0
+  const player = { x: 0, y: 1, z: 0 }
+  const collapse = { ...player, type: 'debris', sound: 'collapse', scale: 1 } as const
+  world.effect({ ...collapse, z: 60 }, player)
+  assert.equal(world.shake, 0)
+  world.effect({ ...collapse, z: 25 }, player)
+  const middle = world.shake
+  world.effect(collapse, player)
+  assert.ok(middle > 0 && middle < world.shake)
+  const close = world.shake
+  world.effect(collapse, player)
+  assert.equal(world.shake, close)
+  world.effect({ ...collapse, scale: 2 }, player)
+  assert.ok(world.shake > close)
+})
+
+test('laser eyes light up on the player and project two parallel map-length beams until release', () => {
+  const scene = new Scene()
+  const models = new PowerModels()
+  const s = new Simulation(1000)
+  const p = s.bodies.get(s.join('Shooter'))!
+  const actor = new Group()
+  const draw = person(actor, p)
+  draw(0.03, p, [], false, false, true)
+  assert.ok(actor.children[1].children.at(-1)!.visible)
+  assert.ok(!actor.children[6].visible)
+  const beam = { direction: { x: 0, y: 0, z: -1 }, until: 1200 }
+  s.powers.push({ kind: 'eyes', owner: p.id, target: p.id, until: 31000, beam })
+  models.draw(scene, s, p, 0.03, s.now)
+  assert.equal(scene.children.length, 2)
+  for (const [i, laser] of scene.children.entries()) {
+    assert.ok(Math.abs(laser.position.x - p.x - (i ? 0.086 : -0.086)) < 0.001)
+    assert.ok(Math.abs(laser.position.y - p.y - 0.73) < 0.001)
+    const end = laser.localToWorld(new Vector3(0, 1, 0))
+    assert.ok(end.z < p.z - 760)
+  }
+  models.draw(scene, s, p, 0.03, beam.until)
+  assert.ok(scene.children.every((m) => !m.visible))
+  draw(0.03, p, [])
+  assert.ok(!actor.children[1].children.at(-1)!.visible)
+  assert.ok(actor.children[6].visible)
 })

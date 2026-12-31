@@ -105,7 +105,8 @@ export function levelBuildings(s: Simulation, at: Point, owner: number) {
     if (Math.hypot(dx, dz) > NUKE_BLAST) continue
     s.rising.delete(id)
     const panels = buildingParts[id]
-    if (panels.some((p) => !s.removed.has(p.id)))
+    if (panels.some((p) => !s.removed.has(p.id))) {
+      s.fx('debris', { x: b.x, y: b.base, z: b.z }, 2, undefined, 'collapse')
       s.clouds.push({
         x: b.x,
         y: ground(b.x, b.z, s.craters),
@@ -115,6 +116,7 @@ export function levelBuildings(s: Simulation, at: Point, owner: number) {
         building: id,
         start: s.now,
       })
+    }
     for (const p of panels) {
       s.removed.set(p.id, s.now + BUILDING_RESET)
       s.stopFall(p.id)

@@ -261,6 +261,7 @@ export const powerNames = {
   night: 'Nightmare',
   robot: 'Laser robot',
   winter: 'Black ice',
+  eyes: 'Laser eyes',
 } as const
 export type PowerKind = keyof typeof powerNames
 export const powerDuration: Record<PowerKind, number> = {
@@ -269,9 +270,10 @@ export const powerDuration: Record<PowerKind, number> = {
   night: 20_000,
   robot: 0,
   winter: 20_000,
+  eyes: 30_000,
 }
 export type Drop = Point & { kind: PowerKind; until: number }
-export type Robot = { id: number; aim?: Point; lock?: Point; pulse?: number }
+export type Robot = { id: number; destination?: Point; aim?: Point; lock?: Point; pulse?: number }
 export type Power = {
   kind: PowerKind
   owner: number
@@ -279,6 +281,7 @@ export type Power = {
   // Zero for robots and while a newly frozen target is falling.
   until: number
   robot?: Robot
+  beam?: { direction: Point; until: number }
   nextDamage?: number
 }
 export function powerOn(s: SceneState, id: number, kind: PowerKind) {

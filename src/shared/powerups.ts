@@ -1,31 +1,30 @@
 import { landGrapple } from './grapple.ts'
-import { bounds, nearby, surface } from './map.ts'
+import { bounds, nearby, surface, wadingFloor } from './map.ts'
 import { add, dist, forward, position } from './math.ts'
 import { nearestOpponent } from './nuke.ts'
 import { integrate } from './physics.ts'
 import { spawnRobot, updateRobot } from './robot.ts'
 import type { Simulation } from './simulation.ts'
 import { clear } from './spawn.ts'
-import {
-  powerDuration,
-  powerNames,
-  powerOn,
-  type Body,
-  type Power,
-  type PowerKind,
-  type Input,
-} from './state.ts'
+import { powerDuration, powerOn, type Body, type Power, type PowerKind, type Input } from './state.ts'
 import { detachHeld, release } from './weapons.ts'
 
-const kinds = Object.keys(powerNames) as PowerKind[]
+const kinds = ['mob', 'freeze', 'night', 'robot', 'winter'] as const
 const dropChance = 0.15
 const maxDrops = 24
 
 export function dropPower(s: Simulation, npc: Body) {
-  if (npc.summonedFor || s.rng() >= dropChance) return
-  const kind = kinds[Math.floor(s.rng() * kinds.length)]
-  if (s.drops.length >= maxDrops) s.drops.shift()
-  s.drops.push({ ...position(npc), kind, until: s.now + 30_000 })
+  const robot = npc.kind === 'robot'
+  if (!robot && (npc.summonedFor || s.rng() >= dropChance)) return
+  const kind = robot ? 'eyes' : kinds[Math.floor(s.rng() * kinds.length)]
+  if (s.drops.length >= maxDrops) {
+    const oldest = s.drops.findIndex((d) => d.kind !== 'eyes')
+    if (oldest < 0 && !robot) return
+    s.drops.splice(Math.max(0, oldest), 1)
+  }
+  const at = position(npc)
+  if (robot) at.y = npc.y - npc.h / 2 + 1
+  s.drops.push({ ...at, kind, until: s.now + 30_000 })
 }
 
 // Try several staggered rings so a wall or a cliff doesn't swallow half the crowd.
@@ -75,7 +74,6 @@ export function frozenStep(s: Simulation, p: Body, i: Input, dt: number, power: 
 }
 
 function endPower(s: Simulation, power: Power) {
-  if (power.robot) s.bodies.delete(power.robot.id)
   if (power.kind === 'mob') {
     for (const b of s.bodies.values()) {
       if (b.summonedFor !== power.target) continue
@@ -94,12 +92,13 @@ export function expirePowers(s: Simulation) {
   for (let i = s.powers.length - 1; i >= 0; i--) {
     const power = s.powers[i]
     const target = s.bodies.get(power.target)
-    if (!s.inputs.has(power.owner) || (!power.robot && !target)) {
+    if (power.robot) continue
+    if (!s.inputs.has(power.owner) || !target) {
       endPower(s, power)
       continue
     }
     // Resolve every completed second, including the one at the expiry boundary.
-    if (target && power.nextDamage !== undefined) {
+    if (power.nextDamage !== undefined) {
       const through = Math.min(s.now, power.until)
       if (through >= power.nextDamage) {
         const ticks = 1 + Math.floor((through - power.nextDamage) / 1000)
@@ -107,18 +106,23 @@ export function expirePowers(s: Simulation) {
         s.hurt(target, 5 * ticks, power.owner)
       }
     }
-    if ((power.until && power.until <= s.now) || (power.kind === 'freeze' && !target?.hp)) endPower(s, power)
+    if ((power.until && power.until <= s.now) || (power.kind === 'freeze' && !target.hp)) endPower(s, power)
   }
   for (let i = s.drops.length - 1; i >= 0; i--) if (s.drops[i].until <= s.now) s.drops.splice(i, 1)
 }
 
 function activate(s: Simulation, kind: PowerKind, owner: Body, target: Body) {
-  const previous = powerOn(s, target.id, kind)
+  const previous = kind !== 'robot' && powerOn(s, target.id, kind)
   if (previous) endPower(s, previous)
   const until = kind === 'robot' ? 0 : s.now + powerDuration[kind]
   const power: Power = { kind, owner: owner.id, target: target.id, until }
   s.powers.push(power)
   s.fx('grab', owner)
+  if (kind === 'eyes') {
+    release(s, owner, false)
+    owner.hook = undefined
+    owner.cooldown = 0
+  }
   if (kind === 'freeze') freeze(s, target, power)
   if (kind === 'mob') summon(s, target)
   if (kind === 'winter') power.nextDamage = s.now + 1000
@@ -137,10 +141,12 @@ export function updatePowers(s: Simulation, dt: number) {
     for (const box of s.rising.values())
       if (Math.abs(box.x - drop.x) < box.w / 2 && Math.abs(box.z - drop.z) < box.d / 2)
         floor = Math.max(floor, box.y + box.h / 2)
+    // A robot can be brought down halfway across the river.
+    if (drop.kind === 'eyes') floor = wadingFloor(drop.x, drop.z, s.craters, floor)
     drop.y = floor + 1
     for (const owner of s.players()) {
       if (!owner.hp || powerOn(s, owner.id, 'freeze') || dist(owner, drop) > 1.65) continue
-      const target = nearestOpponent(s, owner)
+      const target = drop.kind === 'eyes' ? owner : nearestOpponent(s, owner)
       if (!target) break
       s.drops.splice(i, 1)
       activate(s, drop.kind, owner, target)

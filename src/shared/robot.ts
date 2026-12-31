@@ -1,6 +1,7 @@
 import { panelPose } from './fall.ts'
-import { bounds, nearby, parts, surface } from './map.ts'
-import { add, dist, facing, forward, position, rayBox, type Box, type Point } from './math.ts'
+import { bounds, mapDepth, mapWidth, nearby, parts, surface } from './map.ts'
+import { add, clamp, dist, facing, forward, position, rayBox, type Box, type Point } from './math.ts'
+import { GRAVITY } from './physics.ts'
 import type { Simulation } from './simulation.ts'
 import { ballHolding, hitbox, type Body, type Power, type Robot } from './state.ts'
 
@@ -13,42 +14,66 @@ export const landingTime = 3000
 const height = 14.2 * robotScale
 const radius = 2.2 * robotScale
 const altitude = 96
+const attackRange = 78
 
-function open(s: Simulation, p: Point) {
-  if (
-    p.x < bounds.west + radius ||
-    p.x > bounds.east - radius ||
-    p.z < bounds.north + radius ||
-    p.z > bounds.south - radius
-  )
-    return false
-  for (const part of nearby(p.x, p.z, radius, p.y + height / 2, height / 2))
-    if (!s.removed.has(part.id)) return false
-  return true
+function destination(s: Simulation) {
+  return {
+    x: bounds.west + radius + s.rng() * (mapWidth - 2 * radius),
+    y: 0,
+    z: bounds.north + radius + s.rng() * (mapDepth - 2 * radius),
+  }
 }
 
-function approach(s: Simulation, b: Body, target: Body) {
-  // Prefer a clear stretch of road in the target's field of view.
-  for (let i = 0; i < 72; i++) {
-    const at = add(target, forward(target.yaw + i * 2.4), 46 + (i % 5) * 4)
-    at.y = surface(at.x, at.z, s.craters, 0)
-    if (!open(s, at)) continue
-    Object.assign(b, at)
-    break
-  }
-  const floor = surface(b.x, b.z, s.craters, 0)
-  b.y = floor + height / 2 + altitude
-  b.yaw = facing(b, target)
-  b.grounded = false
-  b.until = s.now + landingTime
-  s.fx('launch', { x: b.x, y: floor, z: b.z })
+function landingFloor(s: Simulation, at: Point) {
+  let floor = surface(at.x, at.z, s.craters, 0)
+  for (const part of nearby(at.x, at.z, 0))
+    if (part.building >= 0 && !s.removed.has(part.id)) floor = Math.max(floor, part.y + part.h / 2)
+  return floor
 }
 
 export function spawnRobot(s: Simulation, target: Body): Robot {
-  const b = s.create('robot', target.x, target.y, target.z, radius * 2, height, 3.8 * robotScale)
+  const at = destination(s)
+  // Keep even a bad roll outside firing range, without an unbounded retry.
+  if (Math.hypot(target.x - at.x, target.z - at.z) < attackRange + radius)
+    at.z += (at.z < bounds.north + mapDepth / 2 ? 1 : -1) * (mapDepth / 2 - radius)
+  const floor = landingFloor(s, at)
+  const b = s.create('robot', at.x, floor + height / 2 + altitude, at.z, radius * 2, height, 3.8 * robotScale)
   b.name = 'Laser robot'
-  approach(s, b, target)
+  b.yaw = facing(b, target)
+  b.until = s.now + landingTime
+  s.fx('launch', { ...at, y: floor })
   return { id: b.id }
+}
+
+function march(b: Body, end: Point, dt: number) {
+  b.yaw = facing(b, end)
+  const dir = forward(b.yaw)
+  b.vx = dir.x * 12
+  b.vz = dir.z * 12
+  b.x = clamp(b.x + b.vx * dt, bounds.west + radius, bounds.east - radius)
+  b.z = clamp(b.z + b.vz * dt, bounds.north + radius, bounds.south - radius)
+}
+
+function stomp(s: Simulation, b: Body, dt: number, owner: number) {
+  // Only surfaces under the feet can support the robot. Punch through every
+  // higher storey in its path and let the normal support solver handle the rest.
+  const feet = b.y - height / 2
+  let floor = surface(b.x, b.z, s.craters, 0)
+  for (const part of nearby(b.x, b.z, radius, b.y, height / 2 + 0.1)) {
+    if (s.removed.has(part.id)) continue
+    const top = part.y + part.h / 2
+    if (top > feet + 0.01) s.breakPart(part, 'crush', owner)
+    else if (
+      part.building >= 0 &&
+      Math.abs(b.x - part.x) <= part.w / 2 &&
+      Math.abs(b.z - part.z) <= part.d / 2
+    )
+      floor = Math.max(floor, top)
+  }
+  b.vy -= GRAVITY * dt
+  b.y = Math.max(floor + height / 2, b.y + b.vy * dt)
+  if (b.y === floor + height / 2) b.vy = 0
+  if (s.damaged.size) s.resolveSupport()
 }
 
 export function fireLasers(s: Simulation, robot: Body, aim: Point, owner: number) {
@@ -89,31 +114,34 @@ export function fireLasers(s: Simulation, robot: Body, aim: Point, owner: number
   for (const at of hits) s.explode(at, 4.6, owner, 0.22, robot.id)
 }
 
-function retarget(s: Simulation, power: Power, b: Body) {
+function acquire(s: Simulation, power: Power, b: Body) {
   let next: Body | undefined
+  let range = Infinity
   for (const p of s.players()) {
-    if (!p.hp || p.id === power.owner) continue
-    if (!next || dist(b, p) < dist(b, next)) next = p
+    if (!p.hp) continue
+    const d = Math.hypot(p.x - b.x, p.z - b.z)
+    if (d < range) {
+      next = p
+      range = d
+    }
   }
-  const owner = s.bodies.get(power.owner)
-  if (!next && owner?.hp) next = owner
-  power.target = next?.id ?? 0
-  const robot = power.robot!
-  robot.aim = robot.lock = robot.pulse = undefined
-  if (b.grounded) b.until = s.now
+  const id = next?.id ?? 0
+  if (id !== power.target) {
+    power.target = id
+    const robot = power.robot!
+    robot.aim = robot.lock = robot.pulse = undefined
+    b.until = s.now
+  }
   return next
 }
 
 export function updateRobot(s: Simulation, power: Power, robot: Robot, dt: number) {
   const b = s.bodies.get(robot.id)
   if (!b) return
-  let target = s.bodies.get(power.target)
-  if (!target?.hp) target = retarget(s, power, b)
-  const elapsed = s.now - b.until
   if (!b.grounded) {
     // Braking thrusters slow the descent to zero vertical speed at touchdown.
-    const remaining = Math.max(0, -elapsed / landingTime)
-    const floor = surface(b.x, b.z, s.craters, 0)
+    const remaining = Math.max(0, (b.until - s.now) / landingTime)
+    const floor = landingFloor(s, b)
     b.y = floor + height / 2 + altitude * remaining ** 2
     if (remaining) {
       b.vy = (-2 * altitude * remaining * 1000) / landingTime
@@ -123,19 +151,32 @@ export function updateRobot(s: Simulation, power: Power, robot: Robot, dt: numbe
     b.grounded = true
     s.fx('debris', { x: b.x, y: floor, z: b.z }, 3, undefined, 'crash_heavy')
   }
-  if (!target) return
-  const range = Math.hypot(target.x - b.x, target.z - b.z)
-  if (!robot.lock && range > 78) {
-    robot.pulse = undefined
-    return approach(s, b, target)
+  b.vx = b.vz = 0
+  pursue(s, power, robot, b, dt)
+  stomp(s, b, dt, power.owner)
+}
+
+function pursue(s: Simulation, power: Power, robot: Robot, b: Body, dt: number) {
+  const current = s.bodies.get(power.target)
+  // Finish a committed sweep even if a closer player runs past.
+  const target = robot.lock && current?.hp ? current : acquire(s, power, b)
+  if (!target) {
+    if (!robot.destination || Math.hypot(b.x - robot.destination.x, b.z - robot.destination.z) < 2)
+      robot.destination = destination(s)
+    return march(b, robot.destination, dt)
   }
+  const range = Math.hypot(target.x - b.x, target.z - b.z)
+  if (range > attackRange) {
+    robot.aim = robot.lock = undefined
+    b.until = s.now
+    return march(b, target, dt)
+  }
+  const elapsed = s.now - b.until
   const sweep = (elapsed % 3400) - 1600
   if (sweep < 0 || sweep >= 1500) {
     robot.aim = robot.lock = undefined
-    b.yaw = facing(b, target)
-    const at = add(b, forward(b.yaw), Math.min(16 * dt, Math.max(0, range - 38)))
-    at.y = surface(at.x, at.z, s.craters, 0)
-    if (open(s, at)) Object.assign(b, at, { y: at.y + height / 2 })
+    if (range > 16) march(b, target, dt)
+    else b.yaw = facing(b, target)
     return
   }
   // Lock the pass before firing so a moving player can dodge it.
@@ -150,5 +191,5 @@ export function updateRobot(s: Simulation, power: Power, robot: Robot, dt: numbe
   robot.pulse = pulse
   // The collector's normal self-damage immunity must not protect them once hunted.
   fireLasers(s, b, aim, target.id === power.owner ? b.id : power.owner)
-  if (!target.hp) retarget(s, power, b)
+  if (!target.hp) acquire(s, power, b)
 }

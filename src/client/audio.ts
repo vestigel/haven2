@@ -157,7 +157,7 @@ export class Audio {
     const ctx = this.ctx
     if (!ctx || this.muted || volume < 0.02 || document.hidden) return
     // A multi-panel collapse should not create hundreds of simultaneous samples.
-    const last = this.lastPlayed.get(file) ?? -1
+    const last = this.lastPlayed.get(file) ?? -Infinity
     if (ctx.currentTime - last < (file === 'collapse' ? 1.5 : file === 'rubble' ? 0.22 : 0.045)) return
     this.lastPlayed.set(file, ctx.currentTime)
     void this.clips.get(file)?.then((buffer) => {
@@ -206,13 +206,14 @@ export class Audio {
   effect(e: Effect, p: Body, yaw: number) {
     const at = e.from ?? e,
       d = dist(at, p)
-    const volume = clamp(1 - d / (e.type === 'blast' ? 100 : 58), 0, 1)
+    const range = e.sound === 'collapse' ? 110 : e.type === 'blast' ? 100 : 58
+    const volume = clamp(1 - d / range, 0, 1)
     const stereo = pan(p, at, yaw)
     if (e.type === 'blast' && e.scale >= TANK_BLAST)
       this.play('explosion-big', e.scale === NUKE_BLAST ? Math.max(0.44, volume) : volume, stereo, 0.78)
     this.play(
       e.sound ?? samples[e.type],
-      volume * (e.type === 'debris' ? 0.48 : 0.88),
+      volume * (e.sound === 'collapse' ? 0.7 + e.scale * 0.15 : e.type === 'debris' ? 0.48 : 0.88),
       stereo,
       0.95 + Math.random() * 0.1,
     )

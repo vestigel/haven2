@@ -30,7 +30,7 @@ type Actor = {
   aim?: ReturnType<typeof tank>
   mesh: T.Group
   key: string
-  update?: (dt: number, b: Body, craters: Crater[], night: boolean, frozen: boolean) => void
+  update?: (dt: number, b: Body, craters: Crater[], night: boolean, frozen: boolean, lasers: boolean) => void
 }
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 // Antialiasing is fixed when the context is created. Check a small temporary
@@ -189,7 +189,11 @@ export class World {
     this.scene.add(line)
     this.trails.push({ line, life })
   }
-  effect(e: Effect) {
+  effect(e: Effect, player: Point) {
+    if (e.sound === 'collapse') {
+      const strength = (1 - dist(player, e) / 45) * (e.scale === 2 ? 0.32 : 0.19)
+      this.shake = Math.max(this.shake, strength)
+    }
     if (e.from) this.trail(e.from, e, e.type === 'grab' ? '#69ffff' : '#ffed9a', 0.095)
     const nuclear = e.type === 'blast' && e.scale === NUKE_BLAST
     const size = e.type === 'blast' ? Math.max(1, e.scale / 9) : 1
@@ -339,7 +343,8 @@ export class World {
         if (driver) a.aim(driver === p ? input.yaw : driver.yaw, driver === p ? input.pitch : driver.pitch)
         else a.aim(b.yaw, b.pitch)
       }
-      a.update?.(dt, b, s.craters, night, frozen)
+      const lasers = b.kind === 'player' && !b.held && !!powerOn(s, b.id, 'eyes')
+      a.update?.(dt, b, s.craters, night, frozen, lasers)
       if (b.grind && distance < 60 && this.effects.length < 760) {
         const scatter = () => Math.random() * 3 - 1.5
         this.effects.push({

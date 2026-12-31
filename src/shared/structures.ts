@@ -237,7 +237,7 @@ export function collapse(sim: Simulation, id: number, loading = false) {
   let until = loading ? 0 : sim.now + BUILDING_RESET
   for (const p of buildingParts[id]) until = Math.max(until, sim.removed.get(p.id) ?? 0)
   for (const p of buildingParts[id]) if (sim.removed.has(p.id)) sim.removed.set(p.id, until)
-  if (!loading && loose.length > 3) sim.fx('debris', loose[0], 2, undefined, 'collapse')
+  if (!loading && loose.length) sim.fx('debris', loose[0], loose.length > 3 ? 2 : 1, undefined, 'collapse')
   for (const p of loose) {
     sim.removed.set(p.id, until)
     if (loading) continue
@@ -256,6 +256,8 @@ function impactDust(sim: Simulation, building: number, at: Point) {
   // clouds with independent origins and start times, even within one tick.
   if (sim.clouds.some((c) => c.building === building && Math.hypot(c.x - at.x, c.y - at.y, c.z - at.z) < 7))
     return
+  // The landing can be a street away from the initial failure.
+  sim.fx('debris', at, 1, undefined, 'collapse')
   sim.clouds.push({ ...at, radius: 6, height: 7, building, start: sim.now })
 }
 
@@ -316,8 +318,19 @@ export function dropPanels(sim: Simulation, dt: number) {
           if (sim.effects.length < 80) sim.fx('debris', after)
           return
         }
-        if (distance > 0.4 && !overlap(before, target.box) && strikeTime(before, after, target.box) <= 1)
-          sim.hurt(target.body, Math.min(120, distance * 22), sim.fallOwners.get(id) ?? 0)
+        // Tipping panels can sweep sideways before they drop. A player already
+        // touching a section when it breaks should still take one impact.
+        const travel = Math.hypot(after.x - p.x, after.z - p.z, Math.max(0, distance))
+        if (travel < 0.4 || strikeTime(before, after, target.box) > 1) continue
+        const victim = target.body
+        if (victim.kind === 'player') {
+          let struck = sim.panelHits.get(id)
+          if (struck?.has(victim.id)) continue
+          if (!struck) sim.panelHits.set(id, (struck = new Set()))
+          struck.add(victim.id)
+        } else if (overlap(before, target.box)) continue
+        const owner = sim.fallOwners.get(id) ?? 0
+        sim.hurt(victim, Math.min(120, travel * 22), owner === victim.id ? 0 : owner)
       }
     })
     if (!sim.falling.has(id)) continue

@@ -51,7 +51,7 @@ Look for the yellow trim above each entrance. Walk up the stairs and use the ais
 
 Explosions and trains destroy building blocks. Tanks can drive through walls. Bullets and ordinary car impacts leave buildings intact. A car that explodes can still damage a building.
 
-Ten towers around the city have 10 to 16 storeys. Look for the rounded glass corners on the north bank. A corner or a whole face can shear off while the other side stays up. Undercut a tower deeply on one side to tip it into the street. Destroy supports on opposite sides and it can buckle straight down onto its own foundation. Uneven damage can make one side peel outward while the rest drops in place. A roof can land on the floor below, but several falling storeys can punch through it. Falling panels can hit people and vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
+Ten towers around the city have 10 to 16 storeys. Look for the rounded glass corners on the north bank. A corner or a whole face can shear off while the other side stays up. Undercut a tower deeply on one side to tip it into the street. Destroy supports on opposite sides and it can buckle straight down onto its own foundation. Uneven damage can make one side peel outward while the rest drops in place. A roof can land on the floor below, but several falling storeys can punch through it. Listen for masonry breaking loose and landing. Within 45 meters, the impact shakes your screen. Falling panels can hurt anyone, including the player who brought the building down. They can also hit vehicles, break through neighboring buildings and trigger another collapse. Dust rises where panels land and hangs in the air for about ten seconds. You can still see yourself and nearby objects through it.
 
 While a building is falling, use the rifle to shoot individual panels out of it. A rocket can blast a hole through several floors and knock the surviving sections off course. The gravity gun can catch a falling panel or collect it into a gravity ball.
 
@@ -80,17 +80,19 @@ Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadou
 
 ## Pedestrian power-ups
 
-Each defeated street pedestrian has a 15% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. Only the collector sees a notification naming the opponent.
+Each defeated street pedestrian has a 15% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. Only the collector sees the pickup notification.
 
 | Token | Effect |
 | --- | --- |
 | Mob attack | Up to 18 bat-wielding pedestrians close in from several directions and attack for 15 seconds. Summoned pedestrians leave no tokens. |
 | Ice block | The target drops what they’re holding, leaves any ride or grapple and freezes in ice. The ten-second countdown starts when they land. |
 | Nightmare | For 20 seconds, the target sees pedestrians as hunched, glowing-eyed zombies and hears nearby growls over the wind. Pedestrians and the Marshal hunt them until daylight returns. |
-| Laser robot | A 43-meter robot lands on rocket jets. Shoot it down to stop its wall-piercing laser sweeps. It has 2,400 HP like the Marshal and no time limit. When its target dies or leaves, it hunts the nearest living rival. If only the collector survives, it turns on them. |
+| Laser robot | A 43-meter robot lands at a random location away from the initial target, sometimes on a roof. It walks straight through buildings toward the nearest living player, including the collector. Within 78 meters it sweeps the area with lasers. It has 2,400 HP and stays in the city until destroyed. |
 | Black ice | The target sees snowfall and icy streets for 20 seconds. They lose 5 HP each second, slide on foot and lose traction when driving. |
 
-Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same power against the same opponent restarts it. Leaving ends the powers you collected. Timed powers also end when their target leaves.
+Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same timed power against the same opponent restarts it. Timed powers end when either player leaves. Robots keep moving when players die or leave. They never respawn with a player.
+
+**Laser Eyes** drop when a robot dies. Walk over the token within 30 seconds, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Aim down to dig into the ground. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
 
 ## Central Station
 
@@ -169,7 +171,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Sticky bomb contacts and moving targets | `src/shared/bombs.ts`, `src/shared/physics.ts` |
 | Authoritative tick order, damage, explosions, spawn and reset timers | `src/shared/simulation.ts` |
 | Body fields, camera, input validation, tuning constants | `src/shared/state.ts` |
-| Pedestrian drops, timed effects and robot attacks | `src/shared/powerups.ts`, `src/shared/robot.ts`, `src/render/powerups.ts`, `src/render/weather.ts`, `test/powerups.test.ts` |
+| Pedestrian drops, timed effects and robot attacks | `src/shared/powerups.ts`, `src/shared/robot.ts`, `src/shared/laserEyes.ts`, `src/render/powerups.ts`, `src/render/weather.ts`, `test/powerups.test.ts` |
 | Pedestrian routes, starting locations and bat attacks | `src/shared/pedestrians.ts` |
 | Drone selection, flight and collision | `src/shared/drones.ts` |
 | Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |

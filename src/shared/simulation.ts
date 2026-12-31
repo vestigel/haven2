@@ -176,6 +176,7 @@ export class Simulation implements SceneState {
   destroyed = new Set<number>()
   stats = new Map<number, Totals>()
   damageOwners = new Map<number, number>()
+  panelHits = new Map<number, Set<number>>()
   fallOwners = new Map<number, number>()
   drops: Drop[] = []
   powers: Power[] = []
@@ -549,7 +550,7 @@ export class Simulation implements SceneState {
   npcKilled(npc: Body, owner: number) {
     const source = this.bodies.get(owner)
     this.record(source?.kind === 'train' ? source.owner : owner, 'npcKills')
-    if (npc.kind === 'npc') dropPower(this, npc)
+    if (npc.kind === 'npc' || npc.kind === 'robot') dropPower(this, npc)
   }
   recordDestruction(id: number, owner: number) {
     if (this.destroyed.has(id) || !leveled(id, this.removed)) return
@@ -570,6 +571,7 @@ export class Simulation implements SceneState {
     this.falling.delete(id)
     this.toppling.delete(id)
     this.fallOwners.delete(id)
+    this.panelHits.delete(id)
   }
   breakPart(p: Part, cause: 'crush' | 'blast' | 'train' | 'grab' | 'impact' | 'bullet', owner = 0) {
     if (this.removed.has(p.id) || (p.building >= 0 && (cause === 'bullet' || cause === 'impact')))
@@ -681,6 +683,19 @@ export class Simulation implements SceneState {
       this.explode(b, b.kind === 'drone' ? 6 : 8, owner, 1, protectedBody)
     else this.fx('debris', b)
   }
+  dig(at: Point, radius: number, owner: number) {
+    if ((at.y < tunnel.ceiling && inTunnel(at.x, at.z)) || opening(at.x, at.z)) return false
+    const floor = ground(at.x, at.z, this.craters)
+    this.craters.push({ ...position(at), radius, until: this.now + RESET })
+    const depth = floor - ground(at.x, at.z, this.craters)
+    if (depth <= 0) {
+      this.craters.pop()
+      return false
+    }
+    if (this.craters.length > 48) this.craters.shift()
+    this.record(owner, 'depth', depth)
+    return true
+  }
   explode(at: Point, radius: number, owner: number, damage = 1, protectedBody = 0) {
     const source = 'kind' in at ? at.kind : undefined
     if (radius === NUKE_BLAST) {
@@ -695,13 +710,8 @@ export class Simulation implements SceneState {
       protectedBody = car.id
       impulse(car, facing(at, car), 3, 21)
     }
-    const below = (at.y < tunnel.ceiling && inTunnel(at.x, at.z)) || opening(at.x, at.z)
-    const floor = ground(at.x, at.z, this.craters)
-    if (!below && at.y - floor < radius * 0.6 && radius >= 7) {
-      this.craters.push({ ...position(at), radius: radius * 0.62, until: this.now + RESET })
-      if (this.craters.length > 48) this.craters.shift()
-      this.record(owner, 'depth', Math.max(0, floor - ground(at.x, at.z, this.craters)))
-    }
+    if (radius >= 7 && at.y - ground(at.x, at.z, this.craters) < radius * 0.6)
+      this.dig(at, radius * 0.62, owner)
     for (const { id } of nearby(at.x, at.z, radius)) {
       const p = parts[id]
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
@@ -1047,6 +1057,11 @@ export class Simulation implements SceneState {
       }
       if (b.grounded && velocity(b) < 0.01 && !b.vy && !this.craters.length && b.kind !== 'npc' && b.y < 1)
         continue
+      // A loose building block can fall straight down with no horizontal
+      // speed or thrower. Sweep its lower face once across each player's head.
+      const fallingBlock = b.kind === 'block' && parts[b.source]?.building >= 0 && b.vy < -4
+      const before = fallingBlock ? { ...position(b), w: b.w, h: b.h, d: b.d } : undefined
+      const fallSpeed = -b.vy
       const hardLanding = b.kind === 'npc' && b.hp > 0 && !!b.owner && (b.vy < -8 || velocity(b) > 9)
       if (
         integrate(
@@ -1074,6 +1089,12 @@ export class Simulation implements SceneState {
         )
       )
         this.fx('bounce', b)
+      if (before) {
+        for (const p of this.players()) {
+          if (!p.hp || p.ride || before.y - b.h / 2 < p.y + p.h / 2 || strikeTime(before, b, p) > 1) continue
+          this.hurt(p, fallSpeed * 4, p.id === b.owner ? 0 : b.owner)
+        }
+      }
       if (hardLanding && b.grounded) this.hurt(b, 100, b.owner)
     }
     this.resolveSupport()

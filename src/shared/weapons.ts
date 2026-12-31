@@ -1,3 +1,4 @@
+import { fireEyes, laserRange, playerEye } from './laserEyes.ts'
 import { fallingHit } from './fall.ts'
 import { alertWitnesses } from './pedestrians.ts'
 import { aimBall, gather, GRAB_RANGE, LAUNCH_PIECES, pullPart, releaseBall, unlinkPiece } from './gravity.ts'
@@ -16,6 +17,7 @@ import {
   isTank,
   isVehicle,
   MAX_BOMBS,
+  powerOn,
   type Body,
   type Input,
   type SceneState,
@@ -260,6 +262,11 @@ export function updateWeapon(sim: Simulation, p: Body, i: Input, dt: number) {
     return
   }
   const held = sim.bodies.get(p.held)
+  if (!held && !isTank(sim.bodies.get(p.ride)) && powerOn(sim, p.id, 'eyes')) {
+    gravityPress.delete(p)
+    if ((fired || i.fire) && p.cooldown <= 0) shoot(sim, p, i)
+    return
+  }
   if (p.weapon !== 4 || fired) gravityPress.delete(p)
   if (p.weapon !== 4) {
     if (held?.pieces) release(sim, p, false)
@@ -292,6 +299,21 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
   const ride = sim.bodies.get(p.ride)
   if (isRocketCar(ride)) return
   const tank = isTank(ride)
+  const eyes = !tank && !p.held && powerOn(sim, p.id, 'eyes')
+  if (eyes) {
+    // Correct third-person parallax when the reticle is on a character or vehicle.
+    const { object, point } = focus(sim, p, i, laserRange)
+    const from = playerEye(p, 0)
+    const aim = object ? add(point, from, -1) : forward(i.yaw, i.pitch)
+    const length = Math.hypot(aim.x, aim.y, aim.z)
+    fireEyes(
+      sim,
+      p,
+      eyes,
+      length ? { x: aim.x / length, y: aim.y / length, z: aim.z / length } : forward(i.yaw, i.pitch),
+    )
+    return
+  }
   const weapon = tank ? 2 : i.weapon
   if (weapon === GRAPPLE && !p.held) {
     if (sim.now < p.grappleReadyAt || p.hook || i.respawn) return

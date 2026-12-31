@@ -135,11 +135,12 @@ export class Encoder {
     if (full || drops !== this.drops) packet.drops = sim.drops.map((d) => ({ ...d }))
     this.drops = drops
     if (sim.powers.length)
-      packet.powers = sim.powers.map(({ kind, owner, target, until, robot }) => ({
+      packet.powers = sim.powers.map(({ kind, owner, target, until, robot, beam }) => ({
         kind,
         owner,
         target,
         until,
+        beam: beam && beam.until > sim.now ? beam : undefined,
         robot: robot && { id: robot.id, aim: robot.aim },
       }))
     const clouds = sim.clouds.map(cloudKey).join(',')
