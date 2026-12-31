@@ -135,7 +135,7 @@ export function destroyBall(sim: Simulation, ball: Body) {
   for (const id of ball.pieces!) {
     const piece = sim.bodies.get(id)
     if (!piece || piece.holder !== ball.id) continue
-    if (piece.kind === 'npc' && piece.hp) sim.record(ball.owner, 'npcKills')
+    if (piece.kind === 'npc' && piece.hp) sim.npcKilled(piece, ball.owner)
     sim.bodies.delete(id)
     sim.queueReplacement(piece)
   }

@@ -8,6 +8,8 @@ import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
 import { contextPrompt, inLabelRange, showMapMarker } from './context.ts'
 import {
   isVehicle,
+  powerNames,
+  powerOn,
   colors,
   isSpeedCar,
   isRocketCar,
@@ -95,6 +97,7 @@ export class Hud {
   controls: Controls
   server: Connection
   noticeUntil = 0
+  ownedPowers = new Set<string>()
   nextMap = 0
   lastHeading = NaN
   hint = -1
@@ -245,6 +248,7 @@ export class Hud {
         '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land. Exit the Jetstream to use weapons or detonate bombs.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
         '<p>Jump onto the train tracks, face along the line and tap the hand button or press E to grind. Jump again to get off. Hitting an obstacle sends you flying. Hit another player and you both fly off.</p>' +
         `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains.</p>` +
+        '<p>Walk over a dropped token to target the nearest living opponent. You can summon a mob or a laser robot, freeze your rival, turn day into night or cover the streets in ice.</p>' +
         '<p>Slot 5 launches a drone at another player. Face your target and fire. All weapons have infinite ammo. You keep them when you respawn.</p>' +
         '<p>In slot 6, a green diamond locks onto a roof edge or corner. Hold fire to swing, steer with movement and release on the upswing to fly.</p>' +
         '<p>A cyan ring marks a zipline target. Fire once to zip up into the sky or down from a roof. You drop at the end of the line. You can fire again in midair. Landing starts a five-second cooldown for both modes.</p>' +
@@ -481,9 +485,38 @@ export class Hud {
       label('#raid small', nuke.target === p.id ? 'Incoming strike · You are the target' : 'Target · ' + name)
       label('#raid strong', 'Nuke launch in ' + Math.ceil(nuke.remaining / 1000) + '...')
     }
-    $('#notice').hidden = raid || this.noticeUntil < now
-    if (!raid && players.length === 1 && [s.nuke, s.marshalNuke].some((n) => n && dist(p, n) < 3))
-      this.notify('Nuke · Needs another player', 400)
+    const roomTime = Date.now() + this.server.clockOffset
+    const active: string[] = []
+    const owned = s.powers ? new Set<string>() : undefined
+    for (const power of s.powers ?? []) {
+      const name = powerNames[power.kind]
+      if (power.owner === p.id) {
+        const key = power.target + '/' + power.kind
+        if (!this.ownedPowers.has(key))
+          this.notify(name + ' → ' + (s.bodies.get(power.target)?.name ?? 'Opponent'))
+        owned?.add(key)
+      }
+      if (power.target === p.id) {
+        const seconds = Math.max(1, Math.ceil((power.until - roomTime) / 1000))
+        active.push(name + (power.until ? ' · ' + seconds + 's' : ' · Falling'))
+      }
+    }
+    if (owned) this.ownedPowers = owned
+    else this.ownedPowers.clear()
+    const notice = $('#notice')
+    if (this.noticeUntil < now) {
+      const drop = s.drops?.find((d) => dist(p, d) < 4)
+      const warning = active.join('   /   ')
+      let hint = ''
+      if (drop)
+        hint =
+          powerNames[drop.kind] +
+          (players.some((b) => b !== p && b.hp) ? ' · Walk over to use' : ' · Needs another player')
+      else if (players.length === 1 && [s.nuke, s.marshalNuke].some((n) => n && dist(p, n) < 3))
+        hint = 'Nuke · Needs another player'
+      label('#notice', warning || hint)
+    }
+    notice.hidden = raid || !notice.textContent
     if (now >= this.nextMap) {
       this.nextMap = now + 85
       this.radar($<HTMLCanvasElement>('#map canvas').getContext('2d')!, s, p, i.yaw)
@@ -541,7 +574,7 @@ export class Hud {
     } else if (slot.dataset.cooldown) delete slot.dataset.cooldown
     const marker = $('#hook-target')
     const target =
-      weapon === GRAPPLE && !p.hook && cooldown <= 0 && !this.tab
+      weapon === GRAPPLE && !p.hook && cooldown <= 0 && !this.tab && !powerOn(s, p.id, 'freeze')
         ? grappleTarget(s, p, i.yaw, i.pitch)
         : undefined
     marker.hidden = !target
@@ -587,7 +620,6 @@ export class Hud {
       ctx.dataset.prompt = prompt
       ctx.innerHTML = (p.hp ? '<kbd>' + (touch ? icon('hand') : 'E') + '</kbd>' : '') + prompt
     }
-    const roomTime = Date.now() + this.server.clockOffset
     const labels = $('#labels'),
       used = new Set<string>()
     for (const b of s.bodies.values()) {

@@ -170,6 +170,8 @@ export type Body = Box & {
   tires: number
   name: string
   kills: number
+  // Server-only. Summoned pedestrians never join the permanent route population.
+  summonedFor?: number
   aggressor: number
   swing: number
   cooldown: number
@@ -243,12 +245,42 @@ export type Effect = Point & {
   scale: number
 }
 export type Nuke = Point & { owner: number; target: number; remaining: number }
+export const powerNames = {
+  mob: 'Mob attack',
+  freeze: 'Ice block',
+  night: 'Nightmare',
+  robot: 'Laser robot',
+  winter: 'Black ice',
+} as const
+export type PowerKind = keyof typeof powerNames
+export const powerDuration: Record<PowerKind, number> = {
+  mob: 15_000,
+  freeze: 10_000,
+  night: 20_000,
+  robot: 30_000,
+  winter: 20_000,
+}
+export type Drop = Point & { kind: PowerKind; until: number }
+export type Robot = Point & { yaw: number; aim?: Point; lock?: Point; pulse?: number }
+export type Power = {
+  kind: PowerKind
+  owner: number
+  target: number
+  // Zero only while a newly frozen target is falling.
+  until: number
+  robot?: Robot
+}
+export function powerOn(s: SceneState, id: number, kind: PowerKind) {
+  return s.powers?.find((power) => power.target === id && power.kind === kind)
+}
 export type Elimination = { killer: number; victim: number; killerName: string; victimName: string }
 export type Cloud = Point & { building: number; radius: number; height: number; start: number }
 export function cloudKey(c: Cloud) {
   return [c.building, c.start, c.x, c.y, c.z].join('/')
 }
 export type SceneState = {
+  drops?: Drop[]
+  powers?: Power[]
   clouds?: Cloud[]
   marshalNuke?: Nuke
   nuke?: Nuke

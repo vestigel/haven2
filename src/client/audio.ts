@@ -1,6 +1,7 @@
 import {
   isVehicle,
   NUKE_BLAST,
+  powerOn,
   TANK_BLAST,
   type Body,
   type Effect,
@@ -79,7 +80,26 @@ function stoneBuffer(ctx: AudioContext) {
   return buffer
 }
 
+// Filtered wind and a wavering howl. Integer cycles over eight seconds
+// let the howl loop without a click, even after a second pickup.
+function nightBuffer(ctx: AudioContext) {
+  const rate = 16000
+  const buffer = ctx.createBuffer(1, rate * 8, rate)
+  const data = buffer.getChannelData(0)
+  let wind = 0
+  for (let i = 0; i < data.length; i++) {
+    const t = (2 * Math.PI * i) / data.length
+    wind += (Math.random() - 0.5 - wind) * 0.055
+    const gust = 0.6 + 0.24 * Math.sin(3 * t) + 0.16 * Math.sin(7 * t)
+    const howl = Math.sin(1712 * t + 103 * Math.sin(2 * t) + 1.2 * Math.sin(39 * t))
+    data[i] = wind * gust + 0.065 * howl * gust ** 3 + 0.042 * Math.sin(497 * t + 12 * Math.sin(t))
+  }
+  return buffer
+}
+
 export class Audio {
+  private wind?: AudioBuffer
+  private nightmare?: { until: number; source: AudioBufferSourceNode; gain: GainNode }
   private stone?: AudioBuffer
   private rolls = new Map<number, { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode }>()
   ctx?: AudioContext
@@ -230,6 +250,28 @@ export class Audio {
       loop.source.playbackRate.setTargetAtTime(clamp(1.2 - b.w * 0.035, 0.65, 1.1), now, 0.1)
     }
   }
+  private night(until: number, roomTime: number) {
+    const ctx = this.ctx!
+    if (until === (this.nightmare?.until ?? 0)) return
+    const now = ctx.currentTime
+    if (this.nightmare) {
+      this.nightmare.gain.gain.setTargetAtTime(0, now, 0.03)
+      this.nightmare.source.stop(now + 0.15)
+      this.nightmare = undefined
+    }
+    if (!until || until <= roomTime) return
+    const source = ctx.createBufferSource(),
+      gain = ctx.createGain()
+    source.buffer = this.wind ??= nightBuffer(ctx)
+    source.loop = true
+    source.connect(gain).connect(this.output!)
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(1, now + 0.35)
+    source.start()
+    // A background tab can stop receiving animation frames before sunrise.
+    source.stop(now + (until - roomTime) / 1000)
+    this.nightmare = { until, source, gain }
+  }
   private motor(car?: Body) {
     const ctx = this.ctx
     if (!ctx) return
@@ -267,11 +309,13 @@ export class Audio {
     if (car.grounded && slip > 4 && ctx.currentTime - (this.lastPlayed.get('screech.wav') ?? -1) > 0.66)
       this.play('screech.wav', 0.37)
   }
-  update(scene: SceneState, p: Body, yaw: number, paused: boolean) {
+  update(scene: SceneState, p: Body, yaw: number, paused: boolean, roomTime: number) {
     if (!this.ctx) return
     this.warning(scene.nuke?.remaining || scene.marshalNuke?.remaining || 0)
     const ride = scene.bodies.get(p.ride)
     const silent = paused || this.muted || document.hidden || p.hp <= 0
+    const night = powerOn(scene, p.id, 'night')
+    this.night(silent ? 0 : (night?.until ?? 0), roomTime)
     this.rolling(scene, p, yaw, silent)
     this.motor(!silent && isVehicle(ride) ? ride : undefined)
     if (silent) return
@@ -304,7 +348,7 @@ export class Audio {
         range = d
       }
     }
-    if (nearest) {
+    if (nearest && !night) {
       this.play(voices[this.voiceIndex++ % voices.length], 1 - 0.052 * range, pan(p, nearest, yaw))
       this.heard.set(nearest.id, now + 23)
       this.voiceAfter = now + 4.5

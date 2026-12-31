@@ -178,6 +178,9 @@ export class Connection {
     if (performance.now() - this.lastSend >= (steering ? STEP * 1000 : 60)) this.send(i)
     const scene = this.scene,
       src = this.target
+    scene.drops = src.drops
+    const now = Date.now() + this.clockOffset
+    scene.powers = src.powers?.filter((power) => !power.until || power.until > now)
     scene.nuke = src.nuke
     scene.marshalNuke = src.marshalNuke
     scene.clouds = src.clouds

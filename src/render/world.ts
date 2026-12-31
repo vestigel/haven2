@@ -4,6 +4,7 @@ import { ground, mapWidth, mapDepth, parts, type Crater } from '../shared/map.ts
 import { dist, type Point } from '../shared/math.ts'
 import {
   NUKE_BLAST,
+  powerOn,
   isVehicle,
   CAR_HEIGHT,
   camera,
@@ -18,6 +19,8 @@ import { landscape } from './landscape.ts'
 import { Clouds } from './clouds.ts'
 import { NuclearEffects } from './nuke.ts'
 import { tank, car, train, prop } from './vehicles.ts'
+import { Weather } from './weather.ts'
+import { PowerModels } from './powerups.ts'
 import { person } from './people.ts'
 import { canvas, texture } from './shapes.ts'
 import { drawDistance, Traffic } from './traffic.ts'
@@ -27,7 +30,7 @@ type Actor = {
   aim?: ReturnType<typeof tank>
   mesh: T.Group
   key: string
-  update?: (dt: number, b: Body, craters: Crater[]) => void
+  update?: (dt: number, b: Body, craters: Crater[], night: boolean, frozen: boolean) => void
 }
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 // Antialiasing is fixed when the context is created. Check a small temporary
@@ -57,7 +60,8 @@ export class World {
   frustum = new T.Frustum()
   projection = new T.Matrix4()
   bounds = new T.Sphere()
-  sky: T.Mesh
+  weather: Weather
+  powers = new PowerModels()
   shadows: T.InstancedMesh
   sparks: T.InstancedMesh
   effects: { pos: T.Vector3; v: T.Vector3; color: T.Color; size: number; life: number; smoke: boolean }[] = []
@@ -90,28 +94,8 @@ export class World {
     this.renderer.shadowMap.needsUpdate = true
     this.renderer.shadowMap.type = low ? T.BasicShadowMap : T.PCFSoftShadowMap
     this.scene.background = new T.Color('#bdebf7')
-    this.scene.fog = new T.FogExp2('#bae2ef', 0.0048)
-    const sky = new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      vertexShader:
-        'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 dir;
-   void main(){vec3 n=normalize(dir);float a=smoothstep(-.08,.56,n.y);
-    vec3 col=mix(vec3(.63,.87,.94),vec3(.052,.445,.94),pow(a,.55));
-    col+=vec3(1.,.83,.42)*pow(max(0.,dot(n,normalize(vec3(.55,.42,-1.)))),24.)*.56;
-    gl_FragColor=vec4(col,1.);
-    #include <colorspace_fragment>
-   }`,
-    })
-    this.sky = new T.Mesh(new T.SphereGeometry(this.view.far - 20, 32, 18), sky)
-    // Let opaque geometry reject covered sky pixels before running the sky shader.
-    this.sky.renderOrder = 10
-    this.scene.add(this.sky)
-    const ambient = new T.HemisphereLight('#fff9f5', '#f5d3d6', 1.84)
-    ambient.layers.enable(1)
+    this.weather = new Weather(this.scene, this.view.far)
     this.sun.layers.enable(1)
-    this.scene.add(ambient)
     const light = this.sun
     light.castShadow = true
     Object.assign(light.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 })
@@ -284,7 +268,10 @@ export class World {
       this.view.updateProjectionMatrix()
     }
     this.view.lookAt(vec(eye).add(direction))
-    this.sky.position.copy(this.view.position)
+    const night = !!powerOn(s, p.id, 'night')
+    const winter = !!powerOn(s, p.id, 'winter')
+    this.weather.draw(this.scene, this.sun, this.view.position, night, winter, dt)
+    this.powers.draw(this.scene, s, eye, dt, now)
     this.view.rotateZ((Math.random() - 0.5) * this.shake * 0.36)
     this.shake = Math.max(0, this.shake - dt * 0.9)
     const center = this.sun.target.position
@@ -299,7 +286,7 @@ export class World {
       shadowMap.needsUpdate = true
     }
     if (this.buildings(s, p)) shadowMap.needsUpdate = true
-    if (this.terrain(s.craters, p)) shadowMap.needsUpdate = true
+    if (this.terrain(s.craters, p, night, winter)) shadowMap.needsUpdate = true
     this.view.updateMatrixWorld()
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
@@ -336,20 +323,21 @@ export class World {
       if (!g.visible) continue
       g.position.copy(b)
       if (b.kind === 'car') g.scale.y = b.h / CAR_HEIGHT
-      const yaw = b.ladder ? -Math.PI / 2 : b === p ? input.yaw : b.yaw
+      const frozen = b.kind === 'player' && !!powerOn(s, b.id, 'freeze')
+      const yaw = b.ladder ? -Math.PI / 2 : b === p && !frozen ? input.yaw : b.yaw
       g.rotation.set(
         b.kind === 'player' || b.kind === 'boss' ? 0 : b.pitch,
         b.kind === 'block' ? (parts[b.source].side * Math.PI) / 2 : -yaw,
         b.roll,
         'YXZ',
       )
-      if (b === p) b.pitch = input.pitch
+      if (b === p && !frozen) b.pitch = input.pitch
       if (a.aim) {
         const driver = b.hp && [...s.bodies.values()].find((v) => v.ride === b.id)
         if (driver) a.aim(driver === p ? input.yaw : driver.yaw, driver === p ? input.pitch : driver.pitch)
         else a.aim(b.yaw, b.pitch)
       }
-      a.update?.(dt, b, s.craters)
+      a.update?.(dt, b, s.craters, night, frozen)
       if (b.grind && distance < 60 && this.effects.length < 760) {
         const scatter = () => Math.random() * 3 - 1.5
         this.effects.push({

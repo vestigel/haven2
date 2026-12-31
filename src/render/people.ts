@@ -84,6 +84,59 @@ function grappleLine(weapon: T.Group, arm: T.Group, parent: T.Group) {
     head.position.z = -0.47 - reach
   }
 }
+const shine = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+const frost = new T.MeshBasicMaterial({
+  color: '#70dfff',
+  transparent: true,
+  opacity: 0.34,
+  depthWrite: false,
+})
+function iceBlock(parent: T.Group) {
+  const block = new T.Group()
+  const glass = new T.Mesh(new T.BoxGeometry(1.48, 2.14, 1.48), frost)
+  glass.position.y = 0.13
+  block.add(glass)
+  const edges = new Model()
+  for (const side of [-1, 1]) {
+    const u = 0.74 * side
+    for (const sign of [-1, 1]) {
+      const v = 0.74 * sign
+      const y = 0.13 + sign * 1.07
+      edges.box('#d8ffff', u, 0.13, v, 0.04, 2.14, 0.04)
+      edges.box('#92eaff', u, y, 0, 0.055, 0.055, 1.5)
+      edges.box('#cfffff', 0, y, u, 1.5, 0.055, 0.055)
+      edges.cyl('#9eefff', u * 0.8, -0.72, v, 0.18, 0.48, 0, -side * 0.48, 5, 0)
+    }
+    for (const x of [0.26, 0.42])
+      edges.box('#daffff', x, 0.74, u, x === 0.26 ? 0.05 : 0.022, 0.54, 0.025, 0, 0, -0.61)
+  }
+  block.add(new T.Mesh(edges.geometry(), shine))
+  parent.add(block)
+  return block
+}
+
+const glow = new T.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+  vertexShader: `varying vec2 v;
+    void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: `varying vec2 v;
+    void main(){
+      vec2 d=vec2(abs(v.x-.5)-.18, (v.y-.5)*.55);
+      float r=length(d);
+      gl_FragColor=vec4(mix(vec3(1.,.04,.005),vec3(1.,.92,.41),1.-smoothstep(.025,.06,r)),
+        .72*exp(-r*r*76.)+1.-smoothstep(.065,.085,r));
+    }`,
+})
+function glowingEyes(head: T.Group) {
+  const eyes = new T.Mesh(new T.PlaneGeometry(0.48, 0.264), glow)
+  eyes.position.set(0, 0.185, -0.217)
+  eyes.rotation.y = Math.PI
+  head.add(eyes)
+  return eyes
+}
+
 export function person(parent: T.Group, b: Body) {
   const boss = b.kind === 'boss'
   const player = b.kind === 'player' || boss
@@ -180,7 +233,12 @@ export function person(parent: T.Group, b: Body) {
   let phase = 0,
     rag: Ragdoll | undefined
   const base = segments.map((s) => s.position.clone())
-  return (dt: number, p: Body, craters: Crater[]) => {
+  let ice: T.Group | undefined, eyes: T.Mesh | undefined
+  return (dt: number, p: Body, craters: Crater[], night = false, frozen = false) => {
+    if (night && p.kind !== 'player') eyes ??= glowingEyes(head)
+    if (eyes) eyes.visible = night && !!p.hp && !p.stun
+    if (frozen) ice ??= iceBlock(parent)
+    if (ice) ice.visible = frozen && !!p.hp
     if (!p.hp || p.stun > 0) {
       weapon.visible = false
       rag ??= new Ragdoll(p)
@@ -194,14 +252,14 @@ export function person(parent: T.Group, b: Body) {
         s.rotation.set(0, 0, 0)
       })
     }
-    weapon.visible = player ? !p.ladder : !!p.aggressor
+    weapon.visible = player ? !p.ladder && !frozen : !!p.aggressor
     const speed = p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
     phase += dt * Math.min(14, speed * 3.3)
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
     const lift = p.grind ? -0.06 : p.grappleFlight ? 0 : Math.abs(swing) * 0.072
     torso.position.y = -0.13 + lift
     head.position.y = 0.545 + lift
-    head.rotation.x = p.pitch * 0.61
+    head.rotation.x = frozen ? 0 : p.pitch * 0.61
     for (let i = 0; i < 2; i++) {
       const k = i ? 1 : -1,
         arm = segments[2 + i * 2],
@@ -222,6 +280,11 @@ export function person(parent: T.Group, b: Body) {
           : swing * -k
       arm.rotation.order = 'YXZ'
       arm.rotation.y = player && !p.ladder ? (i ? 0.05 : -0.87) : 0
+      arm.rotation.z = frozen ? k * 0.22 : 0
+      if (frozen) {
+        arm.rotation.x = 0.29
+        arm.rotation.y = leg.rotation.x = 0
+      }
       if (p.hook) {
         leg.rotation.x = k * 0.44 - 0.35
         if (!i) {

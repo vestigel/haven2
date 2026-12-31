@@ -431,6 +431,10 @@ kbd i {
 }
 #notice {
   top: 14%;
+  width: max-content;
+  max-width: 90%;
+  white-space: normal;
+  text-align: center;
 }
 #vehicle-status {
   bottom: calc(var(--edge) + 127px);

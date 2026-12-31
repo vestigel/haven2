@@ -9,6 +9,7 @@ import {
   isSpeedCar,
   isVehicle,
   hitbox,
+  powerOn,
   MOVE_SCALE,
   type Body,
   type SceneState,
@@ -26,7 +27,7 @@ export function impulse(b: Body, yaw: number, speed: number, up: number) {
 }
 // Resolve velocity into a rotating wheel frame. Grip, rolling drag and steering
 // act only through the contact patch. A flat disables steering. Impacts can still spin the chassis.
-export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: number) {
+export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: number, ice = false) {
   if (!b.grounded || b.hp <= 0) return
   if (b.kind === 'tank') {
     b.yaw += steer * dt * 1.28
@@ -36,8 +37,8 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
       brake ? 0 : gas * (gas > 0 ? 19 : 10),
       dt * (brake ? 6 : 1.2),
     )
-    b.vx = dir.x * speed
-    b.vz = dir.z * speed
+    b.vx = mix(b.vx, dir.x * speed, ice ? 0.16 : 1)
+    b.vz = mix(b.vz, dir.z * speed, ice ? 0.16 : 1)
     return
   }
   if (b.tires) steer = 0
@@ -64,7 +65,7 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
   b.yaw += ((speed * Math.tan(turn)) / 2.6) * dt * (brake ? 1.7 : 1)
   b.yaw += b.spin * dt
   b.spin *= Math.exp(-dt * 3.6)
-  const lateral = slip * Math.exp(-dt * (brake ? 1.6 : 11) * traction)
+  const lateral = slip * Math.exp(-dt * (ice ? 0.55 : brake ? 1.6 : 11) * traction)
   speed *= MOVE_SCALE
   b.vx = f.x * speed + side.x * lateral
   b.vz = f.z * speed + side.z * lateral
@@ -76,11 +77,11 @@ export function drive(b: Body, gas: number, steer: number, brake: boolean, dt: n
 }
 // Space (the touch jump button) launches and sustains thrust. The neutral
 // nozzle angle balances gravity. Pitch changes trade altitude for speed.
-export function flyCar(b: Body, pitch: number, steer: number, boost: boolean, dt: number) {
+export function flyCar(b: Body, pitch: number, steer: number, boost: boolean, dt: number, ice = false) {
   if (!b.hp) return
   b.boosting = boost
   if (b.grounded) {
-    drive(b, pitch, steer, false, dt)
+    drive(b, pitch, steer, false, dt, ice)
     if (!boost) return
     b.grounded = false
     b.vy = 10
@@ -341,7 +342,8 @@ function integrateSlice(
       base > p.y - 1 &&
       base < p.y + 0.55 &&
       b.vy <= 0 &&
-      b.kind !== 'pad'
+      b.kind !== 'pad' &&
+      !(b.kind === 'player' && powerOn(s, b.id, 'freeze'))
     ) {
       b.vy = car ? 18 : 22
       b.y = p.y + p.h / 2 + b.h / 2
@@ -369,7 +371,7 @@ function integrateSlice(
     b.grounded = true
     b.vy = car && was ? clamp((floor - base) / dt, -22, 22) : landingVy
     if (!car || b.hp <= 0) {
-      const damp = b.stun ? 0.89 : 0.78
+      const damp = b.kind === 'player' && powerOn(s, b.id, 'winter') ? 0.989 : b.stun ? 0.89 : 0.78
       b.vx *= damp ** (dt * 30)
       b.vz *= damp ** (dt * 30)
     }

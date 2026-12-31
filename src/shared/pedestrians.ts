@@ -1,5 +1,5 @@
 import { ground, originalStreets, westStreets, originalAvenues, northAvenues, centralStreets } from './map.ts'
-import { body, MOVE_SCALE, type Body } from './state.ts'
+import { body, MOVE_SCALE, type Body, type Power } from './state.ts'
 import { dist, facing, forward } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import { trace } from './weapons.ts'
@@ -66,6 +66,8 @@ function sees(sim: Simulation, n: Body, target: Body) {
 export function alertWitnesses(sim: Simulation, attacker: Body, victim?: Body) {
   for (const n of sim.bodies.values()) {
     if (n.kind !== 'npc' || !n.hp || n.holder || n.stun || n.id % 3 !== 0 || n === victim) continue
+    // Forced pursuits use the power's deadline instead of a witness timer.
+    if (n.summonedFor || (n.aggressor && !n.until)) continue
     if (Math.abs(n.x - attacker.x) > 26 || dist(n, attacker) > (victim ? 26 : 13)) continue
     if (victim && (dist(n, victim) > 20 || !sees(sim, n, victim))) continue
     if (n.aggressor !== attacker.id) n.cooldown = 0.42
@@ -74,28 +76,55 @@ export function alertWitnesses(sim: Simulation, attacker: Body, victim?: Body) {
   }
 }
 
-function fight(sim: Simulation, n: Body) {
+// If two players are in darkness at once, hunt the nearer one. A summoned
+// crowd stays with its own victim even when another player fires nearby.
+export function pursuit(sim: Simulation, n: Body) {
+  let best: Power | undefined
+  let range = Infinity
+  for (const power of sim.powers) {
+    if (n.summonedFor ? power.kind !== 'mob' || power.target !== n.summonedFor : power.kind !== 'night')
+      continue
+    const target = sim.bodies.get(power.target)
+    if (!target?.hp) continue
+    const d = dist(n, target)
+    if (d < range) {
+      range = d
+      best = power
+    }
+  }
+  return best
+}
+
+function fight(sim: Simulation, n: Body, power?: Power) {
+  if (power) {
+    n.aggressor = power.target
+    n.until = 0
+  }
   const target = sim.bodies.get(n.aggressor)
-  if (!target?.hp || sim.now >= n.until || dist(n, target) > 32) {
+  if (!target?.hp || (!power && (sim.now >= n.until || dist(n, target) > 32))) {
     n.aggressor = n.swing = 0
     return false
   }
-  n.yaw = facing(n, target)
-  const reach = 1.7 + (target.kind === 'boss' ? 2 : 0)
-  const distance = Math.hypot(n.x - target.x, n.z - target.z)
-  const speed = distance > reach - 0.35 ? 5.8 : 0
+  const victim = (power && sim.bodies.get(target.ride)) ?? target
+  n.yaw = facing(n, victim)
+  const reach =
+    victim !== target ? Math.max(victim.w, victim.d) / 2 + 0.9 : target.kind === 'boss' ? 3.7 : 1.7
+  const distance = Math.hypot(n.x - victim.x, n.z - victim.z)
+  const speed = distance > reach - 0.35 ? (power ? 8.8 : 5.8) : 0
+  // Spread around both flanks on approach, then face inward for the swing.
+  if (power && distance > reach && distance < 7) n.yaw += ((n.id % 7) - 3) * 0.19
   n.vx = Math.sin(n.yaw) * speed
   n.vz = -Math.cos(n.yaw) * speed
-  if (
-    distance <= reach &&
-    n.cooldown <= 0 &&
-    Math.abs(n.y - (target.y - target.h / 2 + 1)) < 1.4 &&
-    sees(sim, n, target)
-  ) {
+  if (distance <= reach && n.cooldown <= 0 && Math.abs(n.y - (victim.y - victim.h / 2 + 1)) < 1.4) {
+    // Wait briefly before tracing through a crowded front row again.
+    if (!sees(sim, n, victim)) {
+      n.cooldown = 0.15
+      return true
+    }
     n.cooldown = 1.05
     n.swing = 0.38
-    sim.fx('hit', target, 1, undefined, 'flesh_hit')
-    sim.hurt(target, 16, n.id)
+    sim.fx('hit', victim, 1, undefined, 'flesh_hit')
+    sim.hurt(victim, power ? 6 : 16, power?.owner ?? n.id)
   }
   return true
 }
@@ -105,7 +134,14 @@ export function walk(n: Body, dt: number, sim?: Simulation) {
   n.stun = Math.max(0, n.stun - dt)
   if (n.stun || !n.hp) return
   n.cooldown -= dt
-  if (sim && n.aggressor && fight(sim, n)) return
+  if (sim) {
+    const power = sim.powers.length ? pursuit(sim, n) : undefined
+    if ((power || n.aggressor) && fight(sim, n, power)) return
+  }
+  if (n.summonedFor) {
+    n.vx = n.vz = 0
+    return
+  }
   const r = routes[n.source]
   if (r) {
     const target = () => ({ x: r.x + n.target * r.dx, z: r.z + n.target * r.dz, y: n.y })

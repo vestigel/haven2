@@ -4,6 +4,7 @@ import { hunt, marshal } from './boss.ts'
 import { clear, playerSpawn } from './spawn.ts'
 import { circuits, trafficCar, cruise, scareTraffic, resetDriver } from './traffic.ts'
 import { cancelStrike, hideNuke, levelBuildings, updateNuke } from './nuke.ts'
+import { dropPower, expirePowers, frozenStep, updatePowers } from './powerups.ts'
 import { detach, followBomb } from './bombs.ts'
 import { inTunnel, onStairs, opening, nearSubway, tunnel } from './subway.ts'
 import { collapse, dropPanels, climb } from './structures.ts'
@@ -73,6 +74,9 @@ import {
   LOOSE_BLOCK_MS,
   TANK_BLAST,
   type Nuke,
+  type Drop,
+  type Power,
+  powerOn,
   skinTones,
   STEP,
   type Body,
@@ -136,6 +140,8 @@ export class Simulation implements SceneState {
   stats = new Map<number, Totals>()
   damageOwners = new Map<number, number>()
   fallOwners = new Map<number, number>()
+  drops: Drop[] = []
+  powers: Power[] = []
   clouds: Cloud[] = []
   eliminations: Elimination[] = []
   marshalDrop?: Nuke
@@ -353,7 +359,7 @@ export class Simulation implements SceneState {
     }
   }
   queueReplacement(piece: Body, queue = this.replacements) {
-    if (isVehicle(piece) || piece.kind === 'npc')
+    if (isVehicle(piece) || (piece.kind === 'npc' && !piece.summonedFor))
       queue.push({ ...piece, holder: 0, hp: 0, until: this.now + RESPAWN })
   }
   save(): Save {
@@ -362,7 +368,14 @@ export class Simulation implements SceneState {
     const replacements = this.replacements.map((b) => ({ ...b }))
     const bodies: Body[] = []
     for (const b of this.bodies.values()) {
-      if (b.kind === 'player' || b.kind === 'drone' || b.kind === 'bomb' || b.kind === 'ball') continue
+      if (
+        b.summonedFor ||
+        b.kind === 'player' ||
+        b.kind === 'drone' ||
+        b.kind === 'bomb' ||
+        b.kind === 'ball'
+      )
+        continue
       if (ballHolding(this, b)) {
         this.queueReplacement(b, replacements)
         continue
@@ -427,6 +440,7 @@ export class Simulation implements SceneState {
       if (b.kind === 'drone' && (b.owner === id || b.target === id)) this.bodies.delete(b.id)
     this.queuedFire.delete(id)
     cancelStrike(this, id)
+    expirePowers(this)
   }
   input(id: number, i: Input) {
     const old = this.inputs.get(id)
@@ -455,6 +469,11 @@ export class Simulation implements SceneState {
   }
   fx(type: Effect['type'], p: Point, scale = 1, from?: Point, sound?: Effect['sound']) {
     this.effects.push({ type, sound, ...position(p), scale, from: from && position(from) })
+  }
+  npcKilled(npc: Body, owner: number) {
+    const source = this.bodies.get(owner)
+    this.record(source?.kind === 'train' ? source.owner : owner, 'npcKills')
+    if (npc.kind === 'npc') dropPower(this, npc)
   }
   recordDestruction(id: number, owner: number) {
     if (this.destroyed.has(id) || !leveled(id, this.removed)) return
@@ -522,10 +541,7 @@ export class Simulation implements SceneState {
     if (b.hp > 0) return
     b.hp = 0
     if (b.holder) detachHeld(this, b)
-    if (b.kind === 'npc' || b.kind === 'boss') {
-      const source = this.bodies.get(owner)
-      this.record(source?.kind === 'train' ? source.owner : owner, 'npcKills')
-    }
+    if (b.kind === 'npc' || b.kind === 'boss') this.npcKilled(b, owner)
     if (b.kind === 'player') {
       this.record(b.id, 'deaths')
       const killer = this.bodies.get(owner)
@@ -647,6 +663,7 @@ export class Simulation implements SceneState {
     }
   }
   restore() {
+    expirePowers(this)
     // Spread replacement spawn searches across ticks after a large ball expires.
     const next = this.replacements[0]
     if (next && next.until <= this.now) {
@@ -760,15 +777,18 @@ export class Simulation implements SceneState {
     }
   }
   player(p: Body, i: Input, dt: number) {
+    const ice = powerOn(this, p.id, 'freeze')
     if (i.detonate) {
       i.detonate = false
       const ride = this.bodies.get(p.ride)
-      if (p.hp > 0 && !isTank(ride) && !isRocketCar(ride)) this.clearBombs(p.id, true)
+      if (p.hp > 0 && !ice && !isTank(ride) && !isRocketCar(ride)) this.clearBombs(p.id, true)
     }
     if (p.hp <= 0) return
     p.immune -= dt
     p.cooldown -= dt
     if (p.grappleReadyAt && this.now >= p.grappleReadyAt) p.grappleReadyAt = 0
+    if (ice) return frozenStep(this, p, i, dt, ice)
+    const winter = !!powerOn(this, p.id, 'winter')
     p.weapon = i.weapon
     p.yaw = i.yaw
     p.pitch = i.pitch
@@ -801,8 +821,8 @@ export class Simulation implements SceneState {
     else if (ride) {
       landGrapple(p, this.now)
       if (isVehicle(ride)) {
-        if (isRocketCar(ride)) flyCar(ride, i.move, i.strafe, i.brake || i.jump, dt)
-        else drive(ride, i.move, i.strafe, i.brake || i.jump, dt)
+        if (isRocketCar(ride)) flyCar(ride, i.move, i.strafe, i.brake || i.jump, dt, winter)
+        else drive(ride, i.move, i.strafe, i.brake || i.jump, dt, winter)
         ride.owner = p.id
       }
       followRide(p, ride)
@@ -817,7 +837,7 @@ export class Simulation implements SceneState {
       else {
         const dir = forward(i.yaw),
           spd = (MOVE_SCALE * (i.sprint ? 11 : 7)) / Math.max(1, Math.hypot(i.move, i.strafe))
-        const grip = p.grounded ? 0.48 : 0.075
+        const grip = !p.grounded ? 0.075 : !winter ? 0.48 : i.move || i.strafe ? 0.045 : 0.005
         p.vx = mix(p.vx, (dir.x * i.move - dir.z * i.strafe) * spd, grip)
         p.vz = mix(p.vz, (dir.z * i.move + dir.x * i.strafe) * spd, grip)
       }
@@ -840,6 +860,7 @@ export class Simulation implements SceneState {
     for (const p of this.players()) this.player(p, this.inputs.get(p.id)!, dt)
     this.resolveSupport()
     updateNuke(this)
+    updatePowers(this, dt)
     const driven = new Set([...this.players()].map((p) => p.ride))
     // Build once after pickups. Every vehicle, walker and ball would otherwise
     // scan every piece of cargo on each physics substep. Keep live references
@@ -965,6 +986,7 @@ export class Simulation implements SceneState {
           b.grind ||
           a === b ||
           Math.abs(a.x - b.x) > 6 ||
+          (b.kind === 'player' && powerOn(this, b.id, 'freeze')) ||
           !['car', 'tank', 'boss', 'npc', 'player'].includes(b.kind) ||
           (isVehicle(b) && b.id < a.id)
         )

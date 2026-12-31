@@ -92,8 +92,9 @@ function run(now: number) {
       if (e.type === 'horn' && dist(e, p) < 2) hud.notify('Incoming attack drone')
       if (e.type === 'derail') hud.notify('Train derailed!')
     }
-    sound.update(server.scene, p, i.yaw, controls.paused)
-    world.draw(dt, server.scene, p, i, Date.now() + server.clockOffset)
+    const roomTime = Date.now() + server.clockOffset
+    sound.update(server.scene, p, i.yaw, controls.paused, roomTime)
+    world.draw(dt, server.scene, p, i, roomTime)
     hud.draw(p, world.view)
   }
   requestAnimationFrame(run)

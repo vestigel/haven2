@@ -1,13 +1,13 @@
 import { usable } from '../shared/simulation.ts'
 import { streets } from '../shared/map.ts'
 import { dist } from '../shared/math.ts'
-import { ballHolding, isRocketCar, isSpeedCar, type Body, type SceneState } from '../shared/state.ts'
+import { ballHolding, powerOn, isRocketCar, isSpeedCar, type Body, type SceneState } from '../shared/state.ts'
 import { ladderNear } from '../shared/structures.ts'
 import { grindTarget } from '../shared/grind.ts'
 
 export function contextPrompt(s: SceneState, p: Body): { prompt: string; near?: Body } {
   if (!p.hp) return { prompt: 'Respawning…' }
-  if (p.ladder) return { prompt: '' }
+  if (p.ladder || powerOn(s, p.id, 'freeze')) return { prompt: '' }
   if (ladderNear(s, p)) return { prompt: 'Climb ladder' }
   if (s.bodies.get(p.held)?.kind === 'ball') return { prompt: 'Destroy ball' }
   if (s.bodies.has(p.ride)) return { prompt: '' }

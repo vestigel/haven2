@@ -1,7 +1,7 @@
 import { body, type Body } from './state.ts'
 import type { Simulation } from './simulation.ts'
 import { add, forward, dist, position, facing } from './math.ts'
-import { alertWitnesses } from './pedestrians.ts'
+import { alertWitnesses, pursuit } from './pedestrians.ts'
 import { trace, bulletDamage } from './weapons.ts'
 
 export function marshal(id: number) {
@@ -11,15 +11,17 @@ export function marshal(id: number) {
 }
 
 export function hunt(sim: Simulation, boss: Body, dt: number) {
-  let target: Body | undefined
-  let range = 75
-  for (const p of sim.players()) {
-    const d = dist(boss, p)
-    if (p.hp && p.y > -3 && d < range) {
-      target = p
-      range = d
+  const nightmare = pursuit(sim, boss)
+  let target = nightmare && sim.bodies.get(nightmare.target)
+  let range = target ? dist(boss, target) : 75
+  if (!nightmare)
+    for (const p of sim.players()) {
+      const d = dist(boss, p)
+      if (p.hp && p.y > -3 && d < range) {
+        target = p
+        range = d
+      }
     }
-  }
   boss.vx = boss.vz = 0
   if (!target) {
     boss.target = 0

@@ -40,6 +40,15 @@ export function cancelStrike(s: Simulation, id: number) {
     s.marshalNuke = s.marshalDrop && { ...s.marshalDrop }
 }
 
+export function nearestOpponent(s: Simulation, owner: Body) {
+  let target: Body | undefined
+  for (const p of s.players()) {
+    if (!p.hp || p === owner) continue
+    if (!target || dist(owner, p) < dist(owner, target)) target = p
+  }
+  return target
+}
+
 function updateToken(s: Simulation, dropped: boolean) {
   const n = dropped ? s.marshalNuke : s.nuke
   if (!n) return
@@ -51,11 +60,7 @@ function updateToken(s: Simulation, dropped: boolean) {
         break
       }
     if (!owner) return
-    let target: Body | undefined
-    for (const p of s.players()) {
-      if (!p.hp || p === owner) continue
-      if (!target || dist(owner, p) < dist(owner, target)) target = p
-    }
+    const target = nearestOpponent(s, owner)
     if (!target) return
     // Record the original pickup before its coordinates start following the target.
     if (!dropped) s.usedNukeHideouts.push(hideouts.findIndex((p) => p.x === n.x && p.z === n.z))

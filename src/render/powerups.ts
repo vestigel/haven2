@@ -1,0 +1,169 @@
+import * as T from 'three'
+import { eyeFront, eyeHeight, eyeSpacing } from '../shared/robot.ts'
+import type { Point } from '../shared/math.ts'
+import type { PowerKind, Robot, SceneState } from '../shared/state.ts'
+import { Model } from './shapes.ts'
+
+const colors = {
+  mob: '#ffaf19',
+  freeze: '#25e7ff',
+  night: '#bc84ff',
+  robot: '#ff4944',
+  winter: '#b4dcff',
+}
+const ink = '#0c1a34'
+const unlit = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
+
+// Raised emblems on high-contrast, camera-facing tokens.
+function emblem(kind: PowerKind) {
+  const m = new Model()
+  const color = colors[kind]
+  const disc = (c: string, x: number, y: number, z: number, r: number) =>
+    m.cyl(c, x, y, z, r, 0.04, Math.PI / 2, 0, 24)
+  disc(ink, 0, 0, 0, 0.62)
+  disc(color, 0, 0, 0.03, 0.58)
+  disc(ink, 0, 0, 0.06, 0.49)
+  if (kind === 'night') {
+    disc(color, -0.04, 0, 0.09, 0.34)
+    disc(ink, 0.105, 0.11, 0.12, 0.29)
+    m.box('#fffdd2', 0.21, 0.09, 0.15, 0.1, 0.1, 0.04, 0, 0, 0.78)
+  } else if (kind === 'mob') {
+    for (const k of [-1, 1, 0]) {
+      const c = k ? color : '#ffffff'
+      disc(c, k * 0.25, 0.13, 0.09, 0.103)
+      m.box(c, k * 0.25, -0.11, 0.09, 0.19, k ? 0.2 : 0.32, 0.05)
+    }
+  } else if (kind === 'robot') {
+    m.box(color, 0, 0, 0.1, 0.66, 0.44, 0.05)
+    for (const k of [-1, 1]) {
+      m.box('#ffffff', 0.16 * k, 0.05, 0.13, 0.19, 0.1, 0.03, 0, 0, k * 0.28)
+      m.box(color, 0.24 * k, 0.26, 0.11, 0.05, 0.17, 0.04)
+    }
+    m.box(ink, 0, -0.125, 0.14, 0.31, 0.054, 0.03)
+  } else if (kind === 'freeze') {
+    m.box(color, 0, 0, 0.1, 0.5, 0.5, 0.065, 0, 0, -0.18)
+    m.box('#ffffff', -0.105, 0.1, 0.15, 0.065, 0.25, 0.03, 0, 0, -0.96)
+    m.box('#ffffff', 0.02, 0.02, 0.15, 0.04, 0.29, 0.03, 0, 0, -0.96)
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3
+      m.box(color, 0, 0, 0.1, 0.058, 0.77, 0.04, 0, 0, a)
+      disc('#ffffff', Math.sin(a) * 0.33, Math.cos(a) * 0.33, 0.13, 0.06)
+    }
+  }
+  return m.geometry()
+}
+
+function sentinel() {
+  const root = new T.Group()
+  root.visible = false
+  const armor = '#ebebe2',
+    plate = '#465672',
+    trim = '#ff5024'
+  const m = new Model(),
+    lights = new Model()
+  m.box(plate, 0, 6.4, 0, 3.3, 1.5, 2.6)
+  m.cyl(ink, 0, 7.5, 0, 1.35, 1.6)
+  m.box(armor, 0, 9.3, 0, 4.8, 2.7, 3.15)
+  m.box(plate, 0, 9.8, -1.4, 4.9, 1.4, 0.65)
+  m.cyl(ink, 0, 9, -1.65, 1, 0.5, Math.PI / 2)
+  lights.cyl(trim, 0, 9, -1.94, 0.72, 0.16, Math.PI / 2)
+  lights.cyl('#fff2ae', 0, 9, -2.04, 0.4, 0.1, Math.PI / 2)
+  m.box(ink, 0, 11, 0, 2, 1, 1.8)
+  m.box(armor, 0, eyeHeight, 0, 3.5, 2.2, 2.75)
+  m.box(ink, 0, eyeHeight, -1.32, 3.6, 1.12, 0.48)
+  const beams: T.Group[] = []
+  for (const k of [-1, 1]) {
+    m.box(plate, k * 1.7, 13.2, 0, 0.2, 2.1, 0.32, 0, 0, -k * 0.2)
+    m.box(trim, k * 1.84, 13.98, 0, 0.23, 0.38, 0.35, 0, 0, -k * 0.2)
+    m.cyl(plate, k * 3.1, 9.63, 0, 1.29, 1.74, 0, Math.PI / 2)
+    m.box(armor, k * 3.32, 10.05, 0, 1.95, 1.7, 3.6)
+    m.box(trim, k * 3.32, 10.05, -1.83, 1.94, 0.35, 0.12)
+    m.cyl(ink, k * 3.35, 8.2, 0, 0.58, 2.8)
+    m.box(plate, k * 3.35, 6.52, -0.1, 1.65, 2.44, 1.8, 0.15)
+    m.box(ink, k * 3.35, 4.95, -0.4, 1.32, 0.95, 1.6)
+    m.box(ink, k * 1.14, 4.8, 0, 1.36, 2.33, 1.64)
+    m.box(armor, k * 1.19, 3.08, 0, 1.8, 2.8, 2.3)
+    m.box(plate, k * 1.19, 3.65, -1.04, 1.56, 1.14, 0.47)
+    m.cyl(ink, k * 1.19, 1.58, 0, 0.88, 0.64)
+    lights.cyl('#ff7134', k * 1.19, 0.77, 0, 0.72, 1.23, Math.PI, 0, 10, 0.23)
+    lights.cyl('#ff1438', k * eyeSpacing, eyeHeight, -eyeFront, 0.45, 0.18, Math.PI / 2)
+    lights.cyl('#fff1be', k * eyeSpacing, eyeHeight, -eyeFront - 0.1, 0.24, 0.06, Math.PI / 2)
+    const beam = new T.Group()
+    beam.position.set(k * eyeSpacing, eyeHeight, -eyeFront)
+    for (const halo of [true, false]) {
+      const radius = halo ? 0.27 : 0.083
+      const geo = new T.CylinderGeometry(radius, radius, 1, 8).translate(0, 0.5, 0)
+      beam.add(
+        new T.Mesh(
+          geo,
+          new T.MeshBasicMaterial({
+            color: halo ? '#ff0836' : '#fff1ca',
+            transparent: halo,
+            opacity: halo ? 0.52 : 1,
+            depthWrite: !halo,
+          }),
+        ),
+      )
+    }
+    beams.push(beam)
+    root.add(beam)
+  }
+  m.mesh(root, false)
+  root.add(new T.Mesh(lights.geometry(), unlit))
+  const delta = new T.Vector3(),
+    up = new T.Vector3(0, 1, 0)
+  return {
+    root,
+    draw(robot: Robot, dt: number) {
+      if (!root.visible || root.position.distanceToSquared(robot) > 100) root.position.copy(robot)
+      else root.position.lerp(robot, 1 - Math.exp(-dt * 24))
+      root.visible = true
+      root.rotation.y = -robot.yaw
+      for (const beam of beams) {
+        beam.visible = !!robot.aim
+        if (!robot.aim) continue
+        delta.copy(robot.aim).sub(root.position).applyAxisAngle(up, robot.yaw).sub(beam.position)
+        beam.scale.y = delta.length()
+        beam.quaternion.setFromUnitVectors(up, delta.normalize())
+      }
+    },
+  }
+}
+
+export class PowerModels {
+  private badges = new Map<PowerKind, T.BufferGeometry>()
+  private tokens: T.Mesh[] = []
+  private robots: ReturnType<typeof sentinel>[] = []
+  draw(scene: T.Scene, state: SceneState, eye: Point, dt: number, now: number) {
+    let count = 0
+    for (const drop of state.drops ?? []) {
+      let geometry = this.badges.get(drop.kind)
+      if (!geometry) this.badges.set(drop.kind, (geometry = emblem(drop.kind)))
+      let mesh = this.tokens[count]
+      if (!mesh) {
+        this.tokens.push((mesh = new T.Mesh(geometry, unlit)))
+        scene.add(mesh)
+      }
+      mesh.geometry = geometry
+      mesh.visible = true
+      const phase = now * 0.003 + drop.x
+      mesh.position.set(drop.x, drop.y + Math.sin(phase) * 0.16, drop.z)
+      mesh.rotation.set(0, Math.atan2(eye.x - drop.x, eye.z - drop.z), Math.sin(phase) * 0.12)
+      count++
+    }
+    for (let i = count; i < this.tokens.length; i++) this.tokens[i].visible = false
+    count = 0
+    for (const power of state.powers ?? []) {
+      if (!power.robot) continue
+      let model = this.robots[count]
+      if (!model) {
+        this.robots.push((model = sentinel()))
+        scene.add(model.root)
+      }
+      model.draw(power.robot, dt)
+      count++
+    }
+    for (let i = count; i < this.robots.length; i++) this.robots[i].root.visible = false
+  }
+}

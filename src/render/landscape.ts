@@ -262,15 +262,17 @@ export function landscape(scene: T.Scene, low: boolean) {
     }
   }
   const mat = new T.MeshLambertMaterial({ map })
+  const ice = { value: false }
   const gravel = gravelTexture()
   // Add road paint in world units so lane markings stay crisp underfoot.
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.ice = ice
     shader.uniforms.gravel = { value: gravel }
     shader.vertexShader =
       'attribute float excavation; varying float depthDug;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n depthDug=excavation;')
     shader.fragmentShader =
-      'uniform sampler2D gravel; varying float depthDug;\n' +
+      'uniform bool ice; uniform sampler2D gravel; varying float depthDug;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `
@@ -298,6 +300,16 @@ export function landscape(scene: T.Scene, low: boolean) {
      float rim=smoothstep(.01,.13,depthDug + (dirt.r-.16)*.22);
      dirt*=mix(1.08,.42,smoothstep(.05,1.55,depthDug));
      diffuseColor.rgb=mix(diffuseColor.rgb,dirt,rim);
+   }
+   if(ice){
+     // The glaze follows the actual terrain, with fine fissures in world space.
+     vec2 uv=city*.32;
+     vec2 lines=abs(fract(mat2(.83,.55,-.68,.73)*uv+.065*sin(uv.yx*4.))-.5);
+     float split=1.-smoothstep(.001,.009,min(lines.x,lines.y));
+     float fleck=texture2D(gravel,city*.07).r;
+     float sheen=pow(1.-abs(normalize(vViewPosition).y),3.);
+     vec3 glaze=vec3(.24,.55,.82)+vec3(.33,.3,.18)*(split*.65+fleck+sheen*.38);
+     diffuseColor.rgb=mix(diffuseColor.rgb,glaze,.75);
    }`,
       )
   }
@@ -382,8 +394,11 @@ export function landscape(scene: T.Scene, low: boolean) {
   subway(scene)
   m.mesh(scene, false)
   rail(scene)
-  scenery(scene)
-  return (craters: Crater[], player: Point) => {
+  const clouds = scenery(scene)
+  return (craters: Crater[], player: Point, night = false, winter = false) => {
+    ice.value = winter
+    clouds.visible = !night
+    water.material.color.setHex(night ? 0x101537 : winter ? 0x92c7e3 : 0x28c4cf)
     for (const { tile, center, near, far } of levels) {
       const distanceSq = (center.x - player.x) ** 2 + (center.z - player.z) ** 2
       tile.index = distanceSq > (low ? 145 : 210) ** 2 ? far : near
@@ -577,4 +592,5 @@ function scenery(scene: T.Scene) {
   }
   const cloudMesh: T.Mesh = clouds.mesh(scene, false)
   cloudMesh.material = new T.MeshBasicMaterial({ color: '#fffdf6', fog: false })
+  return cloudMesh
 }

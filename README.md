@@ -76,6 +76,20 @@ Switch weapons to let go early or fire again in midair after the line releases. 
 
 Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. Dead pedestrians disappear after 30 seconds and resume walking elsewhere. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
+## Pedestrian power-ups
+
+Each defeated street pedestrian has a 20% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. The collector sees the target’s name, and the target sees a countdown.
+
+| Token | Effect |
+| --- | --- |
+| Mob attack | Up to 18 bat-wielding pedestrians close in from several directions and attack for 15 seconds. Summoned pedestrians leave no tokens. |
+| Ice block | The target drops what they’re holding, leaves any ride or grapple and freezes in ice. The ten-second countdown starts when they land. |
+| Nightmare | For 20 seconds, the target sees moonlight and glowing eyes and hears an eerie wind. Pedestrians and the Marshal hunt them until daylight returns. |
+| Laser robot | A giant robot hunts the target for 30 seconds. Move away as its eye beams sweep across the ground. Explosions along the beams can cut through walls and bring down unsupported storeys. |
+| Black ice | The target sees snowfall and icy streets for 20 seconds. They slide on foot and lose traction when driving. |
+
+Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same power against the same opponent restarts it. The effect ends if either player leaves.
+
 ## Central Station
 
 Jump onto the tracks, face the way you want to go and press **E** or tap the hand button to grind the nearest rail. You follow the curves and subway slopes at 42 meters per second. Press **Space** or tap the up arrow to jump off with your momentum. Hitting a train or another obstacle knocks you off. If you hit another player, you both go flying.
@@ -150,6 +164,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Sticky bomb contacts and moving targets | `src/shared/bombs.ts`, `src/shared/physics.ts` |
 | Authoritative tick order, damage, explosions, spawn and reset timers | `src/shared/simulation.ts` |
 | Body fields, camera, input validation, tuning constants | `src/shared/state.ts` |
+| Pedestrian drops, timed effects and robot attacks | `src/shared/powerups.ts`, `src/shared/robot.ts`, `src/render/powerups.ts`, `src/render/weather.ts`, `test/powerups.test.ts` |
 | Pedestrian routes, starting locations and bat attacks | `src/shared/pedestrians.ts` |
 | Drone selection, flight and collision | `src/shared/drones.ts` |
 | Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |

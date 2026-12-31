@@ -1,6 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Frustum, Group, Mesh, Scene, InstancedMesh, Raycaster, Vector3, type Object3D } from 'three'
+import {
+  DirectionalLight,
+  Frustum,
+  Group,
+  Mesh,
+  Scene,
+  InstancedMesh,
+  Raycaster,
+  Vector3,
+  type Object3D,
+} from 'three'
+import { PowerModels } from '../src/render/powerups.ts'
+import { Weather } from '../src/render/weather.ts'
+import { person } from '../src/render/people.ts'
 import { Clouds } from '../src/render/clouds.ts'
 import { Resolution } from '../src/render/resolution.ts'
 import { architecture, partModel } from '../src/render/architecture.ts'
@@ -198,4 +211,42 @@ test('offscreen collapse dust skips rendering and resumes when the camera turns 
   frustum.planes[0].negate()
   clouds.draw(scene, [cloud], eye, 3000, frustum)
   assert.ok(dust.visible)
+})
+
+test('night eyes, snow, and daylight restore independently when powers overlap', () => {
+  const scene = new Scene()
+  const sun = new DirectionalLight('#fff0d9', 2.34)
+  const weather = new Weather(scene, 1000)
+  const day = [sun.intensity, sun.color.getHex(), weather.ambient.intensity, weather.fog.density]
+  const npc = body(1, 'npc', 0, 1, 0, 0.68, 1.74, 0.68)
+  const actor = new Group()
+  const draw = person(actor, npc)
+  weather.draw(scene, sun, npc, true, true, 0.03)
+  draw(0.03, npc, [], true)
+  const eyes = actor.children[1].children.at(-1)!
+  assert.ok(eyes.visible && weather.snow?.visible)
+  assert.ok(sun.intensity < day[0])
+  weather.draw(scene, sun, npc, false, true, 0.03)
+  draw(0.03, npc, [], false)
+  assert.ok(!eyes.visible && weather.snow?.visible)
+  weather.draw(scene, sun, npc, false, false, 0.03)
+  assert.ok(!weather.snow?.visible)
+  assert.deepEqual([sun.intensity, sun.color.getHex(), weather.ambient.intensity, weather.fog.density], day)
+})
+
+test('both robot eyes converge on the replicated impact even when facing sideways', () => {
+  const scene = new Scene()
+  const models = new PowerModels()
+  const s = new Simulation(1000)
+  const aim = { x: 12, y: 1, z: 5 }
+  const robot = { x: -14, y: 2, z: 5, yaw: Math.PI / 2, aim }
+  s.powers.push({ kind: 'robot', owner: 1, target: 2, until: 31000, robot })
+  models.draw(scene, s, aim, 0.03, s.now)
+  scene.updateMatrixWorld()
+  const beams = scene.children[0].children.filter((b) => b instanceof Group)
+  assert.equal(beams.length, 2)
+  for (const beam of beams) assert.ok(beam.localToWorld(new Vector3(0, 1, 0)).distanceTo(aim) < 0.001)
+  s.powers = []
+  models.draw(scene, s, aim, 0.03, s.now)
+  assert.ok(!scene.children[0].visible)
 })

@@ -8,6 +8,7 @@ import {
   type SceneState,
 } from './state.ts'
 import { buildings, fillCraters, parts, risingBox, type Crater } from './map.ts'
+import { position } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import type { Topple } from './fall.ts'
 
@@ -59,10 +60,12 @@ type Schema = [number, Body['kind'], number, number, number, number, number, str
 type FallingSpan = { tip: Topple; drop: number; ids: number[] }
 // A room can outlive its browser build. Reject mismatched packet formats
 // and tower layouts before using counts or applying incremental damage.
-export const layout = ['v2', parts.length, ...buildings.map((b) => b.floors)].join('/')
+export const layout = ['v3', parts.length, ...buildings.map((b) => b.floors)].join('/')
 export type Packet = {
   you?: number
   layout?: string
+  drops?: SceneState['drops']
+  powers?: SceneState['powers']
   nuke?: SceneState['nuke']
   marshalNuke?: SceneState['marshalNuke']
   clouds?: SceneState['clouds']
@@ -88,6 +91,7 @@ export class Encoder {
   removed = new Set<number>()
   craters = ''
   cloudKey = ''
+  drops = ''
   wasFalling = false
   snapshot(sim: Simulation, full: boolean): Packet {
     const packet: Packet = {
@@ -102,6 +106,16 @@ export class Encoder {
       derailed: !!sim.derailed,
     }
     if (full) packet.layout = layout
+    // Tokens are stationary between changes to their supports. Send an empty
+    // list once on the last pickup. Active effects can move every snapshot.
+    const drops = JSON.stringify(sim.drops)
+    if (full || drops !== this.drops) packet.drops = sim.drops.map((d) => ({ ...d }))
+    this.drops = drops
+    if (sim.powers.length)
+      packet.powers = sim.powers.map(({ robot, ...power }) => ({
+        ...power,
+        robot: robot && { ...position(robot), yaw: robot.yaw, aim: robot.aim },
+      }))
     const clouds = sim.clouds.map(cloudKey).join(',')
     if (full || clouds !== this.cloudKey) packet.clouds = sim.clouds.slice()
     this.cloudKey = clouds
@@ -205,6 +219,8 @@ export function decode(s: SceneState, packet: Packet) {
     }
   }
   for (const id of packet.gone) s.bodies.delete(id)
+  if (packet.drops) s.drops = packet.drops
+  s.powers = packet.powers
   s.nuke = packet.nuke
   s.marshalNuke = packet.marshalNuke
   if (packet.clouds) s.clouds = packet.clouds
