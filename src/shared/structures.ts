@@ -1,14 +1,14 @@
-import { buildingParts, buildings, ground, ladders, parts, type Part } from './map.ts'
+import { buildingParts, buildings, ground, ladders, parts, storey, type Part } from './map.ts'
 import {
   advanceDrop,
-  landingHeight,
+  landingDeck,
   panelPose,
   strikeTime,
   struckPanel,
   sweptBox,
   type Topple,
 } from './fall.ts'
-import { overlap, type Box, type Point } from './math.ts'
+import { clamp, overlap, type Box, type Point } from './math.ts'
 import { BUILDING_RESET, hitbox, isVehicle, type Input, type Body, type SceneState } from './state.ts'
 import type { Simulation } from './simulation.ts'
 
@@ -18,68 +18,141 @@ function adjacent(a: Part, b: Part) {
   return x >= -0.001 && z >= -0.001 && (x > 0.01 || z > 0.01)
 }
 
-// Walk the original supports in perimeter order, including the seam between
-// the last and first walls. Purpose-built entrances carry no panel load.
+// Each wall carries the strip of slab nearest it (its tributary area).
+// Use the original plan at every height so a missing column has the same
+// boundary on every floor, even after the room reloads a partial collapse.
+const bearing: Part[] = []
+const columns: Part[][] = []
 const perimeters = buildingParts.map((panels, id) => {
   const b = buildings[id]
-  const rows = Array.from({ length: b.floors }, (): Part[] => [])
-  for (const p of panels) if (p.kind === 'wall') rows[p.level].push(p)
+  const ring = panels.filter((p) => !p.level && (p.kind === 'wall' || p.kind === 'entry'))
   const angle = (p: Part) => Math.atan2(p.x - b.x, p.z - b.z)
-  for (const row of rows) row.sort((a, b) => angle(a) - angle(b))
-  return rows
+  ring.sort((a, b) => angle(a) - angle(b))
+  for (const p of panels) {
+    let best = Infinity
+    for (const q of ring) {
+      const d = (p.x - q.x) ** 2 + (p.z - q.z) ** 2
+      if (d < best) {
+        best = d
+        bearing[p.id] = q
+      }
+    }
+  }
+  for (const p of panels)
+    if (p.kind === 'wall') {
+      const column = (columns[bearing[p.id].id] ??= [])
+      column[p.level] = p
+    }
+  return ring
 })
 
-function checkWalls(id: number, level: number, walls: Part[], load: number) {
-  const ring = perimeters[id][level]
-  const missing = ring.length - walls.length
-  if (missing < 2) return { failed: false }
-  if (!walls.length) return { failed: true }
+type Failure = { panels: Part[]; tip: Topple }
 
+function failures(id: number, level: number, walls: Part[], above: Part[]): Failure[] {
+  const ring = perimeters[id]
   const b = buildings[id]
-  // Spread the displaced load across the surviving supports. Each has
-  // reserve capacity for eight extra floors' worth of its normal share.
-  let failed = load * missing > 8 * walls.length
-  const left = new Set(walls)
-  const start = ring.indexOf(walls[0])
-  let gap = 0,
-    x = 0,
-    z = 0
-  for (let i = 1; i < ring.length; i++) {
-    const p = ring[(start + i) % ring.length]
-    if (left.has(p)) {
-      gap = 0
-      continue
-    }
-    // A slab bridges a straight opening. Bending grows with the load and
-    // the square of the span. Reinforced corners bridge small gaps too.
-    gap++
-    if (gap >= 4 && load * gap * gap >= 96) failed = true
-    // Use the actual locations of lost supports, including the ends of
-    // adjacent faces, to direct the top of the building into the opening.
-    x += (p.x - b.x) / b.w
-    z += (p.z - b.z) / b.d
+  const standing = new Set(walls.map((p) => bearing[p.id]))
+  // A lintel bridges the entrance while either jamb survives.
+  if (!level)
+    for (const [i, p] of ring.entries())
+      if (
+        p.kind === 'entry' &&
+        (standing.has(ring[(i + 1) % ring.length]) || standing.has(ring[(i + ring.length - 1) % ring.length]))
+      )
+        standing.add(p)
+  if (ring.length - standing.size < 2 || !above.length) return []
+  if (!standing.size) return [{ panels: above, tip: { x: 0, z: 0, level } }]
+
+  // Compare the weight still above this storey with the capacity of its
+  // remaining supports. An already detached wing no longer loads the frame.
+  let load = 0,
+    mx = 0,
+    mz = 0
+  for (const p of above) {
+    if (p.kind !== 'floor' && p.kind !== 'roof') continue
+    const area = (p.w * p.d) / (b.w * b.d)
+    load += area
+    mx += area * (p.x - b.x)
+    mz += area * (p.z - b.z)
   }
-  // Losing an entire face also fails a short building. A one-panel shop
-  // end can be bridged by its two adjacent walls.
-  for (const side of [0, 1, 2, 3])
-    if (!walls.some((p) => p.side === side) && ring.filter((p) => p.side === side).length >= 2) failed = true
-  const length = Math.hypot(x, z)
-  const tip = failed && length > 0.01 ? { x: x / length, z: z / length, level } : undefined
-  return { failed, tip }
+  const fraction = standing.size / ring.length
+  const capacity = fraction * (b.floors - level + 8)
+  // Even a strong frame cannot balance a load whose center is beyond
+  // its outside supports. Test the perimeter chords across the gaps.
+  const cx = load ? mx / load : 0,
+    cz = load ? mz / load : 0
+  const rim = ring.filter((q) => standing.has(q))
+  const overhang = rim.some((p, i) => {
+    const q = rim[(i + 1) % rim.length]
+    const dx = q.x - p.x,
+      dz = q.z - p.z
+    const moment = (p.z - b.z - cz) * dx - (p.x - b.x - cx) * dz
+    return moment < -0.5 * Math.hypot(dx, dz)
+  })
+  if (load > capacity || standing.size < 2 || overhang) {
+    // The offset between load and reaction gives the overturning moment.
+    // Balanced failures drop vertically. A few isolated stubs offer very
+    // little leverage even if they are all on one side.
+    let x = cx,
+      z = cz
+    for (const p of standing) {
+      x -= (p.x - b.x) / standing.size
+      z -= (p.z - b.z) / standing.size
+    }
+    x /= b.w / 2
+    z /= b.d / 2
+    const offset = Math.hypot(x, z)
+    const lean = clamp((offset - 0.1) / 0.5, 0, 1) * Math.min(1, fraction / 0.3)
+    const scale = offset ? lean / offset : 0
+    return [{ panels: above, tip: { x: x * scale, z: z * scale, level } }]
+  }
+
+  return localFailures(id, level, standing, above)
 }
 
-function support(id: number, removed: Map<number, number>) {
-  const active = buildingParts[id].filter((p) => !removed.has(p.id))
-  // Integrate the remaining floor and roof area from the top down. A wall
-  // only carries the decks above it, including any added tower storeys.
+function localFailures(id: number, level: number, standing: Set<Part>, above: Part[]) {
+  const ring = perimeters[id]
   const b = buildings[id]
-  const load = Array<number>(b.floors + 1).fill(0)
-  for (const p of active)
-    if (p.kind === 'floor' || p.kind === 'roof') load[p.level] += (p.w * p.d) / (b.w * b.d)
-  for (let i = b.floors; i > 0; i--) load[i - 1] += load[i]
+  // Sound parts of the frame can still carry their loads. Test contiguous
+  // openings independently, wrapping across corners and the perimeter seam.
+  const result: Failure[] = []
+  const start = ring.findIndex((p) => standing.has(p))
+  const gap = new Set<Part>()
+  for (let i = 1; i <= ring.length; i++) {
+    const p = ring[(start + i) % ring.length]
+    if (!standing.has(p)) {
+      gap.add(p)
+      continue
+    }
+    if (gap.size >= 2) {
+      const lostFace = [0, 1, 2, 3].some((side) => {
+        const face = ring.filter((q) => q.side === side)
+        return face.length >= 2 && face.every((q) => gap.has(q))
+      })
+      // Bending grows with the number of storeys carried and span squared.
+      // Local shear takes only the columns and slab strips over the opening.
+      const panels = above.filter((q) => gap.has(bearing[q.id]))
+      const floors = new Set(
+        panels.filter((q) => q.kind === 'floor' || q.kind === 'roof').map((q) => q.level),
+      ).size
+      if (panels.length && (lostFace || (gap.size >= 3 && floors * gap.size ** 2 >= 96))) {
+        let x = 0,
+          z = 0
+        for (const q of gap) {
+          x += [0, 1, 0, -1][q.side]
+          z += [1, 0, -1, 0][q.side]
+        }
+        const reach = 4 * gap.size
+        const lean = Math.min(0.4, (reach / Math.sqrt(b.w * b.d)) * 0.3) / gap.size
+        result.push({ panels, tip: { x: x * lean, z: z * lean, level } })
+      }
+    }
+    gap.clear()
+  }
+  return result
+}
 
-  const loose: Part[] = []
-  let tip: Topple | undefined
+function checkFrame(id: number, active: Part[], loose: Set<Part>, breaks: Failure[]) {
   let supports: Part[] = []
   const decks: Part[][] = []
   function supported(group: Part[], below: Part[], grounded: boolean) {
@@ -94,11 +167,11 @@ function support(id: number, removed: Map<number, number>) {
           pending.delete(q)
         }
     }
-    loose.push(...pending)
+    for (const p of pending) loose.add(p)
     return stable
   }
   for (let level = 0; level <= buildings[id].floors; level++) {
-    const row = active.filter((p) => p.level === level)
+    const row = active.filter((p) => p.level === level && !loose.has(p))
     const deck = supported(
       row.filter((p) => p.kind === 'floor' || p.kind === 'roof'),
       supports,
@@ -110,16 +183,14 @@ function support(id: number, removed: Map<number, number>) {
       [...deck, ...supports],
       level === 0,
     )
-    for (const p of row) if (p.kind === 'entry' && !walls.some((q) => adjacent(p, q))) loose.push(p)
+    for (const p of row) if (p.kind === 'entry' && !walls.some((q) => adjacent(p, q))) loose.add(p)
     if (level === buildings[id].floors) break
-    const result = checkWalls(id, level, walls, load[level + 1])
-    if (result.failed) {
-      // Towers also fracture when the supports give way evenly.
-      tip = result.tip ?? (b.floors >= 10 ? { x: 0, z: 0, level } : undefined)
-      // Keep the sound lower floors and the remaining wall stubs in place.
-      loose.push(...active.filter((p) => p.level > level))
-      decks.push([])
-      break
+    if (walls.length < perimeters[id].length) {
+      const above = active.filter((p) => p.level > level && !loose.has(p))
+      for (const failure of failures(id, level, walls, above)) {
+        for (const p of failure.panels) loose.add(p)
+        breaks.push(failure)
+      }
     }
     supports = walls
   }
@@ -133,9 +204,23 @@ function support(id: number, removed: Map<number, number>) {
             Math.abs(x - p.x) <= p.w / 2 + 0.001 && Math.abs(stair.z - p.z) < (stair.d + p.d) / 2 - 0.001,
         )
       })
-      if (!attached) loose.push(stair)
+      if (!attached) loose.add(stair)
     }
-  return { loose, tip }
+}
+
+function support(id: number, removed: Map<number, number>) {
+  let active = buildingParts[id].filter((p) => !removed.has(p.id))
+  const loose = new Set<Part>()
+  const breaks: Failure[] = []
+  // Shedding weight high up can move the load center past a lower pier.
+  // Settle this now so the surviving frame is stable on the next hit or reload.
+  while (active.length) {
+    const before = loose.size
+    checkFrame(id, active, loose, breaks)
+    if (before === loose.size) break
+    active = active.filter((p) => !loose.has(p))
+  }
+  return { loose: [...loose], breaks }
 }
 
 export function unsupported(id: number, removed: Map<number, number>) {
@@ -145,7 +230,7 @@ export function unsupported(id: number, removed: Map<number, number>) {
 // The simulation owns the falling panels. Clients reuse the original building
 // meshes, so a collapse doesn't create hundreds of independently networked bodies.
 export function collapse(sim: Simulation, id: number, loading = false) {
-  const { loose, tip } = support(id, sim.removed)
+  const { loose, breaks } = support(id, sim.removed)
   // Repair together so a timer cannot bring back a roof before its supports.
   // A saved collapse can predate some of the storeys. Settle those with
   // the rest of the building without restarting its fall or repair clock.
@@ -159,7 +244,11 @@ export function collapse(sim: Simulation, id: number, loading = false) {
     sim.falling.set(p.id, 0)
     sim.fallOwners.set(p.id, sim.damageOwners.get(id) ?? 0)
   }
-  if (tip && !loading && loose.length) sim.collapsePhysics.release(loose, tip, sim.now, sim.toppling)
+  if (!loading)
+    for (const { panels, tip } of breaks) {
+      if (tip.x || tip.z || buildings[id].floors >= 10)
+        sim.collapsePhysics.release(panels, tip, sim.now, sim.toppling)
+    }
 }
 
 function impactDust(sim: Simulation, building: number, at: Point) {
@@ -232,11 +321,32 @@ export function dropPanels(sim: Simulation, dt: number) {
       }
     })
     if (!sim.falling.has(id)) continue
-    const base = landingHeight(sim, p, before, after)
+    const deck = landingDeck(sim, p, before, after)
+    const terrain = ground(after.x, after.z, sim.craters)
+    const base = deck ? Math.max(terrain, deck.y + deck.h / 2) : terrain
     if (bottom > base) {
       sim.falling.set(id, next)
       if (multiple) insert({ panel: p, box: path, before, after })
     } else {
+      // A short fall can be caught by the next floor. A hard, downward
+      // strike punches through that tile and can buckle its support below.
+      // Recheck the frame after the batch, as for a neighboring building.
+      if (
+        deck &&
+        deck.level > 0 &&
+        tip?.motion &&
+        deck.level <= tip.level &&
+        distance > 2 * storey &&
+        tip.motion.velocity.y < -16
+      ) {
+        const owner = sim.fallOwners.get(id)
+        sim.breakPart(deck, 'crush', owner)
+        const pier = bearing[deck.id]
+        if (adjacent(deck, pier)) {
+          const wall = columns[pier.id]?.[deck.level - 1]
+          if (wall) sim.breakPart(wall, 'crush', owner)
+        }
+      }
       if (tip?.motion && tip.motion.velocity.y < 0)
         sim.collapsePhysics.impulse(tip, after, { x: 0, y: -tip.motion.velocity.y * 0.35, z: 0 })
       sim.stopFall(id)

@@ -1,4 +1,4 @@
-import { buildings, ground, nearby, parts, storey, type Part } from './map.ts'
+import { buildings, nearby, parts, storey, type Part } from './map.ts'
 import { add, rayBox, type Box, type Point } from './math.ts'
 import type { SceneState } from './state.ts'
 
@@ -134,18 +134,16 @@ export function panelPose(p: Part, drop: number, tip?: Topple) {
 
 // A falling section can clear a surviving deck or the deck can be lost in
 // a second collapse. Only look up the floor when its elevation is crossed.
-export function landingHeight(state: SceneState, p: Part, before: Box, after: Box) {
-  const base = ground(after.x, after.z, state.craters)
+export function landingDeck(state: SceneState, p: Part, before: Box, after: Box) {
   const previous = before.y - before.h / 2
   const foundation = buildings[p.building].base
   const level = Math.floor((previous - foundation + 0.001) / storey)
   const y = foundation + level * storey
-  if (y > base && after.y - after.h / 2 <= y && level <= (state.toppling?.get(p.id)?.level ?? p.level)) {
+  if (level >= 0 && level <= p.level && after.y - after.h / 2 <= y) {
     for (const q of nearby(after.x, after.z, 0, y, 0.001))
       if (q.building === p.building && q.kind === 'floor' && q.level === level && !state.removed.has(q.id))
-        return y
+        return q
   }
-  return base
 }
 
 // Include the path between ticks. A fast roof can cross a whole wall
