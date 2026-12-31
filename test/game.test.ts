@@ -19,7 +19,7 @@ import {
   district,
   touchesRoad,
 } from '../src/shared/map.ts'
-import { idle, hitbox, parseInput, MAX_BOMBS, RESET, type SceneState } from '../src/shared/state.ts'
+import { idle, hitbox, parseInput, RESET, type SceneState } from '../src/shared/state.ts'
 import { underground } from '../src/shared/railway.ts'
 import { line } from '../src/shared/subway.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
@@ -489,9 +489,10 @@ test('a remote triggers only its owner’s group, even between ticks or after a 
   p.x = other.x = 30
   Object.assign(other, { y: p.y, z: p.z + 25 })
   input.weapon = p.weapon = 3
-  for (let i = 0; i < MAX_BOMBS + 1; i++) shoot(s, p, input)
+  const thrown = 12
+  for (let i = 0; i < thrown; i++) shoot(s, p, input)
   const bombs = armedBombs(s, p.id)
-  assert.equal(bombs.length, MAX_BOMBS)
+  assert.equal(bombs.length, thrown)
   hold(s, other, bombs[0])
   release(s, other, true)
   other.weapon = 3
@@ -507,10 +508,10 @@ test('a remote triggers only its owner’s group, even between ticks or after a 
   assert.equal(armedBombs(s, p.id).length, 0)
   assert.equal(other.held, 0)
   assert.ok(s.bodies.has(theirs.id))
-  assert.equal(s.effects.filter((e) => e.type === 'blast').length, MAX_BOMBS)
+  assert.equal(s.effects.filter((e) => e.type === 'blast').length, thrown)
   s.leave(other.id)
   assert.ok(!s.bodies.has(theirs.id))
-  assert.equal(s.effects.filter((e) => e.type === 'blast').length, MAX_BOMBS)
+  assert.equal(s.effects.filter((e) => e.type === 'blast').length, thrown)
 })
 test('a shot at a wheel causes a flat, then enough damage ignites the car', () => {
   const { s, p, input, ticks } = game()

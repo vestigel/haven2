@@ -17,7 +17,6 @@ import {
   GRAPPLE,
   isTank,
   weapons,
-  MAX_BOMBS,
   ROOM,
   skinTones,
   type Body,
@@ -245,7 +244,7 @@ export class Hud {
           ]
       body.innerHTML =
         rows.map(([a, b]) => '<article>' + a + '<kbd>' + b + '</kbd></article>').join('') +
-        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land. Exit the Jetstream to use weapons or detonate bombs.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw up to eight sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
+        '<p>Look for diamonds on the map. The lime Comet is built for speed. In the cyan Jetstream, hold the jump control to fly. Steer normally and push forward to climb or back to dive. Release boost to land. Exit the Jetstream to use weapons or detonate bombs.</p><p>Gold squares on the map mark tanks. Aim the turret and fire heavy rockets while driving. Exit to use your weapons and remote.</p><p>Throw sticky pipe bombs with slot 3. The remote triggers all your bombs, even after you change weapons.</p><p>Use the hand button or E at an outside ladder, then move forward or back to climb. Open the player list to change skin tone.</p>' +
         '<p>Jump onto the train tracks, face along the line and tap the hand button or press E to grind. Jump again to get off. Hitting an obstacle sends you flying. Hit another player and you both fly off.</p>' +
         `<p>Slot 4 grabs one object with a tap. Hold fire to gather a ball. At ${LAUNCH_PIECES} pieces, release fire to roll it or use the hand action to destroy it. After one minute the ball and its contents turn to dust. Rolling balls kill on contact and derail trains.</p>` +
         '<p>Walk over a dropped token to target the nearest living opponent. Nightmare turns pedestrians into zombies. Black ice drains 5 HP per second. Laser robots land at random and walk through buildings to attack nearby players. Destroy one and collect Laser Eyes for 30 seconds. Hold fire to cut through buildings and dig into the ground.</p>' +
@@ -551,7 +550,6 @@ export class Hud {
     const count = armedBombs(s, p.id).length
     $('#remote').hidden = tank || jet || !count || !p.hp
     if (count) label('#remote b', String(count))
-    if (weapon === 3) label('#weapon span', count >= MAX_BOMBS ? 'Remote full' : 'Pipe bomb')
     if (weapon === 4) {
       const charge = ready ? pieces + ' · Release to roll' : pieces + '/' + LAUNCH_PIECES + ' · Hold fire'
       label('#weapon span', pieces ? charge : 'Gravity gun')

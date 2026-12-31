@@ -76,7 +76,6 @@ export const GRIND_SPEED = 42
 export const ROOM = 'ocean'
 export const ROOM_PATH = '/room/' + ROOM
 export const MAX_PLAYERS = 8
-export const MAX_BOMBS = 8
 export type Input = {
   move: number
   strafe: number

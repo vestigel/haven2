@@ -7,7 +7,7 @@ import { PAGE_SIZE, PlayerStore } from '../server/players.ts'
 import { Session, type Peer } from '../server/session.ts'
 import { buildingParts, ground } from '../src/shared/map.ts'
 import { Simulation } from '../src/shared/simulation.ts'
-import { BUILDING_RESET, idle, MAX_BOMBS, NUKE_BLAST } from '../src/shared/state.ts'
+import { BUILDING_RESET, idle, NUKE_BLAST } from '../src/shared/state.ts'
 import { emptyTotals } from '../src/shared/stats.ts'
 import { shoot } from '../src/shared/weapons.ts'
 
@@ -171,7 +171,7 @@ test('a failed final write still stops the room and a reconnect saves the pendin
   }
 })
 
-test('fire counts distinguish weapons, tank rockets, rejected bombs and failed drone launches', () => {
+test('fire counts distinguish weapons, tank rockets and failed drone launches', () => {
   const s = new Simulation()
   const p = s.bodies.get(s.join('Pilot'))!
   const totals = s.stats.get(p.id)!
@@ -180,7 +180,7 @@ test('fire counts distinguish weapons, tank rockets, rejected bombs and failed d
   fire(4)
   fire(1)
   fire(2)
-  for (let i = 0; i <= MAX_BOMBS; i++) fire(3)
+  for (let i = 0; i < 12; i++) fire(3)
   fire(5)
   assert.equal(totals.drones, 0)
   s.join('Target')
@@ -193,7 +193,7 @@ test('fire counts distinguish weapons, tank rockets, rejected bombs and failed d
     rifleShots: 1,
     launcherShots: 1,
     tankShots: 1,
-    pipeBombs: MAX_BOMBS,
+    pipeBombs: 12,
     gravityShots: 1,
     drones: 1,
   })

@@ -16,7 +16,6 @@ import {
   isRocketCar,
   isTank,
   isVehicle,
-  MAX_BOMBS,
   powerOn,
   type Body,
   type Input,
@@ -335,7 +334,6 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     deployDrone(sim, p)
     return
   }
-  if (weapon === 3 && armedBombs(sim, p.id).length >= MAX_BOMBS) return
   const { point, object, part } = focus(sim, p, i, weapon === 4 ? GRAB_RANGE : 130)
   if (weapon === 4) {
     sim.record(p.id, 'gravityShots')
