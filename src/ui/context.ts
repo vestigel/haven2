@@ -4,7 +4,7 @@ import { dist } from '../shared/math.ts'
 import {
   ballHolding,
   powerNames,
-  powerOn,
+  restrained,
   type Power,
   isRocketCar,
   isSpeedCar,
@@ -16,7 +16,7 @@ import { grindTarget } from '../shared/grind.ts'
 
 export function contextPrompt(s: SceneState, p: Body): { prompt: string } {
   if (!p.hp) return { prompt: 'Respawning…' }
-  if (p.ladder || powerOn(s, p.id, 'freeze')) return { prompt: '' }
+  if (p.ladder || restrained(s, p)) return { prompt: '' }
   if (ladderNear(s, p)) return { prompt: 'Climb ladder' }
   if (s.bodies.get(p.held)?.kind === 'ball') return { prompt: 'Destroy ball' }
   if (s.bodies.has(p.ride)) return { prompt: '' }

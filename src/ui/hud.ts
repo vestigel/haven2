@@ -1,5 +1,6 @@
 import { entrance } from '../shared/subway.ts'
 import { LAUNCH_PIECES } from '../shared/gravity.ts'
+import { activeNet, netTarget } from '../shared/net.ts'
 import { droneTarget } from '../shared/drones.ts'
 import { grappleTarget } from '../shared/grapple.ts'
 import * as T from 'three'
@@ -14,6 +15,8 @@ import {
   isRocketCar,
   BOSS_HP,
   GRAPPLE,
+  NET_MISSILE,
+  restrained,
   isTank,
   weapons,
   ROOM,
@@ -457,27 +460,41 @@ export class Hud {
       $('#jump').setAttribute('aria-label', jet ? 'Hold to boost' : 'Jump')
       $('#jump').innerHTML = jet ? 'Boost' : '<i>' + icon('jump') + '</i>'
     }
-    const weapon = jet ? 0 : tank ? -2 : eyes ? -3 : i.weapon
+    const netted = p.netUntil !== undefined
+    const weapon = netted ? -4 : jet ? 0 : tank ? -2 : eyes ? -3 : i.weapon
     if (this.lastWeapon !== weapon) {
       this.lastWeapon = weapon
       if (weapon === 4 && touch) this.notify('Hold fire to gather a ball')
-      $('#slots').hidden = tank || jet || !!eyes
+      $('#slots').hidden = netted || tank || jet || !!eyes
       $('#weapon').hidden = jet
-      $('#reticle').hidden = jet
-      $('#fire').hidden = jet
+      $('#weapon i').hidden = netted
+      $('#reticle').hidden = jet || netted
+      $('#fire').hidden = jet || netted
       Array.from($('#slots').children).forEach((b, j) => b.classList.toggle('active', j + 1 === i.weapon))
       $('#weapon span').textContent = tank ? 'Tank rocket' : weapons[i.weapon - 1]
     }
-    if (eyes) label('#weapon span', 'Laser eyes · ' + Math.ceil((eyes.until - roomTime) / 1000) + 's')
+    if (netted) {
+      const seconds = p.netUntil ? Math.max(0, Math.ceil((p.netUntil - roomTime) / 1000)) : 0
+      label('#weapon span', p.netUntil ? 'Netted · ' + seconds + 's' : 'Netted · Falling')
+    } else if (eyes) label('#weapon span', 'Laser eyes · ' + Math.ceil((eyes.until - roomTime) / 1000) + 's')
     const count = armedBombs(s, p.id).length
-    $('#remote').hidden = tank || jet || !count || !p.hp
+    $('#remote').hidden = netted || tank || jet || !count || !p.hp
     if (count) label('#remote b', String(count))
     if (weapon === 4) {
       const charge = ready ? pieces + ' · Release to roll' : pieces + '/' + LAUNCH_PIECES + ' · Hold fire'
       label('#weapon span', pieces ? charge : 'Gravity gun')
     }
-    const lock = weapon === 5 ? droneTarget(s, p, i.yaw, i.pitch) : undefined
+    let lock: Body | undefined
+    if (weapon === NET_MISSILE) {
+      const missile = activeNet(s, p.id)
+      lock = missile ? s.bodies.get(missile.target) : netTarget(s, p, i)
+      let status = 'Net Missle · No air target'
+      if (p.held) status = 'Launch object'
+      else if (lock) status = (missile ? 'Tracking · ' : 'Target · ') + lock.name
+      label('#weapon span', status)
+    }
     if (weapon === 5) {
+      lock = droneTarget(s, p, i.yaw, i.pitch)
       const active = [...s.bodies.values()].some((b) => b.kind === 'drone' && b.owner === p.id)
       label(
         '#weapon span',
@@ -491,7 +508,7 @@ export class Hud {
     } else if (slot.dataset.cooldown) delete slot.dataset.cooldown
     const marker = $('#hook-target')
     const target =
-      weapon === GRAPPLE && !p.hook && cooldown <= 0 && !this.tab && !powerOn(s, p.id, 'freeze')
+      weapon === GRAPPLE && !p.hook && cooldown <= 0 && !this.tab && !restrained(s, p)
         ? grappleTarget(s, p, i.yaw, i.pitch)
         : undefined
     marker.hidden = !target

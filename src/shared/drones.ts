@@ -4,12 +4,18 @@ import { ballHolding, hitbox, type Body, type SceneState } from './state.ts'
 import type { Simulation } from './simulation.ts'
 
 // Identical selection on the HUD and server. The client cannot submit a victim ID.
-export function droneTarget(state: SceneState, shooter: Body, yaw: number, pitch: number) {
+export function droneTarget(
+  state: SceneState,
+  shooter: Body,
+  yaw: number,
+  pitch: number,
+  eligible?: (p: Body) => boolean,
+) {
   const f = forward(yaw, pitch)
   let best = -Infinity,
     target: Body | undefined
   for (const p of state.bodies.values()) {
-    if (p.kind !== 'player' || p.id === shooter.id || p.hp <= 0) continue
+    if (p.kind !== 'player' || p.id === shooter.id || p.hp <= 0 || (eligible && !eligible(p))) continue
     const d = Math.max(0.01, dist(shooter, p))
     const align = ((p.x - shooter.x) * f.x + (p.y - shooter.y) * f.y + (p.z - shooter.z) * f.z) / d
     const score = align - d * 0.001

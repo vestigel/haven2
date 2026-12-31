@@ -783,7 +783,7 @@ dialog:has(#bindings) {
     justify-items: end;
   }
   .touch #slots button {
-    width: clamp(30px, 9.4cqw, 41px);
+    width: clamp(30px, 8cqw, 41px);
     height: 41px;
   }
   .touch aside {
@@ -867,12 +867,12 @@ dialog:has(#bindings) {
 #labels .target {
   outline: 2px solid var(--lime);
 }
-@container (max-width: 380px) and (orientation: portrait) {
+@container (max-width: 400px) and (orientation: portrait) {
   .touch aside {
     top: calc(var(--top) + 116px);
   }
   .touch #slots button {
-    width: min(12cqw, 42px);
+    width: min(11cqw, 42px);
     height: 38px;
   }
 }

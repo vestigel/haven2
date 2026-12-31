@@ -39,6 +39,8 @@ const round = (n: number) => Math.round(n * 100) / 100
 // Nonnegative attachment IDs refer to building parts.
 const RAIL = -1
 const ZIPLINE = -2
+const AIRBORNE = -3
+const NETTED = -4
 type Row = ReturnType<typeof row>
 function row(b: Body) {
   const values = [b.id, ...fields.map((k) => round(Number(b[k])))]
@@ -49,6 +51,8 @@ function row(b: Body) {
     if (g) values.push(RAIL, round(g.distance), g.direction, g.side)
     else if (h)
       values.push(h.kind === 'edge' ? h.part : ZIPLINE, round(h.x), round(h.y), round(h.z), round(h.length))
+    else if (b.netUntil !== undefined) values.push(NETTED, b.netUntil)
+    else if (b.airTime > 0.5) values.push(AIRBORNE, round(b.airTime))
   }
   if (b.kind === 'npc') values.push(b.aggressor, round(b.swing))
   if (b.kind === 'car') values.push(b.h)
@@ -225,10 +229,12 @@ export function decode(s: SceneState, packet: Packet) {
         b.grappleReadyAt = readyAt ?? 0
         b.grappleFlight = !!flight
         b.hook = b.grind = undefined
+        b.airTime = part === AIRBORNE ? attachment[0] : 0
+        b.netUntil = part === NETTED ? attachment[0] : undefined
         if (part === RAIL) {
           const [distance, direction, side] = attachment
           b.grind = { distance, direction, side }
-        } else if (part !== undefined) {
+        } else if (part === ZIPLINE || part >= 0) {
           const [x, y, z, length] = attachment
           b.hook =
             part === ZIPLINE ? { kind: 'zipline', x, y, z, length } : { kind: 'edge', part, x, y, z, length }

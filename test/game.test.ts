@@ -408,7 +408,7 @@ test('untrusted input only controls actions, axes and camera', () => {
   assert.deepEqual(parseInput({ ...idle(), hp: 999, move: 500, strafe: Infinity, weapon: 8, x: 2 }), {
     ...idle(),
     move: 1,
-    weapon: 6,
+    weapon: 7,
   })
 })
 test('brief taps fire once even if both events arrive between ticks', () => {

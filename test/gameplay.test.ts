@@ -68,7 +68,7 @@ test('spawns stay inside the street grid and moving players can switch every slo
     assert.ok(p.x >= city.west && p.x <= city.east && p.z >= city.north && p.z <= city.south)
     s.respawn(p, 3)
   }
-  assert.equal(weapons.length, 6)
+  assert.equal(weapons.length, 7)
   assert.equal(parseInput({ weapon: 0 })?.weapon, 1)
   Object.assign(p, { x: 17, y: 0.94, z: 45, grounded: true })
   sync(true)

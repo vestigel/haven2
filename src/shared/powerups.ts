@@ -6,7 +6,15 @@ import { integrate } from './physics.ts'
 import { spawnRobot, updateRobot } from './robot.ts'
 import type { Simulation } from './simulation.ts'
 import { clear } from './spawn.ts'
-import { powerDuration, powerOn, type Body, type Power, type PowerKind, type Input } from './state.ts'
+import {
+  powerDuration,
+  powerOn,
+  restrained,
+  type Body,
+  type Power,
+  type PowerKind,
+  type Input,
+} from './state.ts'
 import { detachHeld, release } from './weapons.ts'
 
 const kinds = ['mob', 'freeze', 'night', 'robot', 'winter'] as const
@@ -61,14 +69,23 @@ function freeze(s: Simulation, p: Body, power: Power) {
   if (!p.grounded) power.until = 0
 }
 
-export function frozenStep(s: Simulation, p: Body, i: Input, dt: number, power: Power) {
+export function restrainedStep(s: Simulation, p: Body, i: Input, dt: number, ice?: Power) {
   s.queuedFire.delete(p.id)
   i.jump = i.use = i.respawn = false
-  p.vx = p.vz = 0
-  p.vy = Math.min(0, p.vy)
+  // In a falling net, gravity and collisions alone change the captured velocity.
+  if (ice || p.netUntil) {
+    p.vx = p.vz = 0
+    p.vy = Math.min(0, p.vy)
+  }
   integrate(p, s, dt, () => false)
-  if (!power.until && p.grounded) {
-    power.until = s.now + powerDuration.freeze
+  if (!p.grounded) return
+  if (ice && !ice.until) {
+    ice.until = s.now + powerDuration.freeze
+    s.fx('hit', p)
+  }
+  if (p.netUntil === 0) {
+    p.vx = p.vy = p.vz = 0
+    p.netUntil = s.now + 10_000
     s.fx('hit', p)
   }
 }
@@ -145,7 +162,7 @@ export function updatePowers(s: Simulation, dt: number) {
     if (drop.kind === 'eyes') floor = wadingFloor(drop.x, drop.z, s.craters, floor)
     drop.y = floor + 1
     for (const owner of s.players()) {
-      if (!owner.hp || powerOn(s, owner.id, 'freeze') || dist(owner, drop) > 1.65) continue
+      if (!owner.hp || restrained(s, owner) || dist(owner, drop) > 1.65) continue
       const target = drop.kind === 'eyes' ? owner : nearestOpponent(s, owner)
       if (!target) break
       s.drops.splice(i, 1)

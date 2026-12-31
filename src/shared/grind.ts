@@ -120,7 +120,7 @@ export function resolveGrinds(sim: Simulation, starts: Map<Body, Box>, dt: numbe
     }
     const side = railPose(g.distance).yaw + (g.side * Math.PI) / 2
     launch(p, side)
-    if (hit.other?.kind === 'player') launch(hit.other, side + Math.PI)
+    if (hit.other?.kind === 'player' && !hit.other.netUntil) launch(hit.other, side + Math.PI)
     sim.fx('hit', p)
   }
 }

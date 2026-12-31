@@ -23,8 +23,12 @@ export const weapons = [
   'Gravity gun',
   'Attack drone',
   'Grapple gun',
+  'Net Missle',
 ]
 export const GRAPPLE = 6
+export const NET_MISSILE = 7
+export const NET_ROCKET = 2
+export const isNetRocket = (b: Body) => b.kind === 'rocket' && b.style === NET_ROCKET
 export const skinTones = [
   '#ffe0c2',
   '#a9603e',
@@ -177,6 +181,9 @@ export type Body = Box & {
   // Server-only drag after letting go of a zipline.
   ziplineCoast?: boolean
   grappleReadyAt: number
+  airTime: number
+  // Undefined when free, zero while falling, then the release deadline.
+  netUntil?: number
   target: number
   stun: number
   immune: number
@@ -237,6 +244,8 @@ export function body(
     hook: undefined,
     grappleFlight: false,
     grappleReadyAt: 0,
+    airTime: 0,
+    netUntil: undefined,
     target: 0,
     stun: 0,
     immune: 0,
@@ -282,6 +291,9 @@ export type Power = {
 }
 export function powerOn(s: SceneState, id: number, kind: PowerKind) {
   return s.powers?.find((power) => power.target === id && power.kind === kind)
+}
+export function restrained(s: SceneState, p: Body) {
+  return p.netUntil !== undefined || !!powerOn(s, p.id, 'freeze')
 }
 export type Elimination = { killer: number; victim: number; killerName: string; victimName: string }
 export type Cloud = Point & { building: number; radius: number; height: number; start: number }

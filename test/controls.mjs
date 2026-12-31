@@ -111,6 +111,8 @@ try {
   console.log('R triggered the remote')
   await page.keyboard.press('5')
   await page.waitForSelector('#slots button:nth-child(5).active')
+  await page.keyboard.press('7')
+  await page.waitForSelector('#slots button[aria-label="Net Missle"].active')
   await page.keyboard.press('6')
   await page.waitForSelector('#slots button[aria-label="Grapple gun"].active')
   await page.mouse.down()

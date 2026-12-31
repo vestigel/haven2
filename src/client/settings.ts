@@ -105,9 +105,18 @@ export function parseSettings(cookie: string): Settings {
     const keys = { ...defaults }
     if (data.keys) {
       for (const [action] of bindings) keys[action] = data.keys[action]
-    } else if (Array.isArray(data.weaponKeys) && data.weaponKeys.length === weaponBindings.length) {
+    } else if (Array.isArray(data.weaponKeys) && data.weaponKeys.length === 6) {
       // Preserve the original weapon-only cookie when upgrading.
-      weaponBindings.forEach(([action], i) => (keys[action] = data.weaponKeys[i]))
+      for (let i = 0; i < 6; i++) keys[weaponBindings[i][0]] = data.weaponKeys[i]
+    }
+    if (!data.keys?.weapon7) {
+      // A returning player may already use 7 for another action.
+      delete keys.weapon7
+      const taken = new Set(Object.values(keys))
+      keys.weapon7 =
+        [defaults.weapon7, ...Object.values(defaults), 'Digit8', 'Digit9'].find(
+          (code) => code !== 'Escape' && !taken.has(code),
+        ) ?? defaults.weapon7
     }
     if (
       bindings.every(([action]) => allowed(action, keys[action])) &&

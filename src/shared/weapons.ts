@@ -3,6 +3,7 @@ import { fallingHit } from './fall.ts'
 import { alertWitnesses } from './pedestrians.ts'
 import { aimBall, gather, GRAB_RANGE, LAUNCH_PIECES, pullPart, releaseBall, unlinkPiece } from './gravity.ts'
 import { detach } from './bombs.ts'
+import { launchNet } from './net.ts'
 import { deployDrone } from './drones.ts'
 import { attach, grappleTarget } from './grapple.ts'
 import type { Simulation } from './simulation.ts'
@@ -12,6 +13,7 @@ import {
   camera,
   DERAIL_MS,
   GRAPPLE,
+  NET_MISSILE,
   hitbox,
   isRocketCar,
   isTank,
@@ -271,7 +273,8 @@ export function updateWeapon(sim: Simulation, p: Body, i: Input, dt: number) {
     if (held?.pieces) release(sim, p, false)
     if (p.weapon === GRAPPLE) {
       if (fired) shoot(sim, p, i)
-    } else if ((fired || (i.fire && p.weapon !== 5)) && p.cooldown <= 0) shoot(sim, p, i)
+    } else if ((fired || (i.fire && p.weapon !== 5 && p.weapon !== NET_MISSILE)) && p.cooldown <= 0)
+      shoot(sim, p, i)
   } else if (i.use || i.respawn) gravityPress.set(p, 'wait')
   else if ((fired || i.fire) && p.cooldown <= 0) {
     const press = gravityPress.get(p)
@@ -324,7 +327,8 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     }
     return
   }
-  p.cooldown = tank ? 1.25 : [0.105, 0.88, 0.66, 0.32, 0.6, 0.32][weapon - 1]
+  if (weapon === NET_MISSILE && !p.held) return launchNet(sim, p, i)
+  p.cooldown = tank ? 1.25 : [0.105, 0.88, 0.66, 0.32, 0.6, 0.32, 0.32][weapon - 1]
   if (p.held) {
     if (!tank) sim.record(p.id, 'gravityShots')
     release(sim, p, !tank)

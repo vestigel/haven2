@@ -310,3 +310,20 @@ test('laser eyes light up on the player and project two parallel map-length beam
   assert.ok(!actor.children[1].children.at(-1)!.visible)
   assert.ok(actor.children[6].visible)
 })
+
+test('the capture net hides the weapon through the fall and countdown, then releases the avatar', () => {
+  const p = body(1, 'player', 0, 10, 0, 0.72, 1.88, 0.72)
+  const actor = new Group()
+  const draw = person(actor, p)
+  const weapon = actor.children[6]
+  p.netUntil = 0
+  draw(0.03, p, [])
+  const net = actor.children.at(-1)!
+  assert.ok(net instanceof Mesh && net.visible && !weapon.visible)
+  p.netUntil = 11000
+  draw(0.03, p, [])
+  assert.ok(net.visible && !weapon.visible)
+  p.netUntil = undefined
+  draw(0.03, p, [])
+  assert.ok(!net.visible && weapon.visible)
+})

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { colors, isSpeedCar, isRocketCar, type Body } from '../shared/state.ts'
+import { colors, isNetRocket, isSpeedCar, isRocketCar, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 
 const dark = '#141b26',
@@ -170,6 +170,13 @@ export function prop(parent: T.Group, b: Body) {
         m.cyl('#e93427', x, 0.2, z, 0.27, 0.24)
         m.cyl(black, x, 0.35, z, 0.48, 0.05)
       }
+  } else if (isNetRocket(b)) {
+    m.cyl('#227385', 0, 0, 0, 0.16, 0.88, Math.PI / 2)
+    m.cyl('#ffc23d', 0, 0, -0.56, 0.18, 0.26, -Math.PI / 2, 0, 10, 0.25)
+    for (const z of [-0.39, -0.23, -0.07]) m.cyl('#53fff2', 0, 0, z, 0.18, 0.06, Math.PI / 2)
+    m.box(black, 0, 0, 0.31, 0.61, 0.05, 0.27)
+    m.box(black, 0, 0, 0.31, 0.05, 0.61, 0.27)
+    m.cyl('#fff4ac', 0, 0, 0.61, 0.13, 0.41, Math.PI / 2, 0, 8, 0)
   } else if (b.kind === 'rocket' && b.style === 1) {
     m.cyl('#49593c', 0, 0, 0, 0.2, 1.12, Math.PI / 2)
     m.cyl('#ff4030', 0, 0, -0.68, 0.21, 0.37, -Math.PI / 2, 0, 10, 0.08)

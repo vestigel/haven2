@@ -36,7 +36,7 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | Climb, dive or steer in flight | W/S and A/D | Left stick |
 | Swing with the grapple gun in slot 6 | Hold left click, release to let go | Hold the crosshair button, lift to let go |
 | Zip to the cyan ring in slot 6 | Hold left click, release to let go | Hold the crosshair button, lift to let go |
-| Select weapon | 1–6 by default, scroll or click a slot | Tap a slot |
+| Select weapon | 1–7 by default, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
 | Settings, players or respawn | Esc or menu button | Menu button |
@@ -78,7 +78,11 @@ Slot 6 is the **grapple gun**. Use it on foot and watch the target near the cros
 
 Switching weapons also releases the line. You can fire again in midair. Landing starts a five-second cooldown for both modes. The timer appears on slot 6.
 
-Everyone spawns with all six weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. After 30 seconds, dead pedestrians return on a randomly chosen, unoccupied stretch of sidewalk at least 35 meters away. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
+Slot 7 is the **Net Missle**. Face an airborne opponent and check the target name above the weapon bar. Flying Jetstream drivers and players swinging or ziplining can be targeted immediately. Other players must be off the ground for more than half a second. Fire once to launch a rocket straight up. It climbs over buildings and flies faster than its target. You can have one in flight at a time. Landing before impact breaks the lock.
+
+A hit pulls the player out of their vehicle or off their line without damaging them. They keep their momentum as they fall in the net. Once they land, they’re stuck in place for ten seconds. A countdown replaces their weapon bar until the net releases them.
+
+Everyone spawns with all seven weapons and unlimited ammo. Death keeps your loadout. Falls and your own weapon damage cost no health, except for contact with a rolling gravity ball. Some pedestrians chase attackers and swing bats when they hear nearby gunfire or witness violence. After 30 seconds, dead pedestrians return on a randomly chosen, unoccupied stretch of sidewalk at least 35 meters away. Watch for The Marshal, a giant armed boss who patrols near Ocean Drive. Other players and incoming drones can hurt you. Drive up ramps from the low end. Their sides and backs are solid. Striped guardrails mark the cliff edges where the playable plateau ends. Opening the menu leaves the shared world running.
 
 ## Pedestrian power-ups
 
@@ -175,7 +179,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Body fields, camera, input validation, tuning constants | `src/shared/state.ts` |
 | Pedestrian drops, timed effects and robot attacks | `src/shared/powerups.ts`, `src/shared/robot.ts`, `src/shared/laserEyes.ts`, `src/render/powerups.ts`, `src/render/weather.ts`, `test/powerups.test.ts` |
 | Pedestrian routes, starting locations and bat attacks | `src/shared/pedestrians.ts` |
-| Drone selection, flight and collision | `src/shared/drones.ts` |
+| Drone and net missile targeting, flight and collision | `src/shared/drones.ts`, `src/shared/net.ts` |
 | Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |
 | Cookie identity, SQLite totals and private table | `server/identity.ts`, `server/players.ts`, `server/admin.ts`, `src/shared/stats.ts`, `test/players.test.ts` |
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |

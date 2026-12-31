@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { tunnel } from '../shared/subway.ts'
-import { GRAPPLE, skinTones, type Body } from '../shared/state.ts'
+import { GRAPPLE, NET_MISSILE, skinTones, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 import { ground, type Crater } from '../shared/map.ts'
 
@@ -25,6 +25,15 @@ function gun(parent: T.Object3D, i: number) {
     m.cyl('#485761', 0, 0, 0, 0.065, 0.38)
     m.cyl('#ea5634', 0, 0.1, 0, 0.069, 0.06)
     m.cyl('#ffc62f', 0, 0.24, 0, 0.013, 0.11)
+  } else if (i === NET_MISSILE) {
+    m.box(ink, 0, -0.05, 0, 0.11, 0.32, 0.14, -0.22)
+    m.cyl(ink, 0, 0.09, 0.05, 0.13, 1.08, Math.PI / 2)
+    m.box(ink, 0, 0.25, -0.1, 0.11, 0.16, 0.21)
+    m.box('#53fff2', 0, 0.26, 0.01, 0.085, 0.09, 0.02)
+    m.cyl('#ffc23d', 0, 0.09, 0.5, 0.16, 0.09, Math.PI / 2)
+    m.cyl('#227385', 0, 0.09, -0.55, 0.19, 0.34, Math.PI / 2)
+    for (const z of [-0.4, -0.53, -0.66]) m.cyl('#53fff2', 0, 0.09, z, 0.2, 0.04, Math.PI / 2)
+    m.cyl('#ffc23d', 0, 0.09, -0.79, 0.18, 0.16, -Math.PI / 2, 0, 10, 0.35)
   } else if (i === 2) {
     m.cyl('#556146', 0, 0.08, 0, 0.13, 1.02, Math.PI / 2)
     m.cyl(ink, 0, 0.08, 0.45, 0.17, 0.2, Math.PI / 2)
@@ -91,6 +100,35 @@ const frost = new T.MeshBasicMaterial({
   opacity: 0.34,
   depthWrite: false,
 })
+// Two sets of winding cords cross at each ring and cinch above the head.
+function captureNet(parent: T.Group) {
+  const mesh = new Model()
+  const radii = [0.39, 0.45, 0.52, 0.61, 0.69, 0.7, 0.7, 0.68, 0.54, 0.42, 0.36, 0.08]
+  const point = (row: number, index: number, offset: number): [number, number, number] => {
+    const angle = ((index + offset) * Math.PI) / 10
+    return [radii[row] * Math.cos(angle), row * 0.19 - 0.91, radii[row] * 0.8 * Math.sin(angle)]
+  }
+  for (let row = 0; row < radii.length - 1; row++) {
+    for (let i = row % 2; i < 20; i += 2) {
+      for (const side of [-1, 1]) {
+        const j = i + side
+        mesh.face(
+          side === 1 ? '#ffcf42' : '#fff3a0',
+          point(row, i, -0.12),
+          point(row, i, 0.12),
+          point(row + 1, j, 0.12),
+          point(row + 1, j, -0.12),
+        )
+      }
+    }
+  }
+  mesh.cyl('#15e5da', 0, 1.18, 0, 0.115, 0.13)
+  for (let i = 0; i < 10; i++) mesh.box('#15e5da', ...point(0, 2 * i, 0), 0.087, 0.09, 0.087)
+  const net = new T.Mesh(mesh.geometry(), shine)
+  parent.add(net)
+  return net
+}
+
 function iceBlock(parent: T.Group) {
   const block = new T.Group()
   const glass = new T.Mesh(new T.BoxGeometry(1.48, 2.14, 1.48), frost)
@@ -255,13 +293,16 @@ export function person(parent: T.Group, b: Body, zombie = false) {
   let phase = 0,
     rag: Ragdoll | undefined
   const base = segments.map((s) => s.position.clone())
-  let ice: T.Group | undefined, eyes: T.Mesh | undefined
+  let ice: T.Group | undefined, eyes: T.Mesh | undefined, net: T.Mesh | undefined
   return (dt: number, p: Body, craters: Crater[], night = false, frozen = false, lasers = false) => {
     const glow = lasers || (night && p.kind !== 'player')
     if (glow) eyes ??= glowingEyes(head)
     if (eyes) eyes.visible = glow && !!p.hp && !p.stun
     if (frozen) ice ??= iceBlock(parent)
     if (ice) ice.visible = frozen && !!p.hp
+    const bound = p.netUntil !== undefined
+    if (bound) net ??= captureNet(parent)
+    if (net) net.visible = bound && !!p.hp
     if (!p.hp || p.stun > 0) {
       weapon.visible = false
       rag ??= new Ragdoll(p)
@@ -275,14 +316,15 @@ export function person(parent: T.Group, b: Body, zombie = false) {
         s.rotation.set(0, 0, 0)
       })
     }
-    weapon.visible = player ? !p.ladder && !frozen && !lasers : !!p.aggressor
-    const speed = p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
+    const restrained = frozen || bound
+    weapon.visible = player ? !p.ladder && !restrained && !lasers : !!p.aggressor
+    const speed = bound ? 0 : p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
     phase += dt * Math.min(14, speed * 3.3)
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
     const lift = p.grind ? -0.06 : p.grappleFlight ? 0 : Math.abs(swing) * 0.072
     torso.position.y = -0.13 + lift
     head.position.y = 0.545 + lift
-    head.rotation.x = frozen ? 0 : p.pitch * 0.61
+    head.rotation.x = restrained ? 0 : p.pitch * 0.61
     for (let i = 0; i < 2; i++) {
       const k = i ? 1 : -1,
         arm = segments[2 + i * 2],
@@ -303,8 +345,8 @@ export function person(parent: T.Group, b: Body, zombie = false) {
           : swing * -k
       arm.rotation.order = 'YXZ'
       arm.rotation.y = player && !p.ladder && !lasers ? (i ? 0.05 : -0.87) : 0
-      arm.rotation.z = frozen ? k * 0.22 : 0
-      if (frozen) {
+      arm.rotation.z = restrained ? k * 0.22 : 0
+      if (restrained) {
         arm.rotation.x = 0.29
         arm.rotation.y = leg.rotation.x = 0
       }

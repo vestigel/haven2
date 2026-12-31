@@ -197,8 +197,9 @@ export class Controls {
     this.stick = { x: 0, y: 0 }
   }
   frame(dt: number, ride?: Body, player?: Body) {
-    this.weaponsLocked = isTank(ride) || isRocketCar(ride)
-    if (isRocketCar(ride)) this.state.fire = this.state.detonate = this.firstFire = false
+    this.weaponsLocked = isTank(ride) || isRocketCar(ride) || player?.netUntil !== undefined
+    if (isRocketCar(ride) || player?.netUntil !== undefined)
+      this.state.fire = this.state.detonate = this.firstFire = false
     const i = this.state,
       down = (s: string) => Number(this.keys.has(s))
     i.move = clamp(down('forward') - down('back') - this.stick.y, -1, 1)

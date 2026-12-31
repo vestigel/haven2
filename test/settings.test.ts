@@ -65,3 +65,14 @@ test('settings restore complete mappings and migrate weapon-only cookies', () =>
     assert.deepEqual(parseSettings(cookie(settings)), { ...defaultSettings(), mouse: 60, touch: 150 })
   }
 })
+
+test('adding slot seven keeps earlier controls even when 7 is already bound', () => {
+  const { keys } = defaultSettings()
+  delete keys.weapon7
+  keys.weapon2 = 'Digit7'
+  keys.jump = 'KeyJ'
+  const saved = parseSettings(cookie({ keys }))
+  assert.equal(saved.keys.weapon2, 'Digit7')
+  assert.equal(saved.keys.jump, 'KeyJ')
+  assert.equal(actionFor(saved.keys, saved.keys.weapon7), 'weapon7')
+})

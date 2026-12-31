@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { strikeTime } from '../src/shared/fall.ts'
+import { buildingParts, buildings, storey } from '../src/shared/map.ts'
+import { position } from '../src/shared/math.ts'
+import { activeNet, flyNet, netTarget } from '../src/shared/net.ts'
+import { Simulation } from '../src/shared/simulation.ts'
+import { idle, isNetRocket, JETSTREAM, NET_MISSILE, STEP, type SceneState } from '../src/shared/state.ts'
+import { shoot } from '../src/shared/weapons.ts'
+import { decode, Encoder } from '../src/shared/wire.ts'
+
+const fire = () => ({ ...idle(), weapon: NET_MISSILE, fire: true })
+
+function arena() {
+  const s = new Simulation(1000)
+  for (const b of s.bodies.values()) if (b.kind !== 'train') s.bodies.delete(b.id)
+  const owner = s.bodies.get(s.join('Shooter'))!
+  const target = s.bodies.get(s.join('Target'))!
+  Object.assign(owner, { x: 17, y: 0.94, z: 40, grounded: true })
+  Object.assign(target, { x: 0, y: 24, z: 40, grounded: false, immune: 0 })
+  const encoder = new Encoder()
+  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  function sync() {
+    decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, !scene.bodies.size))))
+    return scene.bodies.get(target.id)!
+  }
+  return { s, owner, target, scene, sync }
+}
+
+test('ordinary airtime must exceed half a second continuously on both server and HUD', () => {
+  const { s, owner, target, scene, sync } = arena()
+  for (let tick = 0; tick < 15; tick++) s.step()
+  sync()
+  assert.equal(netTarget(scene, owner, fire()), undefined)
+  shoot(s, owner, fire())
+  assert.equal(activeNet(s, owner.id), undefined)
+  s.step()
+  sync()
+  assert.equal(netTarget(scene, owner, fire())?.id, target.id)
+  shoot(s, owner, fire())
+  const missile = activeNet(s, owner.id)!
+  assert.equal(missile.target, target.id)
+  assert.equal(s.save().bodies.some(isNetRocket), false)
+  sync()
+  assert.equal(activeNet(scene, owner.id)?.target, target.id)
+  target.y = target.h / 2
+  s.step()
+  assert.equal(target.airTime, 0)
+  assert.equal(target.netUntil, undefined)
+  assert.equal(activeNet(s, owner.id), undefined)
+  assert.ok(!s.effects.some((e) => e.type === 'blast'))
+  target.y = 24
+  s.step()
+  assert.equal(netTarget(s, owner, fire()), undefined)
+})
+
+test('a vertical launch clears a solid building and catches a grapple without cutting momentum', () => {
+  const { s, owner, target } = arena()
+  const b = buildings[0]
+  Object.assign(owner, { x: b.x + b.w / 2 + 5, y: b.base + 1, z: b.z })
+  Object.assign(target, { x: b.x - b.w / 2 - 5, y: b.base + 6, z: b.z, vx: 8, vy: 5, vz: -4 })
+  target.grappleFlight = true
+  target.hook = { kind: 'edge', ...position(target), part: 0, length: 5 }
+  shoot(s, owner, fire())
+  const missile = activeNet(s, owner.id)!
+  const roof = b.base + b.floors * storey + 0.34
+  let cleared = false
+  for (let tick = 0; tick < 60 && s.bodies.has(missile.id); tick++) {
+    const before = { ...missile }
+    flyNet(s, missile, STEP)
+    if (!tick) assert.ok(missile.vy > 0 && missile.x === owner.x && missile.z === owner.z)
+    if (Math.abs(missile.x - b.x) < b.w / 2 && missile.y > roof) cleared = true
+    for (const panel of buildingParts[0]) assert.ok(strikeTime(before, missile, panel) > 1)
+  }
+  assert.ok(cleared)
+  assert.equal(target.hook, undefined)
+  assert.equal(target.grappleFlight, false)
+  assert.equal(target.netUntil, 0)
+  assert.deepEqual([target.vx, target.vy, target.vz], [8, 5, -4])
+  assert.equal(target.hp, 100)
+  assert.equal(s.removed.size, 0)
+})
+
+test('the net keeps zipline velocity, locks on landing for ten seconds and replicates release', () => {
+  const { s, owner, target, scene, sync } = arena()
+  target.hook = { kind: 'zipline', x: 0, y: 30, z: 20, length: 21 }
+  target.grappleFlight = true
+  target.vy = 4
+  target.vz = -8
+  shoot(s, owner, fire())
+  const missile = activeNet(s, owner.id)!
+  Object.assign(missile, position(target), { cooldown: 0 })
+  flyNet(s, missile, STEP)
+  assert.equal(target.vy, 4)
+  assert.equal(target.hook, undefined)
+  assert.equal(sync().netUntil, 0)
+  assert.equal(netTarget(scene, owner, fire()), undefined)
+  const controls = { ...idle(), move: 1, jump: true, use: true, respawn: true, fire: true }
+  s.input(target.id, controls)
+  s.step()
+  assert.equal(target.vz, -8)
+  assert.ok(target.y > 24 && target.z < 40)
+  for (let tick = 0; tick < 120 && !target.grounded; tick++) s.step()
+  const until = s.now + 10_000
+  assert.equal(target.netUntil, until)
+  assert.deepEqual([target.vx, target.vy, target.vz], [0, 0, 0])
+  assert.equal(sync().netUntil, until)
+  const landed = position(target)
+  s.step(STEP, until - 1)
+  assert.deepEqual(position(target), landed)
+  assert.ok(!s.effects.some((e) => e.type === 'shot'))
+  s.step(STEP, until)
+  assert.equal(sync().netUntil, undefined)
+  assert.ok(target.z < landed.z)
+})
+
+test('a missile overtakes a flying Jetstream and nets only the driver at the current vehicle velocity', () => {
+  const { s, owner, target } = arena()
+  const jet = s.create('car', 0, 50, 40, 2, 1.48, 4.45, JETSTREAM)
+  target.ride = jet.id
+  target.grounded = jet.grounded = true
+  assert.equal(netTarget(s, owner, fire()), undefined)
+  jet.grounded = false
+  jet.vz = -68
+  s.input(target.id, { ...idle(), brake: true })
+  s.input(owner.id, fire())
+  s.step()
+  const missile = activeNet(s, owner.id)!
+  assert.ok(missile.vy > Math.hypot(jet.vx, jet.vy, jet.vz))
+  for (let tick = 0; tick < 90 && s.bodies.has(missile.id); tick++) s.step()
+  assert.equal(target.ride, 0)
+  assert.equal(target.netUntil, 0)
+  assert.equal(jet.netUntil, undefined)
+  assert.deepEqual([target.vx, target.vy, target.vz], [jet.vx, jet.vy, jet.vz])
+  assert.equal(target.hp, 100)
+  s.hurt(target, 100, owner.id)
+  assert.equal(target.netUntil, undefined)
+})
+
+test('aim selects among airborne opponents and an existing missile never switches targets', () => {
+  const { s, owner, target } = arena()
+  const other = s.bodies.get(s.join('Second'))!
+  Object.assign(other, { x: owner.x, y: 10, z: owner.z - 20, airTime: 1 })
+  target.airTime = 1
+  const west = { ...fire(), yaw: -Math.PI / 2 }
+  assert.equal(netTarget(s, owner, west), target)
+  shoot(s, owner, fire())
+  const missile = activeNet(s, owner.id)!
+  assert.equal(missile.target, other.id)
+  shoot(s, owner, west)
+  assert.equal([...s.bodies.values()].filter(isNetRocket).length, 1)
+  assert.equal(s.stats.get(owner.id)?.launcherShots, 1)
+  s.leave(other.id)
+  assert.equal(activeNet(s, owner.id), undefined)
+  shoot(s, owner, west)
+  assert.equal(activeNet(s, owner.id)?.target, target.id)
+  s.leave(owner.id)
+  assert.equal(activeNet(s, owner.id), undefined)
+})

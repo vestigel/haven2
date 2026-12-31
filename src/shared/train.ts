@@ -1,7 +1,7 @@
 import type { Simulation } from './simulation.ts'
 import { clamp, add, angle, facing, forward, overlap, position } from './math.ts'
 import { parts, ground, inTunnel, loop, nearby, railPose, railSamples, stationDistance } from './map.ts'
-import { hitbox, powerOn, DERAIL_MS, TRAIN_SPEED, type Body } from './state.ts'
+import { hitbox, restrained, DERAIL_MS, TRAIN_SPEED, type Body } from './state.ts'
 import { integrate, impulse } from './physics.ts'
 import { clearingTrack } from './grind.ts'
 
@@ -132,7 +132,7 @@ export function moveTrain(sim: Simulation, dt: number) {
         continue
       if (obj.kind === 'pad') derail(sim, b, obj.owner)
       if (obj.kind === 'player') {
-        if (!obj.hp || obj.grind || powerOn(sim, obj.id, 'freeze') || clearingTrack(obj, sim.now)) continue
+        if (!obj.hp || obj.grind || restrained(sim, obj) || clearingTrack(obj, sim.now)) continue
         const roof = b.y + b.h / 2
         if (obj.y > roof + 0.32 && obj.vy > 0) continue
         obj.ladder = 0

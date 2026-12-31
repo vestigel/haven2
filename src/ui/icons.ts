@@ -24,6 +24,7 @@ const guns = [
   'M6 15h7v-4h5v3h8l5-4h7v3h6V9l10-4 5 3-6 1-6 4v3h4v6h-5l6 5h6l-4 3-11-4v-3h-6v3h-7l-3-3h-7l-4 8h-6l3-9H6z M31 15v7h3v-7z M37 15v6h3v-6z',
   'M3 9h22v3H3zM39 9h22v3H39zM11 13h6v3l8 3 1-3h12l1 3 8-3v-3h6v6l-13 5h-1l4 8h-4l-4-7h-6l-4 7h-4l4-8-14-5z M30 19v3h4v-3z',
   'M4 16a9 9 0 0 1 17-4h16v-2h5v4h9l-4-5-5 1 4-6 16 12-16 12-4-6 5 1 4-5h-9v4h-5v-2H26l-3 5h-4l-2 8H8l4-9a9 9 0 0 1-8-8z M9 16a4 4 0 1 0 8 0 4 4 0 1 0-8 0z',
+  'M2 9h4v3h14V8h9v4h10l6-5h10l8 9-8 9H45l-6-5h-7v7h-4v-7h-6l-3 10h-6l3-10H6v3H2z M44 16l4 4 4-4-4-4z M50 11l3 3 3-3-3-2z M50 21l3 2 3-2-3-3z M54 16l3 3 3-3-3-3z',
 ]
 export const weaponIcon = (i: number) =>
   '<svg viewBox="0 0 64 38"><path fill-rule="evenodd" fill="currentColor" d="' + guns[i] + '"/></svg>'

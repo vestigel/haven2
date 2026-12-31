@@ -4,13 +4,14 @@ import { hunt, marshal } from './boss.ts'
 import { clear, playerSpawn } from './spawn.ts'
 import { circuits, trafficCar, cruise, scareTraffic, resetDriver } from './traffic.ts'
 import { cancelStrike, hideNuke, levelBuildings, updateNuke } from './nuke.ts'
-import { dropPower, expirePowers, frozenStep, updatePowers } from './powerups.ts'
+import { dropPower, expirePowers, restrainedStep, updatePowers } from './powerups.ts'
 import { detach, followBomb } from './bombs.ts'
 import { inTunnel, onStairs, opening, tunnel } from './subway.ts'
 import { CollapsePhysics } from './collapsePhysics.ts'
 import { collapse, dropPanels, climb } from './structures.ts'
 import { panelPose, strikeTime, type Topple } from './fall.ts'
 import { alertWitnesses, walk, routes, pedestrianCount, pedestrianSpawn } from './pedestrians.ts'
+import { airborne, flyNet } from './net.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain, carSpacing } from './train.ts'
 import { destroyBall, rollBall } from './gravity.ts'
@@ -57,6 +58,8 @@ import {
   body,
   hitbox,
   GRAPPLE,
+  isNetRocket,
+  restrained,
   idle,
   MOVE_SCALE,
   NUKE_RESPAWN,
@@ -447,6 +450,7 @@ export class Simulation implements SceneState {
       if (
         b.summonedFor ||
         b.kind === 'player' ||
+        isNetRocket(b) ||
         b.kind === 'drone' ||
         b.kind === 'robot' ||
         b.kind === 'bomb' ||
@@ -514,7 +518,8 @@ export class Simulation implements SceneState {
     this.stats.delete(id)
     this.clearBombs(id, false)
     for (const b of this.bodies.values())
-      if (b.kind === 'drone' && (b.owner === id || b.target === id)) this.bodies.delete(b.id)
+      if ((b.kind === 'drone' || isNetRocket(b)) && (b.owner === id || b.target === id))
+        this.bodies.delete(b.id)
     this.queuedFire.delete(id)
     cancelStrike(this, id)
     expirePowers(this)
@@ -640,6 +645,8 @@ export class Simulation implements SceneState {
       b.hook = undefined
       b.grind = undefined
       b.grappleFlight = false
+      b.airTime = 0
+      b.netUntil = undefined
       b.ride = b.ladder = 0
       b.until = this.now + 2600
       return
@@ -678,6 +685,7 @@ export class Simulation implements SceneState {
       return
     }
     this.bodies.delete(b.id)
+    if (isNetRocket(b)) return
     if (b.kind === 'rocket' && b.style === 1) this.explode(b, TANK_BLAST, owner, 1.6, protectedBody)
     else if (b.kind === 'drone' || b.kind === 'rocket')
       this.explode(b, b.kind === 'drone' ? 6 : 8, owner, 1, protectedBody)
@@ -883,17 +891,19 @@ export class Simulation implements SceneState {
     }
   }
   player(p: Body, i: Input, dt: number) {
+    if (p.netUntil && this.now >= p.netUntil) p.netUntil = undefined
     const ice = powerOn(this, p.id, 'freeze')
     if (i.detonate) {
       i.detonate = false
       const ride = this.bodies.get(p.ride)
-      if (p.hp > 0 && !ice && !isTank(ride) && !isRocketCar(ride)) this.clearBombs(p.id, true)
+      if (p.hp > 0 && !ice && p.netUntil === undefined && !isTank(ride) && !isRocketCar(ride))
+        this.clearBombs(p.id, true)
     }
     if (p.hp <= 0) return
     p.immune -= dt
     p.cooldown -= dt
     if (p.grappleReadyAt && this.now >= p.grappleReadyAt) p.grappleReadyAt = 0
-    if (ice) return frozenStep(this, p, i, dt, ice)
+    if (ice || p.netUntil !== undefined) return restrainedStep(this, p, i, dt, ice)
     const winter = !!powerOn(this, p.id, 'winter')
     p.weapon = i.weapon
     p.yaw = i.yaw
@@ -982,6 +992,7 @@ export class Simulation implements SceneState {
         flyDrone(this, b, dt)
         continue
       }
+      if (isNetRocket(b)) continue
       if (b.kind === 'rocket') {
         const slices = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy, b.vz) * dt) / 0.25))
         // Falling panels have left the static index. Sweep once per rocket,
@@ -1106,7 +1117,7 @@ export class Simulation implements SceneState {
           b.grind ||
           a === b ||
           Math.abs(a.x - b.x) > (b.kind === 'robot' ? b.w / 2 + 3 : 6) ||
-          (b.kind === 'player' && powerOn(this, b.id, 'freeze')) ||
+          (b.kind === 'player' && restrained(this, b)) ||
           !['car', 'tank', 'boss', 'robot', 'npc', 'player'].includes(b.kind) ||
           (isVehicle(b) && b.id < a.id)
         )
@@ -1188,7 +1199,10 @@ export class Simulation implements SceneState {
     for (const p of this.players()) {
       const ride = this.bodies.get(p.ride)
       if (isVehicle(ride)) followRide(p, ride)
+      p.airTime = airborne(this, p) ? p.airTime + dt : 0
     }
+    // Home on the final rider position and inherit the vehicle's post-contact velocity.
+    for (const b of this.bodies.values()) if (isNetRocket(b)) flyNet(this, b, dt)
   }
 }
 function followRide(p: Body, ride: Body) {

@@ -10,6 +10,7 @@ import {
   isVehicle,
   hitbox,
   powerOn,
+  restrained,
   MOVE_SCALE,
   type Body,
   type SceneState,
@@ -20,7 +21,7 @@ export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
 }
 export function impulse(b: Body, yaw: number, speed: number, up: number) {
-  if (b.kind === 'robot') return
+  if (b.kind === 'robot' || b.netUntil) return
   b.vx += Math.sin(yaw) * speed
   b.vz -= Math.cos(yaw) * speed
   b.vy = up
@@ -196,6 +197,7 @@ export function integrate(
   const count = clamp(Math.ceil(travel / maxTravel), 1, 12)
   for (let i = 0; i < count; i++) {
     if (integrateSlice(b, s, dt / count, onImpact, contacts)) return true
+    if (b.netUntil === 0 && b.grounded) break
     if (b.kind === 'bomb' && followBomb(b, s)) break
   }
   return false
@@ -286,7 +288,7 @@ function integrateSlice(
       b.y = p.y - p.h / 2 - b.h / 2
       return
     }
-    if (id >= 0 && onImpact(id, velocity(b))) return
+    if (b.netUntil || (id >= 0 && onImpact(id, velocity(b)))) return
     const dx = (shape.w + p.w) * 0.5 - Math.abs(b.x - p.x),
       dz = (shape.d + p.d) * 0.5 - Math.abs(b.z - p.z)
     const axis = dx < dz ? 'x' : 'z',
@@ -345,7 +347,7 @@ function integrateSlice(
       base < p.y + 0.55 &&
       b.vy <= 0 &&
       b.kind !== 'pad' &&
-      !(b.kind === 'player' && powerOn(s, b.id, 'freeze'))
+      !(b.kind === 'player' && restrained(s, b))
     ) {
       b.vy = car ? 18 : 22
       b.y = p.y + p.h / 2 + b.h / 2
