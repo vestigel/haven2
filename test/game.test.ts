@@ -405,11 +405,14 @@ test('room frames replicate changes, extras and departures', () => {
   assert.ok(!scene.bodies.has(p.id))
 })
 test('untrusted input only controls actions, axes and camera', () => {
-  assert.deepEqual(parseInput({ ...idle(), hp: 999, move: 500, strafe: Infinity, weapon: 8, x: 2 }), {
-    ...idle(),
-    move: 1,
-    weapon: 7,
-  })
+  assert.deepEqual(
+    parseInput({ ...idle(), hp: 999, move: 500, strafe: Infinity, weapon: 8, fire: true, x: 2 }),
+    {
+      ...idle(),
+      move: 1,
+      weapon: 7,
+    },
+  )
 })
 test('brief taps fire once even if both events arrive between ticks', () => {
   const { s, p, ticks } = game()

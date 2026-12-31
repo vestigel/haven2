@@ -183,12 +183,19 @@ try {
   assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
   // A refreshed phone can load the new client while the city still serves v2.
   let legacyJoins = 0
+  const legacyInputs = []
   await second.routeWebSocket('**/room/**', (socket) => {
     const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      const input = JSON.parse(message)
+      legacyInputs.push(input)
+      server.send(JSON.stringify({ ...input, weapon: Math.min(6, input.weapon) }))
+    })
     server.onMessage((message) => {
       const packet = JSON.parse(message)
       if (packet.you) legacyJoins++
       if (packet.layout) packet.layout = packet.layout.replace(/^v3\//, 'v2/')
+      delete packet.weaponCount
       delete packet.drops
       delete packet.powers
       socket.send(JSON.stringify(packet))
@@ -206,6 +213,14 @@ try {
   assert.equal(await sensitivity.inputValue(), '175')
   await second.locator('#close').tap()
   log('skin tone, touch sensitivity and player cookie persisted through rejoin')
+  await second.getByRole('button', { name: 'Net Missle' }).tap()
+  await second.getByText('Net Missle · Room updating').waitFor()
+  await second.locator('#fire').tap()
+  await second.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  assert.ok(legacyInputs.some((i) => i.weapon === 7))
+  assert.ok(!legacyInputs.some((i) => i.fire), 'slot seven must not fire the legacy grapple')
   await first.keyboard.press('2')
   await first.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Launcher')
   await first.bringToFront()

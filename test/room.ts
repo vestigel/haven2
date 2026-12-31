@@ -5,7 +5,8 @@ import { WebSocket } from 'ws'
 import { focus } from '../src/shared/weapons.ts'
 import { dist, position } from '../src/shared/math.ts'
 import { nearby, parts } from '../src/shared/map.ts'
-import { idle, type SceneState } from '../src/shared/state.ts'
+import { activeNet, netTarget } from '../src/shared/net.ts'
+import { idle, NET_MISSILE, type SceneState } from '../src/shared/state.ts'
 import { decode, type Packet } from '../src/shared/wire.ts'
 const origin = process.argv[2] || 'http://localhost:3000'
 const manifest = await fetch(new URL('/version.json', origin))
@@ -32,14 +33,18 @@ async function join(name: string, previous = '') {
   url.search = new URLSearchParams({ name, tone: '6', version }).toString()
   const ws = new WebSocket(url, { origin, headers: { Cookie: cookie } })
   const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
-  let id = 0
+  let id = 0,
+    weaponCount = 0
   ws.on('message', (frame) => {
     const p: Packet = JSON.parse(frame.toString())
-    if (p.you) id = p.you
+    if (p.you) {
+      id = p.you
+      weaponCount = p.weaponCount ?? 0
+    }
     decode(scene, p)
   })
   await until(() => id, 'initial world')
-  return { id, scene, ws, cookie }
+  return { id, scene, ws, cookie, weaponCount }
 }
 for (const path of ['/room/solo', '/room/custom']) {
   const socket = new WebSocket(origin.replace('http', 'ws') + path + '?version=' + version, { origin })
@@ -62,6 +67,20 @@ try {
     () => group.every(({ scene }) => group.every(({ id }) => scene.bodies.has(id))),
     'three players in every snapshot',
   )
+  // Exercise input validation and weapon replication across the socket. The
+  // old room silently equipped the grapple when the browser requested seven.
+  assert.ok(c.weaponCount >= NET_MISSILE)
+  const shooter = c.scene.bodies.get(c.id)!
+  const net = { ...idle(), weapon: NET_MISSILE, pitch: 1.1 }
+  c.ws.send(JSON.stringify(net))
+  await until(() => group.every(({ scene }) => scene.bodies.get(c.id)?.weapon === NET_MISSILE), 'slot seven')
+  b.ws.send(JSON.stringify({ ...idle(), jump: true }))
+  await until(() => netTarget(c.scene, shooter, net)?.id === b.id, 'airborne net target')
+  c.ws.send(JSON.stringify({ ...net, fire: true }))
+  c.ws.send(JSON.stringify(net))
+  await until(() => activeNet(a.scene, c.id)?.target === b.id, 'net rocket on another client')
+  assert.ok(!a.scene.bodies.get(c.id)?.hook)
+  await until(() => !activeNet(a.scene, c.id), 'net rocket resolved')
   const start = position(c.scene.bodies.get(c.id)!)
   c.ws.send(JSON.stringify({ ...idle(), move: 1 }))
   await until(

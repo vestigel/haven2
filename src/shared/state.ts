@@ -118,7 +118,8 @@ export function parseInput(data: unknown): Input | null {
     yaw: n(i.yaw, 1e5),
     pitch: clamp(n(i.pitch, 1.45), -1.45, 1.35),
     weapon: clamp(Math.floor(n(i.weapon, weapons.length)), 1, weapons.length),
-    fire: !!i.fire,
+    // An unknown slot must never fire the last supported weapon.
+    fire: !!i.fire && Number.isInteger(i.weapon) && i.weapon >= 1 && i.weapon <= weapons.length,
     detonate: i.detonate === true,
     jump: !!i.jump,
     use: !!i.use,

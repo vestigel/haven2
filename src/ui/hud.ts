@@ -485,7 +485,9 @@ export class Hud {
       label('#weapon span', pieces ? charge : 'Gravity gun')
     }
     let lock: Body | undefined
-    if (weapon === NET_MISSILE) {
+    if (weapon === NET_MISSILE && weapon > this.server.weaponCount) {
+      label('#weapon span', 'Net Missle · Room updating')
+    } else if (weapon === NET_MISSILE) {
       const missile = activeNet(s, p.id)
       lock = missile ? s.bodies.get(missile.target) : netTarget(s, p, i)
       let status = 'Net Missle · No air target'

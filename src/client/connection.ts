@@ -7,6 +7,7 @@ import { angle, dist, mix } from '../shared/math.ts'
 import { compatibleLayout, decode, type Packet } from '../shared/wire.ts'
 import {
   displayName,
+  GRAPPLE,
   ROOM_PATH,
   STEP,
   NUKE_BLAST,
@@ -43,6 +44,7 @@ export class Connection {
   status = 'Connecting'
   lastSend = 0
   lastInput?: Input
+  weaponCount = GRAPPLE
   lastPacket = 0
   outdated = false
   private pendingCheck?: Promise<void>
@@ -106,6 +108,8 @@ export class Connection {
       if (data.you) {
         clearTimeout(watchdog)
         this.id = data.you
+        // The city can still be running the six-slot build after the assets update.
+        this.weaponCount = data.weaponCount ?? GRAPPLE
         this.effects.length = 0
         this.lastInput = undefined
         this.target = empty()
@@ -113,6 +117,10 @@ export class Connection {
         this.status = 'Online'
       }
       decode(this.target, data)
+      // The first seven-slot release predates weaponCount. Its selection echo
+      // confirms support without ever sending a live trigger to a six-slot room.
+      const equipped = this.target.bodies.get(this.id)?.weapon
+      if (equipped && equipped > this.weaponCount) this.weaponCount = equipped
       this.lastPacket = performance.now()
       this.clockOffset = data.now - Date.now()
       if (!document.hidden) {
@@ -143,22 +151,23 @@ export class Connection {
   }
   send(i: Input) {
     if (this.socket?.readyState !== WebSocket.OPEN || this.status !== 'Online') return
+    const input = i.weapon > this.weaponCount ? { ...i, fire: false } : i
     const last = this.lastInput
     const now = performance.now()
     if (last && now - this.lastSend < 2000 && !i.jump && !i.use && !i.respawn && !i.detonate) {
       let changed = false
       for (const key in i) {
         const field = key as keyof Input
-        if (last[field] !== i[field]) {
+        if (last[field] !== input[field]) {
           changed = true
           break
         }
       }
       if (!changed) return
     }
-    this.socket.send(JSON.stringify(i))
+    this.socket.send(JSON.stringify(input))
     this.lastSend = now
-    this.lastInput = { ...i }
+    this.lastInput = { ...input }
     i.use = i.jump = i.respawn = i.detonate = false
   }
   frame(dt: number, i: Input) {

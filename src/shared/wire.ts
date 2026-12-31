@@ -2,6 +2,7 @@ import {
   ballHolding,
   body,
   cloudKey,
+  weapons,
   type Elimination,
   type Body,
   type Effect,
@@ -91,6 +92,7 @@ export function compatibleLayout(value?: string) {
 export type Packet = {
   you?: number
   layout?: string
+  weaponCount?: number
   drops?: SceneState['drops']
   powers?: SceneState['powers']
   nuke?: SceneState['nuke']
@@ -132,7 +134,10 @@ export class Encoder {
       effects: sim.effects.splice(0, 128),
       derailed: !!sim.derailed,
     }
-    if (full) packet.layout = layout
+    if (full) {
+      packet.layout = layout
+      packet.weaponCount = weapons.length
+    }
     // Tokens are stationary between changes to their supports. Send an empty
     // list once on the last pickup. Active effects can move every snapshot.
     const drops = JSON.stringify(sim.drops)
