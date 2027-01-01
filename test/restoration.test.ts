@@ -67,7 +67,7 @@ test('a collapsed building carries people, vehicles, cargo and pickups verticall
       positions,
     )
     assert.equal(driver.y, car.y + car.h / 2 - 0.35)
-    assert.equal(s.nuke.y, roof * fraction + 1)
+    assert.ok(Math.abs(s.nuke.y - (roof * fraction + 1)) < 1e-6)
     assert.ok(Math.abs(bomb.y - bomb.h / 2 - roof * fraction) < 1e-6)
     standing(outside, 0)
     if (fraction === 0.5) {
