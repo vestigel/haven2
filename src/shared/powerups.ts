@@ -111,15 +111,6 @@ export function expirePowers(s: Simulation) {
       endPower(s, power)
       continue
     }
-    // Resolve every completed second, including the one at the expiry boundary.
-    if (power.nextDamage !== undefined) {
-      const through = Math.min(s.now, power.until)
-      if (through >= power.nextDamage) {
-        const ticks = 1 + Math.floor((through - power.nextDamage) / 1000)
-        power.nextDamage += ticks * 1000
-        s.hurt(target, 5 * ticks, power.owner)
-      }
-    }
     if ((power.until && power.until <= s.now) || (power.kind === 'freeze' && !target.hp)) endPower(s, power)
   }
 }
@@ -138,7 +129,6 @@ function activate(s: Simulation, kind: PowerKind, owner: Body, target: Body) {
   }
   if (kind === 'freeze') freeze(s, target, power)
   if (kind === 'mob') summon(s, target)
-  if (kind === 'winter') power.nextDamage = s.now + 1000
   if (kind === 'robot') power.robot = spawnRobot(s, target)
 }
 

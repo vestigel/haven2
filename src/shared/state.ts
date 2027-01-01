@@ -294,7 +294,6 @@ export type Power = {
   until: number
   robot?: Robot
   beam?: { direction: Point; until: number }
-  nextDamage?: number
 }
 export function powerOn(s: SceneState, id: number, kind: PowerKind) {
   return s.powers?.find((power) => power.target === id && power.kind === kind)

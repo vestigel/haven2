@@ -102,7 +102,7 @@ Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and
 | Ice block | The target drops what they’re holding, leaves any ride or grapple and freezes in ice. The ten-second countdown starts when they land. |
 | Nightmare | For 20 seconds, the target sees pedestrians as hunched, glowing-eyed zombies and hears nearby growls over the wind. Pedestrians and the Marshal hunt them until daylight returns. |
 | Laser robot | A 43-meter robot lands at a random location away from the initial target, sometimes on a roof. It walks straight through buildings toward the nearest living player, including the collector. Within 78 meters it sweeps the area with lasers. It has 2,400 HP and stays in the city until destroyed. |
-| Black ice | The target sees snowfall and icy streets for 20 seconds. They lose 5 HP each second, slide on foot and lose traction when driving. |
+| Black ice | The target sees snowfall and icy streets for 20 seconds. They slide on foot and lose traction when driving. |
 
 Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same timed power against the same opponent restarts it. Timed powers end when either player leaves. Robots keep moving when players die or leave. They never respawn with a player.
 

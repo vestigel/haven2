@@ -118,7 +118,7 @@ test('the closest living opponent gets winter, keeps sliding, then regains norma
   assert.ok(target.vz < 4)
 })
 
-test('black ice takes five HP each second through the final tick and credits the collector', () => {
+test('black ice leaves health unchanged throughout the effect and at expiry', () => {
   const { s, owner, target, collect, sync, scene } = arena()
   const winter = collect('winter')
   sync(true)
@@ -128,12 +128,12 @@ test('black ice takes five HP each second through the final tick and credits the
   for (let i = 1; i <= 20; i++) {
     s.step(STEP, start + i * 1000)
     sync()
-    assert.equal(scene.bodies.get(target.id)?.hp, 100 - 5 * i)
+    assert.equal(scene.bodies.get(target.id)?.hp, 100)
   }
   assert.equal(s.now, winter.until)
   assert.ok(!powerOn(scene, target.id, 'winter'))
   assert.equal(owner.hp, 100)
-  assert.equal(owner.kills, 1)
+  assert.equal(owner.kills, 0)
 })
 
 test('ice releases a grapple, suppresses controls and starts ten seconds only on landing', () => {
