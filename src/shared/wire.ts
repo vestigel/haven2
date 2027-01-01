@@ -9,7 +9,7 @@ import {
   type Effect,
   type SceneState,
 } from './state.ts'
-import { buildings, fillCraters, parts, risingBox, type Crater } from './map.ts'
+import { buildings, Earth, parts, risingBox } from './map.ts'
 import type { Simulation } from './simulation.ts'
 import type { Topple } from './fall.ts'
 
@@ -112,21 +112,24 @@ export type Packet = {
   removed?: number[]
   broken?: number[]
   restored?: number[]
-  craters?: Crater[]
+  earth?: number[]
+  transit?: number[]
+  earthRiseAt: number
   derailed: boolean
 }
 
 export class Encoder {
   cache = new Map<number, string>()
   removed = new Set<number>()
-  craters = ''
   cloudKey = ''
   drops = ''
   wasFalling = false
+  transitRevision = -1
   snapshot(sim: Simulation, full: boolean): Packet {
     const packet: Packet = {
       create: [],
       now: sim.now,
+      earthRiseAt: sim.earthRiseAt,
       eliminations: sim.eliminations.splice(0),
       marshalNuke: sim.marshalNuke && { ...sim.marshalNuke },
       nuke: sim.nuke && { ...sim.nuke },
@@ -210,9 +213,15 @@ export class Encoder {
           ;(packet.restored ??= []).push(id)
         }
     }
-    const craters = sim.craters.map((c) => c.until).join(',')
-    if (full || craters !== this.craters) packet.craters = sim.craters.slice()
-    this.craters = craters
+    const { transit } = sim.earth
+    if (full || this.transitRevision !== transit.revision) {
+      packet.transit = [...transit.broken.keys()]
+      this.transitRevision = transit.revision
+    }
+    if (full || sim.earth.changed.size) {
+      packet.earth = sim.earth.encode(full ? undefined : sim.earth.changed)
+      sim.earth.changed.clear()
+    }
     return packet
   }
 }
@@ -281,5 +290,17 @@ export function decode(s: SceneState, packet: Packet) {
     s.rising = new Map()
     for (const [id, top] of packet.rising ?? []) if (buildings[id]) s.rising.set(id, risingBox(id, top))
   }
-  s.craters = fillCraters(packet.craters ?? s.craters, packet.now)
+  if (packet.layout || s.earthRiseAt !== packet.earthRiseAt) {
+    const old = s.earth
+    s.earth = new Earth()
+    if (!packet.layout) s.earth.transit = old.transit
+  }
+  if (packet.transit) {
+    const { transit } = s.earth
+    transit.broken.clear()
+    for (const id of packet.transit) transit.broken.set(id, { until: Infinity, owner: 0 })
+    transit.revision++
+  }
+  s.earthRiseAt = packet.earthRiseAt
+  if (packet.earth) s.earth.apply(packet.earth)
 }

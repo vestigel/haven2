@@ -4,7 +4,7 @@ import type { Body, SceneState } from './state.ts'
 
 // Only the simulation needs the mount. Clients already receive the resolved
 // transform, velocity and target ID in each body update.
-type Mount = { part?: number; ground?: boolean; offset?: Point; across?: boolean }
+type Mount = { part?: number; transit?: number; ground?: boolean; offset?: Point; across?: boolean }
 const mounts = new WeakMap<Body, Mount>()
 export function detach(b: Body) {
   mounts.delete(b)
@@ -49,19 +49,23 @@ export function followBomb(b: Body, s: SceneState) {
   const mount = mounts.get(b)
   if (!mount) return false
   const host = s.bodies.get(b.target)
-  if ((mount.part !== undefined && s.removed.has(mount.part)) || (mount.offset && !host)) {
+  if (
+    (mount.part !== undefined && s.removed.has(mount.part)) ||
+    (mount.transit !== undefined && s.earth.transit.missing(mount.transit)) ||
+    (mount.offset && !host)
+  ) {
     detach(b)
     return false
   }
   if (host && mount.offset) {
     align(b, host, mount.offset, mount.across)
-  } else if (mount.ground) b.y = surface(b.x, b.z, s.craters, b.y) + b.h / 2
+  } else if (mount.ground) b.y = surface(b.x, b.z, s.earth, b.y) + b.h / 2
   return true
 }
 
 // Snap the small bomb back out to the closest face before pinning it.
 // Test rotated vehicles in local space so corner hits don't float in air.
-export function stickFace(b: Body, box: Box, part?: number, host?: Body) {
+export function stickFace(b: Body, box: Box, mount: Mount = {}, host?: Body) {
   const x = b.x - box.x,
     y = b.y - box.y,
     z = b.z - box.z
@@ -84,7 +88,7 @@ export function stickFace(b: Body, box: Box, part?: number, host?: Body) {
     stick(b, { offset: local, across })
     align(b, host, local, across)
   } else {
-    stick(b, { part })
+    stick(b, mount)
     b.yaw = across ? Math.PI / 2 : 0
     Object.assign(b, add(box, local))
   }

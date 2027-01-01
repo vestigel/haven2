@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { railSamples, railHeight, railOffset, railPose, stationDistance } from '../src/shared/map.ts'
@@ -168,7 +169,7 @@ test('full and incremental snapshots follow grinding, jumping, respawn and death
   const { s, player } = track()
   const { p, input } = player(straight)
   const encoder = new Encoder()
-  const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const scene: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   function sync(full = false) {
     decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, full))))
     return scene.bodies.get(p.id)!

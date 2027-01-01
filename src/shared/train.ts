@@ -6,6 +6,15 @@ import { integrate, impulse } from './physics.ts'
 import { clearingTrack } from './grind.ts'
 
 export const carSpacing = 12.1
+// Sweep from the last axle through the engine's leading wheels. Keep the
+// distance continuous here so a step across the loop seam can't skip a gap.
+const axle = 4.3
+function gap(sim: Simulation, distance: number, advance = 0) {
+  return sim.earth.transit.gap(
+    distance - (sim.train.length - 1) * carSpacing - axle,
+    distance + axle + advance,
+  )
+}
 // Compare wheel height too, or a train on the street could snap into the subway.
 function trackContact(sim: Simulation) {
   for (const car of sim.train) {
@@ -21,7 +30,7 @@ function trackContact(sim: Simulation) {
       const r = railSamples[d]
       if (Math.abs(car.x - r.x) > 2.25 || Math.abs(car.y - car.h / 2 - r.y) > 1.25) continue
       const distance = (car.x - r.x) ** 2 + (car.z - r.z) ** 2
-      if (distance < best) {
+      if (distance < best && !gap(sim, d + offset, TRAIN_SPEED)) {
         best = distance
         match = d
       }
@@ -49,6 +58,7 @@ export function bounceOntoRoof(p: Body, car: Body, now: number) {
 export function derail(sim: Simulation, carriage: Body, owner: number) {
   if (sim.derailed || carriage.holder) return
   sim.record(owner, 'trains')
+  sim.stationUntil = 0
   sim.derailed = sim.now + DERAIL_MS
   sim.train[0].yaw += 0.56
   sim.fx('derail', carriage)
@@ -58,29 +68,42 @@ export function moveTrain(sim: Simulation, dt: number) {
   const engine = sim.train[0]
   if (engine.holder) return
   const rejoining = sim.derailed && sim.now >= sim.derailed
-  const contact = rejoining ? trackContact(sim) : undefined
-  if (contact !== undefined) {
+  if (rejoining) {
+    let contact = trackContact(sim) ?? sim.distance
+    // If the old route is still severed, find a continuous stretch long
+    // enough for all five cars, or wait for repairs if none remains.
+    let searched = 0
+    while (gap(sim, contact, TRAIN_SPEED)) {
+      if (++searched > railSamples.length) {
+        sim.derailed = sim.now + 1000
+        return
+      }
+      contact = (contact + 1) % loop
+    }
     sim.distance = contact
     sim.stationUntil = 0
-  }
-  if (rejoining) {
     sim.derailed = 0
     sim.thrownTrain = false
+  }
+  if (!sim.derailed) {
+    const remaining = sim.earth.transit.stationOpen
+      ? (stationDistance - sim.distance + loop) % loop
+      : Infinity
+    // Brake on approach, dwell for boarding, then accelerate out of the station.
+    const approach = remaining > 0 ? Math.sqrt(4 * remaining) : TRAIN_SPEED
+    const departure = sim.stationUntil ? Math.max(0, (2 * (sim.now - sim.stationUntil)) / 1000) : TRAIN_SPEED
+    const travel = dt * Math.min(TRAIN_SPEED, approach, departure)
+    const stop = remaining > 0 && travel >= remaining
+    const damage = gap(sim, sim.distance, stop ? remaining : travel)
+    if (damage) derail(sim, engine, damage.owner)
+    else if (stop) {
+      sim.distance = stationDistance
+      sim.stationUntil = sim.now + 10000
+    } else sim.distance = (sim.distance + travel) % loop
   }
   const riders = [...sim.players()].filter((p) => p.hp && sim.bodies.get(p.ride)?.kind === 'train')
   const owner = sim.derailed ? undefined : (riders.find((p) => p.id === engine.owner) ?? riders[0])
   for (const car of sim.train) car.owner = owner?.id ?? 0
-  if (!sim.derailed && sim.now >= sim.stationUntil) {
-    const remaining = (stationDistance - sim.distance + loop) % loop
-    // Brake on approach, dwell for boarding, then accelerate out of the station.
-    const approach = remaining > 0 ? Math.sqrt(4 * remaining) : TRAIN_SPEED
-    const departure = sim.stationUntil ? (2 * (sim.now - sim.stationUntil)) / 1000 : TRAIN_SPEED
-    const advance = dt * Math.min(TRAIN_SPEED, approach, departure)
-    if (remaining > 0 && advance >= remaining) {
-      sim.distance = stationDistance
-      sim.stationUntil = sim.now + 10000
-    } else sim.distance = (sim.distance + advance) % loop
-  }
   // A derailment in the enclosed section can rock the cars, but the lining
   // keeps them below the streets until service resumes.
   const enclosed = sim.derailed && sim.train.some((car) => inTunnel(car.x, car.z) && car.y < 0)
@@ -110,7 +133,7 @@ export function moveTrain(sim: Simulation, dt: number) {
         Object.assign(b, add(position(link), forward(b.yaw), -11.6))
       }
       b.roll = 0.32 * Math.sin(t * 6 + b.style)
-      b.y = ground(b.x, b.z) + 2 + Math.max(0, t - 21) * 2
+      b.y = ground(b.x, b.z, sim.earth) + 2 + Math.max(0, t - 21) * 2
     }
     if (rejoining) b.vx = b.vy = b.vz = 0
     else if (dt && !sim.thrownTrain) {

@@ -252,7 +252,7 @@ export function architecture(scene: T.Scene, low: boolean) {
       cover.visible = closed
       const offset = box ? box.y + box.h / 2 - ladders[i].top : 0
       const l = ladders[i]
-      rungs.visible = detailed && ladder.visible && ground(l.x, l.z, state.craters) < b.base + offset
+      rungs.visible = detailed && ladder.visible && ground(l.x, l.z, state.earth) < b.base + offset
       if (building.position.y !== offset) {
         changed = true
         building.position.y = offset

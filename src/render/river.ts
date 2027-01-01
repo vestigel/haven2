@@ -1,3 +1,4 @@
+import { stride as columns, type Earth } from '../shared/earth.ts'
 import * as T from 'three'
 import { bounds, bridges, mapDepth, mapWidth, riverLevel } from '../shared/city.ts'
 import { floodRiver } from '../shared/water.ts'
@@ -41,15 +42,27 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
   // Keep the bank triangles. Their intersection with the terrain clips
   // the water at the exact shoreline as the ground rises or falls.
   const waterIndex = surface.getIndex()!
-  function rebuild() {
-    const wet = floodRiver((i) => land.getY(i))
-    const index = terrain.getIndex()!
+  const wet = floodRiver((i) => land.getY(i))
+  const index = terrain.getIndex()!
+  const flooded = new Set<number>()
+  function rebuild(earth?: Earth) {
+    flooded.clear()
+    for (let i = 0; i < land.count; i++) waterDepth.setX(i, riverLevel - land.getY(i))
+    if (earth)
+      for (const [id, gaps] of earth.columns) {
+        const gap = gaps.find((g) => g.floor < riverLevel && g.ceiling > riverLevel)
+        if (!gap || !earth.flooded(gap)) continue
+        flooded.add(id)
+        const i = id + Math.floor(id / columns)
+        for (const corner of [i, i + 1, i + columns + 1, i + columns + 2])
+          waterDepth.setX(corner, Math.max(waterDepth.getX(corner), riverLevel - gap.floor))
+      }
     let count = 0
     for (let i = 0; i < index.count; i += 3) {
       const a = index.getX(i),
         b = index.getX(i + 1),
         c = index.getX(i + 2)
-      if (wet[a] || wet[b] || wet[c]) {
+      if (wet[a] || wet[b] || wet[c] || flooded.has(Math.floor(i / 6))) {
         waterIndex.setX(count, a)
         waterIndex.setX(count + 1, b)
         waterIndex.setX(count + 2, c)
@@ -59,12 +72,11 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
     surface.setDrawRange(0, count)
     waterIndex.addUpdateRange(0, count)
     waterIndex.needsUpdate = true
-    for (let i = 0; i < land.count; i++) waterDepth.setX(i, riverLevel - land.getY(i))
     waterDepth.needsUpdate = true
   }
   rebuild()
-  const spans = new Model()
-  for (const { x, z, w, d, rail } of bridges) {
+  const crossings = bridges.map(({ x, z, w, d, rail, id }) => {
+    const spans = new Model()
     const steel = rail ? '#24505c' : '#ce4935'
     spans.box('#545e67', x, -0.36, z, w, 0.75, d)
     spans.box(rail ? '#71685b' : '#505661', x, 0.023, z, w - 0.15, 0.02, d)
@@ -104,7 +116,9 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
       }
       spans.box('#89949a', x, -3.4, z + side * 22, w + 0.8, 6.7, 1.7)
     }
-  }
+    return { id, mesh: spans.mesh(scene) }
+  })
+  const spans = new Model()
   // The playable island stands above the sea. Spill over the cliff faces.
   const stride = mapWidth / 2 + 1
   for (const side of [-1, 1]) {
@@ -128,8 +142,9 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
     }
   }
   spans.mesh(scene)
-  return (changed: boolean, night: boolean, winter: boolean) => {
-    if (changed) rebuild()
+  return (earth: Earth, changed: boolean, night: boolean, winter: boolean) => {
+    if (changed) rebuild(earth)
+    for (const { id, mesh } of crossings) mesh.visible = !earth.transit.broken.has(id)
     material.color.setHex(night ? 0x204673 : winter ? 0xa1d9ea : 0x32c8ce)
     time.value = performance.now() / 1000
   }

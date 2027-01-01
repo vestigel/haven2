@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { contextPrompt } from '../src/ui/context.ts'
@@ -18,7 +19,7 @@ function city() {
     input = s.inputs.get(p.id)!
   // These fixtures exercise specific geometry on Ocean Drive.
   Object.assign(p, { x: 1.6, y: 0.94, z: 12 })
-  const view: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const view: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   const encoder = new Encoder()
   function sync(full = false) {
     decode(view, encoder.snapshot(s, full))
@@ -411,7 +412,7 @@ test('sections rotate independently and clients predict their motion from one sn
     panelPose(roof, state.falling!.get(roof.id)!, state.toppling!.get(roof.id))
   decode(view, JSON.parse(JSON.stringify(packet)))
   assert.ok(dist(pose(view), pose(s)) < 0.01)
-  const predicted: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const predicted: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   predictFalls(predicted, view, STEP)
   assert.ok(dist(pose(predicted), pose(view)) > 0.5)
   dropPanels(s, STEP)
@@ -466,7 +467,7 @@ test('a Palm Heights corner falls independently, takes hits in flight and leaves
   s.resolveSupport()
   advance(30)
   receive(true)
-  const predicted: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const predicted: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   predictFalls(predicted, view, STEP)
   const pose = panelPose(wall, predicted.falling!.get(wall.id)!, predicted.toppling!.get(wall.id))
   assert.ok(pose.x > wall.x + 1 && pose.z > wall.z + 1)
@@ -524,7 +525,7 @@ test('falling panels move, hurt people and raise dust beyond the original footpr
   s.bodies.clear()
   s.bodies.set(p.id, p)
   Object.assign(p, { x: b.x + 24, z: b.z, immune: 0 })
-  s.craters.push({ x: b.x + 34, y: 0, z: b.z, radius: 9, until: s.now + RESET })
+  s.earth.dig({ x: b.x + 34, y: 0, z: b.z }, 9)
   undercut(s, id, 1)
   s.resolveSupport()
   function advance(n: number) {
@@ -548,7 +549,7 @@ test('falling panels move, hurt people and raise dust beyond the original footpr
   assert.equal(view.toppling!.size, 0)
   assert.ok(view.clouds!.some((c) => c.x > b.x + b.w / 2 + 20))
   assert.ok(view.clouds!.some((c) => c.y < 0))
-  for (const c of view.clouds!) assert.equal(c.y, ground(c.x, c.z, s.craters))
+  for (const c of view.clouds!) assert.equal(c.y, ground(c.x, c.z, s.earth))
   assert.ok(view.clouds!.every((c) => c.x > b.x - b.w / 2 && c.start > 5000))
   assert.ok(new Set(view.clouds!.map((c) => c.start)).size > 1)
 })

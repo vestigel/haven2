@@ -5,7 +5,7 @@ export { line, tunnel, station, trackHeight } from './railway.ts'
 export const entrance = { west: -198, east: -174, north: -40, south: -36, z: -38 }
 
 // The curved bore ends at the straight platform. Index short chords locally
-// for wheel, camera and crater queries, independent of the surface crossing.
+// for wheel, camera and terrain queries, independent of the surface crossing.
 const count = Math.ceil(platformStart - tunnelStart)
 export const bore = Array.from({ length: count + 1 }, (_, i) =>
   railAt(tunnelStart + (i * (platformStart - tunnelStart)) / count),
@@ -102,10 +102,24 @@ wall(station.west, west, roof, roof + 0.6, line.south, station.south)
 wall(east, station.east, roof, roof + 0.6, line.south, station.south)
 wall(west, east, roof, roof + 0.6, line.south, north)
 wall(west, east, roof, roof + 0.6, south, station.south)
-wall(west, east, station.platform, 0.8, north - 0.24, north, '#708388')
-wall(west, east, station.platform, 0.8, south, south + 0.24, '#708388')
-wall(west - 0.24, west, roof, 0.8, north - 0.24, south + 0.24, '#708388')
-wall(station.west, station.east, bed, station.platform, station.edge, station.south, '#77808b')
+wall(west, east, roof, 0, north - 0.24, north)
+wall(west, east, roof, 0, south, south + 0.24)
+wall(west - 0.24, west, roof, 0, north - 0.24, south + 0.24)
+export const stairWalls = [
+  ...[north - 0.12, south + 0.12].flatMap((z) => [
+    {
+      x: (west + east) / 2,
+      y: (station.platform + roof) / 2,
+      z,
+      w: east - west,
+      h: roof - station.platform,
+      d: 0.24,
+    },
+    { x: (west + east) / 2, y: 0.4, z, w: east - west, h: 0.8, d: 0.24 },
+  ]),
+  { x: west - 0.12, y: 0.4, z: entrance.z, w: 0.24, h: 0.8, d: south - north + 0.48 },
+]
+export const shaftEnd = { x: east + 0.12, y: roof / 2, z: entrance.z, w: 0.24, h: -roof, d: south - north }
 
 // Render the curved lining as continuous ribbons. The solver uses overlapping
 // metre-long boxes for the sides and wider slabs across the ceiling.

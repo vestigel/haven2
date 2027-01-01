@@ -14,8 +14,7 @@ export function droneTarget(
 ) {
   const players: Body[] = []
   for (const p of state.bodies.values()) {
-    if (p.kind === 'player' && p.id !== shooter.id && p.hp > 0 && (!eligible || eligible(p)))
-      players.push(p)
+    if (p.kind === 'player' && p.id !== shooter.id && p.hp > 0 && (!eligible || eligible(p))) players.push(p)
   }
   if (!players.length) return
   players.sort((a, b) => a.id - b.id)
@@ -49,9 +48,9 @@ export function flyDrone(sim: Simulation, d: Body, dt: number) {
   for (const axis of ['x', 'y', 'z'] as const) d[axis] += (destination[axis] - d[axis]) * k
   const impact =
     dist(d, t) < 1.6 ||
-    d.y - d.h / 2 <= surface(d.x, d.z, sim.craters, d.y) ||
+    d.y - d.h / 2 <= surface(d.x, d.z, sim.earth, d.y) ||
     [...sim.rising.values()].some((box) => overlap(d, box)) ||
-    nearScenery(d.x, d.z, 1).some((wall) => overlap(d, wall)) ||
+    nearScenery(d.x, d.z, 1, sim.earth).some((wall) => overlap(d, wall)) ||
     [...nearby(d.x, d.z, 1)].some((part) => !sim.removed.has(part.id) && overlap(d, part)) ||
     [...sim.bodies.values()].some(
       (b) =>

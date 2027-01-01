@@ -65,6 +65,8 @@ try {
   const second = await load(true)
   log('second loaded')
   for (const page of [first, second]) {
+    await page.waitForSelector('#earth-rise')
+    assert.match(await page.locator('#earth-rise b').textContent(), /^(10:00|[0-9]:[0-5][0-9])$/)
     assert.equal(await page.locator('#hud .logo, #hud #district').count(), 0)
     const message = await page.locator('#eliminations').evaluate((feed) => {
       const entry = document.createElement('div')
@@ -101,7 +103,9 @@ try {
   const drone = second.locator('#slots button:nth-child(5)')
   await drone.tap()
   const target = second.locator('#weapon span')
-  await second.waitForFunction(() => document.querySelector('#weapon span').textContent.startsWith('Target · '))
+  await second.waitForFunction(() =>
+    document.querySelector('#weapon span').textContent.startsWith('Target · '),
+  )
   const initial = await target.textContent()
   assert.ok(['Target · Kai', 'Target · Alex'].includes(initial))
   await drone.tap()
@@ -161,7 +165,11 @@ try {
     assert.equal(map.y, nav.y)
     assert.equal(nav.y, 8)
     const controls = await second.evaluate(() =>
-      [...document.querySelectorAll('#slots button,#stick,#use,#jump,#remote,#fire,#map,nav button')]
+      [
+        ...document.querySelectorAll(
+          '#slots button,#stick,#use,#jump,#remote,#fire,#map,#earth-rise,nav button',
+        ),
+      ]
         .filter((el) => el.offsetWidth)
         .map((el) => el.getBoundingClientRect().toJSON()),
     )

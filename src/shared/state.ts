@@ -1,7 +1,7 @@
 import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
 import { panelPose, type Topple } from './fall.ts'
 import { tunnel } from './subway.ts'
-import { nearScenery, buildings, parts, stairSteps, surface, nearby, storey, type Crater } from './map.ts'
+import { nearScenery, buildings, parts, stairSteps, surface, nearby, storey, type Earth } from './map.ts'
 
 export function displayName(name: string) {
   return (
@@ -118,7 +118,7 @@ export function parseInput(data: unknown): Input | null {
     move: n(i.move),
     strafe: n(i.strafe),
     yaw: n(i.yaw, 1e5),
-    pitch: clamp(n(i.pitch, 1.45), -1.45, 1.35),
+    pitch: n(i.pitch, Math.PI / 2),
     weapon: clamp(Math.floor(n(i.weapon, weapons.length)), 1, weapons.length),
     targetId: Number.isSafeInteger(i.targetId) && i.targetId > 0 ? i.targetId : 0,
     // An unknown slot must never fire the last supported weapon.
@@ -316,7 +316,9 @@ export type SceneState = {
   covers?: number[]
   bodies: Map<number, Body>
   removed: Map<number, number>
-  craters: Crater[]
+  earth: Earth
+  earthRiseAt?: number
+  earthLift?: number
 }
 // Individual members ride inside one collision shape.
 export function ballHolding(scene: SceneState, b: Body) {
@@ -333,7 +335,7 @@ export function hitbox(b: Body): Box {
 }
 function cameraObstacles(state: SceneState, p: Body, target: Body, reach: number) {
   const { x, y, z } = target
-  const boxes: Box[] = nearScenery(x, z, reach)
+  const boxes: Box[] = nearScenery(x, z, reach, state.earth)
   for (const part of nearby(x, z, reach, y, reach)) {
     if (state.removed.has(part.id)) continue
     if (part.kind === 'stairs') boxes.push(...stairSteps(part))
@@ -400,7 +402,7 @@ export function camera(state: SceneState, p: Body, yaw: number, pitch: number) {
     const steps = Math.ceil((fraction * (distance + lift + side)) / 0.18)
     for (let i = 1; i <= steps; i++) {
       const pt = add(target, offset, (fraction * i) / steps)
-      if (pt.y < surface(pt.x, pt.z, state.craters, target.y) + 0.18) {
+      if (pt.y < surface(pt.x, pt.z, state.earth, pt.y + 0.18) + 0.18) {
         fraction *= (i - 1) / steps
         break
       }

@@ -22,7 +22,7 @@ export function contextPrompt(s: SceneState, p: Body): { prompt: string } {
   if (s.bodies.has(p.ride)) return { prompt: '' }
   if (p.held) return { prompt: 'Place' }
   if (p.grind) return { prompt: '' }
-  if (grindTarget(p)) return { prompt: 'Grind track' }
+  if (grindTarget(p, s.earth.transit)) return { prompt: 'Grind track' }
   const near = usable(s, p)
   if (near?.kind === 'train') return { prompt: 'Ride train' }
   if (near?.kind === 'pad') return { prompt: 'Pick up trampoline' }

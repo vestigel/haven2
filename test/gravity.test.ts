@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { LAUNCH_PIECES, gather, pullPart, rollBall } from '../src/shared/gravity.ts'
@@ -150,7 +151,7 @@ test('rifle hits and explosions preserve cargo and its replicated size and count
   const { s, p, charge, fire, ticks } = setup()
   const ball = charge()
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const view: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   decode(view, encoder.snapshot(s, true))
   const remote = view.bodies.get(ball.id)!
   assert.equal(remote.holder, p.id)
@@ -240,7 +241,7 @@ test('a large ball expires one minute from formation with no loose cargo on relo
   s.now = deadline - 1
   s.restore()
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const view: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   const packet = encoder.snapshot(s, true)
   assert.ok(packet.create.every(([id]) => !ids.has(id)))
   assert.ok(packet.update.every((row) => !ids.has(row[0]) && row.length < 100))
@@ -331,7 +332,7 @@ test('all four rails return the same rolling ball in multiplayer snapshots', () 
   const ball = charge()
   fire(false)
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const view: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   decode(view, encoder.snapshot(s, true))
   const remote = view.bodies.get(ball.id)!
   for (const [axis, edge, sign] of [
@@ -419,7 +420,7 @@ test('two rolling balls claim a shared pickup only once and clients see its resp
   }
   const car = s.create('car', first.x, 0.74, first.z, 2, 1.48, 4.45)
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const view: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   decode(view, encoder.snapshot(s, true))
   assert.ok(view.bodies.has(car.id))
   ticks(1)
@@ -441,7 +442,7 @@ test('two rolling balls claim a shared pickup only once and clients see its resp
 test('damage updates send only changed parts and late joins see all missing parts', () => {
   const { s } = setup()
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const view: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   s.removed.set(1, 9999).set(2, 9999)
   decode(view, encoder.snapshot(s, true))
   s.removed.delete(1)

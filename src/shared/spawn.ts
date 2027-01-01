@@ -19,8 +19,8 @@ export function clearSite(p: Point, radius: number) {
 }
 
 export function clear(s: SceneState, p: Point, radius: number) {
-  if (!clearSite(p, radius)) return false
-  if (s.craters.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.radius + radius)) return false
+  if (!clearSite(p, radius) || ground(p.x, p.z, s.earth) < 0) return false
+  if (s.earth.lowest(p.x, p.z, 2 * radius, 2 * radius, 0) < 0) return false
   for (const b of s.bodies.values()) {
     if (Math.abs(b.x - p.x) < 12 && dist(b, p) < radius + Math.max(b.w, b.d) * 0.6) return false
   }
@@ -49,5 +49,5 @@ export function playerSpawn(s: SceneState, previous?: Point) {
   }
   // Fall back to terrain height if every candidate has been obstructed.
   const { x, z } = starts[first]
-  return { x, z, y: ground(x, z, s.craters) + 0.94 }
+  return { x, z, y: ground(x, z, s.earth) + 0.94 }
 }

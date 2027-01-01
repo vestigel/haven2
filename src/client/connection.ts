@@ -1,9 +1,10 @@
+import { Earth } from '../shared/earth.ts'
 import { checkForUpdate, clientVersion } from './version.ts'
 import { predictFalls } from './falling.ts'
 import { grind } from '../shared/grind.ts'
 import { loop } from '../shared/map.ts'
 import { contain } from '../shared/physics.ts'
-import { angle, dist, mix } from '../shared/math.ts'
+import { angle, clamp, dist, mix } from '../shared/math.ts'
 import { compatibleLayout, decode, type Packet } from '../shared/wire.ts'
 import {
   displayName,
@@ -17,7 +18,7 @@ import {
   type Input,
 } from '../shared/state.ts'
 
-const empty = (): SceneState => ({ bodies: new Map(), craters: [], removed: new Map() })
+const empty = (): SceneState => ({ bodies: new Map(), earth: new Earth(), removed: new Map() })
 const url = new URL(location.href)
 // Old invites, including local-world links, all lead to the shared city.
 if (url.searchParams.has('room')) {
@@ -36,6 +37,7 @@ export class Connection {
   effects: Effect[] = []
   eliminations: Elimination[] = []
   clockOffset = 0
+  private lift?: { start: number; heights: Map<number, number> }
   socket?: WebSocket
   id = 0
   derailed = false
@@ -110,6 +112,7 @@ export class Connection {
         this.lastInput = undefined
         this.target = empty()
         this.scene = empty()
+        this.lift = undefined
         this.status = 'Online'
       }
       decode(this.target, data)
@@ -190,7 +193,27 @@ export class Connection {
     scene.clouds = src.clouds
     scene.removed = src.removed
     scene.covers = src.covers
-    scene.craters = src.craters
+    // The server resolves the entire rise at the deadline. Animate the last
+    // open shafts and their passengers together, using that same room clock.
+    if (scene.earthRiseAt && scene.earthRiseAt !== src.earthRiseAt && scene.earth.columns.size) {
+      const heights = new Map<number, number>()
+      for (const [id, old] of scene.bodies) {
+        const next = src.bodies.get(id)
+        if (
+          next &&
+          next.y > old.y + 0.1 &&
+          old.y < 0 &&
+          scene.earth.passage(old.x, old.z, old.y)?.ceiling === Infinity
+        )
+          heights.set(id, old.y)
+      }
+      this.lift = { start: scene.earthRiseAt, heights }
+    }
+    // New digging always takes precedence over the visual transition.
+    if (this.lift && (src.earth.columns.size || now - this.lift.start >= 900)) this.lift = undefined
+    scene.earthLift = this.lift ? clamp((now - this.lift.start) / 900, 0, 1) : 0
+    if (!this.lift) scene.earth = src.earth
+    scene.earthRiseAt = src.earthRiseAt
     // Advance between fixed simulation ticks as well as between network packets.
     const lead = Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)
     predictFalls(scene, src, lead)
@@ -210,6 +233,11 @@ export class Connection {
     }
     for (const [id, b] of src.bodies) {
       const old = scene.bodies.get(id)
+      const start = this.lift?.heights.get(id)
+      if (start !== undefined && old) {
+        Object.assign(old, b, { y: mix(start, b.y, scene.earthLift) })
+        continue
+      }
       if (!old || dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07) {
         scene.bodies.set(id, { ...b })
         continue
@@ -221,7 +249,7 @@ export class Connection {
         const gap = (old.grind?.distance ?? b.grind.distance) - b.grind.distance
         const distance = b.grind.distance + (gap - Math.round(gap / loop) * loop) * (1 - f)
         Object.assign(old, b, { yaw, grind: { ...b.grind, distance } })
-        grind(old, lead * f)
+        grind(old, lead * f, src.earth.transit)
         continue
       }
       const x = mix(old.x, b.x + b.vx * lead, f),

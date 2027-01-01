@@ -146,7 +146,7 @@ export function grappleTarget(s: SceneState, p: Body, yaw: number, pitch: number
   if (front.z < 0) limit = Math.min(limit, (bounds.north - eye.z) / front.z)
   const hit = trace(s, p, eye, front, limit).point
   let anchor = add(hit, front, -1.6)
-  const floor = surface(anchor.x, anchor.z, s.craters, p.y) + p.h / 2 + 0.6
+  const floor = surface(anchor.x, anchor.z, s.earth, anchor.y) + p.h / 2 + 0.6
   if (front.y < 0 && anchor.y < floor) anchor = add(eye, front, (floor - eye.y) / front.y)
   // A nearby wall can intersect the camera ray behind the player's shoulder.
   const ahead = (anchor.x - p.x) * front.x + (anchor.y - p.y) * front.y + (anchor.z - p.z) * front.z

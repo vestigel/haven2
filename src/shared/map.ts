@@ -1,6 +1,8 @@
 import {
   inStation,
   nearSubway,
+  stairWalls,
+  shaftEnd,
   inTunnel,
   line,
   onStairs,
@@ -11,13 +13,13 @@ import {
   tunnel,
 } from './subway.ts'
 import { clamp, random, type Box, type Point } from './math.ts'
-import { floodRiver } from './water.ts'
+import { terrain, terrainBottom, terrainHeight, type Earth } from './earth.ts'
+export { terrainBottom, terrainHeight, createTerrain, wadingFloor, Earth } from './earth.ts'
+import { barriers, bridgeBottom, platform } from './transit.ts'
+export { bridgeBottom } from './transit.ts'
 import { nearRail } from './railway.ts'
 import {
-  bridges,
   riverCenter,
-  riverLevel,
-  mapWidth,
   sidewalks,
   touchesRoad,
   originalStreets,
@@ -58,124 +60,32 @@ export const ramps = [
   { x: -238, z: -45, w: 7, d: 9, h: 3 },
 ]
 export const RESTORE_MS = 5000
-export const terrainBottom = -80
-export type Crater = Point & { radius: number; until: number; depthScale?: number }
-
-// Keep the radius fixed. Only the depth changes, independently for each blast.
-export function fillCraters(craters: Crater[], now: number) {
-  if (!craters.some((c) => c.until - now <= RESTORE_MS)) return craters
-  return craters
-    .filter((c) => c.until > now)
-    .map((c) => {
-      const depthScale = Math.min(1, (c.until - now) / RESTORE_MS)
-      return depthScale === (c.depthScale ?? 1) ? c : { ...c, depthScale }
-    })
+export function intactBridge(x: number, z: number, earth?: Earth) {
+  const b = bridgeAt(x, z)
+  return b && !earth?.transit.broken.has(b.id)
 }
-
-export function craterDepth(c: Crater, dx: number, dz: number, limit: number, falloff = 1) {
-  const t = (dx * dx + dz * dz) / (c.radius * c.radius)
-  return t < 1 ? Math.min(limit, c.radius * 0.32 * (1 - t) ** 2 * falloff) * (c.depthScale ?? 1) : 0
-}
-
-const smooth = (x: number) => {
-  const t = clamp(x, 0, 1)
-  return t * t * (3 - 2 * t)
-}
-// Level a building's footprint at its center elevation, including enough
-// clearance for the doorway, ladder and 2 m terrain mesh. Blasts cut it later.
-export function createTerrain(hills: { x: number; z: number; radius: number; height: number }[]) {
-  const pads: { x: number; z: number; w: number; d: number; base: number }[] = []
-  function natural(x: number, z: number) {
-    let h = 0
-    for (const hill of hills) {
-      const r = Math.hypot(x - hill.x, z - hill.z)
-      if (r < hill.radius) h += hill.height * smooth(1 - r / hill.radius)
-    }
-    return h - smooth((x - 30) / 20) * 0.78
-  }
-  function foundation(x: number, z: number, w: number, d: number) {
-    const base = natural(x, z)
-    const reach = Math.hypot(w, d) / 2 + 8
-    if (x + reach > 30 || hills.some((h) => Math.hypot(x - h.x, z - h.z) < h.radius + reach))
-      pads.push({ x, z, w, d, base })
-    return base
-  }
-  function height(x: number, z: number) {
-    let h = natural(x, z)
-    for (const pad of pads) {
-      const gap = Math.max(Math.abs(x - pad.x) - pad.w / 2, Math.abs(z - pad.z) - pad.d / 2)
-      if (gap <= 2) return pad.base
-      if (gap < 8) h += (pad.base - h) * smooth((8 - gap) / 6)
-    }
-    return h
-  }
-  return { foundation, height }
-}
-const terrain = createTerrain([])
-
-export function ground(x: number, z: number, craters: Crater[] = [], inside = false) {
-  if (bridgeAt(x, z)) return 0
-  if (onStairs(x, z)) return stairHeight(x)
-  if (inside && inStation(x, z) && z >= station.edge) return station.platform
+export function ground(x: number, z: number, earth?: Earth, inside = false) {
+  if (intactBridge(x, z, earth)) return 0
+  if (onStairs(x, z)) return earth?.transit.stationOpen === false ? line.bed : stairHeight(x)
+  if (inside && inStation(x, z) && z >= station.edge && earth?.transit.stationOpen !== false)
+    return station.platform
   if (inside && inTunnel(x, z)) return line.bed
   if (opening(x, z)) return trackHeight(x)
-  return terrainHeight(x, z, craters)
+  return terrainHeight(x, z, earth)
 }
-export function terrainHeight(x: number, z: number, craters: Crater[] = []) {
-  let h = terrain.height(x, z) - riverDepth(x, z)
-  // Protect the lining, including the lips of the open cuts, from stacked blasts.
-  let bottom = terrainBottom
-  if (!craters.length) return h
-  if (inTunnel(x, z)) bottom = tunnel.ceiling + 0.6
-  else if (
-    z >= line.north - 1 &&
-    z <= line.south + 1 &&
-    ((x >= line.west - 2 && x <= tunnel.west + 2) || (x >= tunnel.east - 2 && x <= line.east + 2))
-  )
-    return 0
-  // Newer blasts remain when an older crater heals. Cap the actual cut
-  // before scaling its depth so even the deepest floor moves on the first tick.
-  const edge = Math.min(x - bounds.west, bounds.east - x, z - bounds.north, bounds.south - z)
-  for (let i = craters.length - 1; i >= 0 && h > bottom; i--) {
-    const c = craters[i]
-    if (Math.abs(x - c.x) > c.radius || Math.abs(z - c.z) > c.radius) continue
-    h -= craterDepth(c, x - c.x, z - c.z, h - bottom, smooth((edge - 1) / 4))
-  }
-  return Math.max(bottom, h)
-}
-// A person in water can wade out. Sample the same river-connected mesh
-// as the renderer, only when an actor actually needs a water contact.
-const waterCache = new WeakMap<Crater[], { cuts: Crater[]; wet: Uint8Array }>()
-export function wadingFloor(x: number, z: number, craters: Crater[], floor: number) {
-  if (floor >= riverLevel - 1 || inTunnel(x, z) || opening(x, z)) return floor
-  const stride = mapWidth / 2 + 1
-  let cache = waterCache.get(craters)
-  if (!cache || cache.cuts.length !== craters.length || craters.some((c, i) => c !== cache!.cuts[i])) {
-    const wet = floodRiver((i) =>
-      terrainHeight(bounds.west + (i % stride) * 2, bounds.north + Math.floor(i / stride) * 2, craters),
-    )
-    cache = { cuts: craters.slice(), wet }
-    waterCache.set(craters, cache)
-  }
-  const index = Math.round((z - bounds.north) / 2) * stride + Math.round((x - bounds.west) / 2)
-  return cache.wet[index] ? riverLevel - 1 : floor
-}
-
-const barriers = bridges.flatMap((b) =>
-  [-1, 1].map((side) => ({
-    x: b.x + side * (b.w / 2 - 0.25),
-    z: b.z,
-    y: 0.54,
-    w: 0.32,
-    d: b.d,
-    h: 1.08,
-  })),
-)
-export function nearScenery(x: number, z: number, r: number) {
+export function nearScenery(x: number, z: number, r: number, earth?: Earth) {
   const boxes = nearSubway(x, z, r)
-  if (z - r < -255)
-    for (const rail of barriers)
-      if (Math.abs(x - rail.x) < r + rail.w / 2 && Math.abs(z - rail.z) < r + rail.d / 2) boxes.push(rail)
+  function include(b: Box) {
+    if (Math.abs(x - b.x) < r + b.w / 2 && Math.abs(z - b.z) < r + b.d / 2) boxes.push(b)
+  }
+  if (z - r < -255) for (const rail of barriers) if (!earth?.transit.broken.has(rail.id)) include(rail)
+  if (x + r >= station.west && x - r <= station.east && z + r >= station.edge && z - r <= station.south) {
+    if (earth?.transit.stationOpen === false) include(shaftEnd)
+    else {
+      include(platform)
+      for (const wall of stairWalls) include(wall)
+    }
+  }
   return boxes
 }
 
@@ -194,9 +104,16 @@ export const wedges = ramps.map((r) => {
     top: (z: number) => base + height * clamp((front - z) / r.d, 0, 1),
   }
 })
-export function surface(x: number, z: number, craters: Crater[], y: number) {
-  let h = ground(x, z, craters, y < tunnel.ceiling)
-  if (y < tunnel.ceiling && inTunnel(x, z)) return h
+export function surface(x: number, z: number, earth: Earth, y: number) {
+  // Select the opening at this height. A shaft and a separate tunnel can
+  // occupy the same column. Only surface traffic rides the bridge or ramp.
+  if (y < tunnel.ceiling && inTunnel(x, z)) return ground(x, z, earth, true)
+  if (y < 0) {
+    const gap = earth.passage(x, z, y)
+    if (intactBridge(x, z, earth)) return y < bridgeBottom ? (gap?.floor ?? terrainHeight(x, z)) : 0
+    if (gap) return gap.floor
+  }
+  let h = ground(x, z, earth)
   for (const r of wedges)
     if (Math.abs(x - r.x) <= r.w / 2 && z >= r.back && z <= r.front) h = Math.max(h, r.top(z))
   return h
@@ -283,7 +200,8 @@ export const buildings: {
   floors: number
   style: number
 }[] = []
-// Foundations above the subway stop at its lining, even during repair.
+// Foundations above the subway stop at its lining. Until a rising roof
+// reaches that elevation only the moving slab needs to support passengers.
 export function risingBox(id: number, top: number): Box {
   const { x, z, w, d, bottom } = buildings[id]
   const h = Math.max(0.34, top - bottom)

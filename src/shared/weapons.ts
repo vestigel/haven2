@@ -43,8 +43,9 @@ export function opponentVisible(sim: SceneState, viewer: Body, eye: Point, targe
 export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit: number) {
   let distance = limit,
     object: Body | undefined,
-    part: Part | undefined
-  for (const wall of nearScenery(eye.x, eye.z, limit))
+    part: Part | undefined,
+    transit = false
+  for (const wall of nearScenery(eye.x, eye.z, limit, sim.earth))
     distance = Math.min(distance, rayBox(eye, front, wall, distance))
   if (sim.rising)
     for (const box of sim.rising.values()) distance = Math.min(distance, rayBox(eye, front, box, distance))
@@ -61,12 +62,23 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
   const tested = new Set<number>()
   for (let step = 0; step <= distance + 3; step += 0.55) {
     const v = add(eye, front, step)
-    if (step < distance && surface(v.x, v.z, sim.craters, p.y) > v.y) {
+    if (step < distance && surface(v.x, v.z, sim.earth, v.y) > v.y) {
       distance = step
       part = object = undefined
+      transit = false
       break
     }
     if (step % 4 > 0.55) continue
+    // Include narrow targets above the street, such as the canopy and
+    // bridge trusses. Aim and projectile collision use the same live boxes.
+    for (const hit of sim.earth.transit.targets(v.x, v.z, 4)) {
+      const t = rayBox(eye, front, hit, distance)
+      if (t < distance) {
+        distance = t
+        part = object = undefined
+        transit = true
+      }
+    }
     for (const b of nearby(v.x, v.z, 4)) {
       if (tested.has(b.id) || sim.removed.has(b.id)) continue
       tested.add(b.id)
@@ -77,6 +89,7 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
       if (t < distance) {
         distance = t
         part = b
+        transit = false
         object = undefined
       }
     }
@@ -85,9 +98,10 @@ export function trace(sim: SceneState, p: Body, eye: Point, front: Point, limit:
   if (falling) {
     distance = falling.distance
     part = falling.part
+    transit = false
     object = undefined
   }
-  return { point: add(eye, front, distance), object, part }
+  return { point: add(eye, front, distance), object, part, transit }
 }
 // Sweep the carried footprint, rather than teleporting it through a wall when
 // the player swings the camera. A small tolerance allows adjacent masonry to slide.
@@ -101,7 +115,7 @@ export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
   const box = hitbox(b)
   const motion = { x: target.x - b.x, y: target.y - b.y, z: target.z - b.z }
   const reach = Math.max(Math.abs(motion.x), Math.abs(motion.z)) * 0.32 + Math.max(box.w, box.d) / 2
-  const obstacles: Box[] = nearScenery(b.x, b.z, reach)
+  const obstacles: Box[] = nearScenery(b.x, b.z, reach, sim.earth)
   obstacles.push(...sim.rising.values())
   for (const wall of nearby(b.x, b.z, reach)) {
     if (sim.removed.has(wall.id)) continue
@@ -143,7 +157,7 @@ export function moveHeld(sim: Simulation, b: Body, p: Body, i: Input) {
       if (v[axis]) sweep(v)
     }
   } else sweep(motion)
-  b.y = Math.max(b.y, surface(b.x, b.z, sim.craters, b.y) + b.h / 2 + 0.18)
+  b.y = Math.max(b.y, surface(b.x, b.z, sim.earth, b.y) + b.h / 2 + 0.18)
   b.vx = b.vy = b.vz = 0
   if (b.kind === 'train') {
     for (const car of sim.train) {
@@ -177,7 +191,7 @@ export function release(sim: Simulation, p: Body, launch: boolean) {
     sim.fx('launch', b, 1, undefined, 'swish')
   } else if (b.kind === 'block' || b.kind === 'pad') {
     // Snap vertical placements to the closest stack under the cursor.
-    let y = surface(b.x, b.z, sim.craters, b.y)
+    let y = surface(b.x, b.z, sim.earth, b.y)
     for (const v of nearby(b.x, b.z, 3)) {
       const top = v.y + v.h / 2
       if (
@@ -303,10 +317,11 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
   const tank = isTank(ride)
   const eyes = !tank && !p.held && powerOn(sim, p.id, 'eyes')
   if (eyes) {
-    // Correct third-person parallax when the reticle is on a character or vehicle.
-    const { object, point } = focus(sim, p, i, laserRange)
+    // Correct third-person parallax when the reticle is on a character, vehicle or narrow structure.
+    const { object, point, transit } = focus(sim, p, i, laserRange)
     const from = playerEye(p, 0)
-    const aim = object ? add(point, from, -1) : forward(i.yaw, i.pitch)
+    const aim =
+      object || (transit && Math.abs(i.pitch) < Math.PI / 2) ? add(point, from, -1) : forward(i.yaw, i.pitch)
     const length = Math.hypot(aim.x, aim.y, aim.z)
     fireEyes(
       sim,
@@ -358,12 +373,19 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
           forward(i.yaw, i.pitch),
           0.68,
         )
-  const yaw = facing(from, point),
-    pitch = Math.atan2(point.y - from.y, Math.hypot(point.x - from.x, point.z - from.z))
+  // When looking straight into a low ceiling or close wall the modeled
+  // barrel can be on the far side. Start inside the player's free space.
+  if (sim.earth.columns.size && from.y - 0.11 <= surface(from.x, from.z, sim.earth, from.y + 0.11))
+    Object.assign(from, { x: p.x, y: p.y + 0.49, z: p.z })
+  const yaw = facing(from, point)
+  const pitch =
+    Math.abs(i.pitch) === Math.PI / 2
+      ? i.pitch
+      : Math.atan2(point.y - from.y, Math.hypot(point.x - from.x, point.z - from.z))
   if (weapon === 2 || weapon === 3) {
     const rocket = weapon === 2,
       b = sim.create(rocket ? 'rocket' : 'bomb', from.x, from.y, from.z, 0.22, 0.22, 0.22, tank ? 1 : 0)
-    const v = forward(yaw, pitch + (rocket ? 0 : 0.27)),
+    const v = forward(yaw, pitch + (rocket ? 0 : 0.27 * Math.cos(pitch))),
       speed = tank ? 78 : rocket ? 53 : 21
     b.vx = v.x * speed
     b.vy = v.y * speed

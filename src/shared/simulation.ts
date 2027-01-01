@@ -1,3 +1,5 @@
+import { stationId, undermined, type TransitHit } from './transit.ts'
+import { Earth, EARTH_RISE_MS, terrainHeight } from './earth.ts'
 import { emptyTotals, type Totals } from './stats.ts'
 import { restoreTerrain } from './restoration.ts'
 import { hunt, marshal } from './boss.ts'
@@ -6,7 +8,7 @@ import { circuits, trafficCar, cruise, scareTraffic, resetDriver } from './traff
 import { cancelStrike, hideNuke, levelBuildings, updateNuke } from './nuke.ts'
 import { dropPower, expirePowers, restrainedStep, updatePowers } from './powerups.ts'
 import { detach, followBomb } from './bombs.ts'
-import { inTunnel, onStairs, opening, tunnel } from './subway.ts'
+import { onStairs, opening } from './subway.ts'
 import { CollapsePhysics } from './collapsePhysics.ts'
 import { collapse, dropPanels, climb } from './structures.ts'
 import { panelPose, strikeTime, type Topple } from './fall.ts'
@@ -50,7 +52,6 @@ import {
   touchesRoad,
   stationDistance,
   railPose,
-  type Crater,
   type Part,
 } from './map.ts'
 import {
@@ -152,7 +153,10 @@ export type Save = {
   replacements?: Body[]
   removed: [number, number][]
   covers?: number[]
-  craters: Crater[]
+  earth?: number[]
+  transit?: [number, number][]
+  earthRiseAt?: number
+  riseStarts?: [number, { until: number; height: number }][]
   seq: number
   distance: number
   thrownTrain?: boolean
@@ -187,7 +191,9 @@ export class Simulation implements SceneState {
   eliminations: Elimination[] = []
   marshalDrop?: Nuke
   marshalNuke?: Nuke
-  craters: Crater[] = []
+  earth = new Earth()
+  earthRiseAt: number
+  riseStarts = new Map<number, { until: number; height: number }>()
   effects: Effect[] = []
   inputs = new Map<number, Input>()
   queuedFire = new Set<number>()
@@ -206,13 +212,19 @@ export class Simulation implements SceneState {
   train: Body[] = []
   constructor(now = Date.now(), save?: Save) {
     this.now = now
-    if (save && [1, 2, 3, 4, 5, 6, 7].includes(save.version)) {
+    this.earthRiseAt = now + EARTH_RISE_MS
+    if (save && [1, 2, 3, 4, 5, 6, 7, 8].includes(save.version)) {
       this.seq = save.seq
       this.drops = save.drops?.map((d) => ({ ...d })) ?? []
       this.clouds = save.clouds?.slice() ?? []
       if (save.marshalDrop) {
-        this.marshalDrop = save.marshalDrop
-        this.marshalNuke = { ...save.marshalDrop }
+        this.marshalDrop = { ...save.marshalDrop }
+        // Older saves don't carry the new terrain. Keep a buried token reachable.
+        if (save.version < 8) {
+          const drop = this.marshalDrop
+          drop.y = Math.max(drop.y, surface(drop.x, drop.z, this.earth, drop.y) + 1)
+        }
+        this.marshalNuke = { ...this.marshalDrop }
       }
       this.thrownTrain = !!save.thrownTrain
       this.bossReturnsAt = save.bossReturnsAt ?? 0
@@ -239,7 +251,10 @@ export class Simulation implements SceneState {
         for (const [id, until] of this.removed)
           if (parts[id]?.building >= 0) this.removed.set(id, until - previousReset + BUILDING_RESET)
       }
-      this.craters = save.craters
+      this.earth.apply(save.earth ?? [])
+      for (const [id, until] of save.transit ?? []) this.earth.transit.broken.set(id, { until, owner: 0 })
+      this.earthRiseAt = save.earthRiseAt ?? this.earthRiseAt
+      this.riseStarts = new Map(save.riseStarts)
       this.covers = save.covers?.filter((id) => buildings[id]) ?? []
       this.replacements = save.replacements?.slice() ?? []
       const displaced: Body[] = []
@@ -340,7 +355,7 @@ export class Simulation implements SceneState {
     const fleet = [...this.bodies.values(), ...this.replacements]
     const park = (style: number, yaw: number, spots: number[][], existing?: Body) => {
       for (const [x, z] of spots) {
-        const y = ground(x, z, this.craters) + CAR_HEIGHT / 2
+        const y = ground(x, z, this.earth) + CAR_HEIGHT / 2
         if (!clear(this, { x, y, z }, 2.3)) continue
         const car = existing ?? this.create('car', x, y, z, 2, CAR_HEIGHT, 4.45, style)
         Object.assign(car, { x, y, z, yaw })
@@ -467,7 +482,7 @@ export class Simulation implements SceneState {
     return {
       bodies,
       replacements,
-      version: 7,
+      version: 8,
       drops: this.drops.map((d) => ({ ...d })),
       clouds: this.clouds.slice(),
       marshalDrop: this.marshalDrop,
@@ -482,7 +497,10 @@ export class Simulation implements SceneState {
       derailed: this.derailed,
       removed: [...this.removed],
       covers: this.covers.slice(),
-      craters: this.craters,
+      earth: this.earth.encode(),
+      transit: [...this.earth.transit.broken].map(([id, { until }]) => [id, until]),
+      earthRiseAt: this.earthRiseAt,
+      riseStarts: [...this.riseStarts],
     }
   }
   create(kind: Body['kind'], x: number, y: number, z: number, w: number, h: number, d: number, style = 0) {
@@ -595,7 +613,7 @@ export class Simulation implements SceneState {
     b: Body,
     amount: number,
     owner: number,
-    cause: 'train' | 'blast' | 'crush' | 'ball' | 'normal' = 'normal',
+    cause: 'train' | 'blast' | 'crush' | 'earth' | 'ball' | 'normal' = 'normal',
     protectedBody = 0,
   ) {
     if (amount <= 0 || b.pieces) return
@@ -608,7 +626,10 @@ export class Simulation implements SceneState {
       b.kind === 'train' ||
       b.hp <= 0 ||
       b.kind === 'pad' ||
-      (b.kind === 'player' && cause !== 'ball' && (owner === b.id || (cause !== 'train' && b.immune > 0)))
+      (b.kind === 'player' &&
+        cause !== 'earth' &&
+        cause !== 'ball' &&
+        (owner === b.id || (cause !== 'train' && b.immune > 0)))
     )
       return
     if (b.kind === 'npc' || b.kind === 'player' || b.kind === 'boss') {
@@ -654,7 +675,7 @@ export class Simulation implements SceneState {
       this.bossReturnsAt = this.now + 600000
       this.marshalDrop = {
         x: b.x,
-        y: surface(b.x, b.z, this.craters, b.y) + 1,
+        y: surface(b.x, b.z, this.earth, b.y) + 1,
         z: b.z,
         owner: 0,
         target: 0,
@@ -684,18 +705,22 @@ export class Simulation implements SceneState {
       this.explode(b, b.kind === 'drone' ? 6 : 8, owner, 1, protectedBody)
     else this.fx('debris', b)
   }
+  breakTransit(hit: TransitHit, owner: number) {
+    const { transit } = this.earth
+    if (transit.missing(hit.id)) return
+    transit.broken.set(hit.id, { until: this.now + BUILDING_RESET, owner })
+    transit.revision++
+    if (hit.id === stationId) this.stationUntil = 0
+    if (this.effects.length < 80)
+      this.fx('debris', hit, hit.id < 0 ? 2 : 1, undefined, hit.id < 0 ? 'collapse' : undefined)
+  }
   dig(at: Point, radius: number, owner: number) {
-    if ((at.y < tunnel.ceiling && inTunnel(at.x, at.z)) || opening(at.x, at.z)) return false
-    const floor = ground(at.x, at.z, this.craters)
-    this.craters.push({ ...position(at), radius, until: this.now + RESET })
-    const depth = floor - ground(at.x, at.z, this.craters)
-    if (depth <= 0) {
-      this.craters.pop()
-      return false
-    }
-    // Leave room for the 63 overlapping laser cuts needed to reach bedrock.
-    if (this.craters.length > 96) this.craters.shift()
-    this.record(owner, 'depth', depth)
+    const before = terrainHeight(at.x, at.z, this.earth)
+    if (!this.earth.dig(at, radius)) return false
+    if (at.y + radius >= -0.5)
+      for (const hit of this.earth.transit.targets(at.x, at.z, radius + 1))
+        if (hit.id >= 0 && undermined(hit.id, this.earth)) this.breakTransit(hit, owner)
+    this.record(owner, 'depth', before - terrainHeight(at.x, at.z, this.earth))
     return true
   }
   explode(at: Point, radius: number, owner: number, damage = 1, protectedBody = 0) {
@@ -712,8 +737,9 @@ export class Simulation implements SceneState {
       protectedBody = car.id
       impulse(car, facing(at, car), 3, 21)
     }
-    if (radius >= 7 && at.y - ground(at.x, at.z, this.craters) < radius * 0.6)
-      this.dig(at, radius * 0.62, owner)
+    if (radius >= 7) this.dig(at, radius * 0.62, owner)
+    for (const hit of this.earth.transit.targets(at.x, at.z, radius))
+      if (boxDistanceSquared(at, hit) < (radius * 0.91) ** 2) this.breakTransit(hit, owner)
     for (const { id } of nearby(at.x, at.z, radius)) {
       const p = parts[id]
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
@@ -866,7 +892,7 @@ export class Simulation implements SceneState {
       return
     }
     if (p.grind) return
-    const rail = grindTarget(p)
+    const rail = grindTarget(p, this.earth.transit)
     if (rail) {
       landGrapple(p, this.now)
       p.grind = rail
@@ -928,7 +954,7 @@ export class Simulation implements SceneState {
       p.grind = undefined
       p.vy = Math.max(0, p.vy) + 8.8
     }
-    if (p.grind) grind(p, dt)
+    if (p.grind) grind(p, dt, this.earth.transit)
     else if (ride) {
       landGrapple(p, this.now)
       if (isVehicle(ride)) {
@@ -1008,9 +1034,10 @@ export class Simulation implements SceneState {
           if (
             b.until < now ||
             (slice + 1) / slices >= impact ||
-            b.y - b.h / 2 <= surface(b.x, b.z, this.craters, b.y) ||
+            b.y - b.h / 2 <= surface(b.x, b.z, this.earth, b.y + b.h / 2) ||
             [...this.rising.values()].some((box) => overlap(b, box)) ||
-            nearScenery(b.x, b.z, 1).some((wall) => overlap(b, wall)) ||
+            [...this.earth.transit.targets(b.x, b.z, 1)].some((hit) => overlap(b, hit)) ||
+            nearScenery(b.x, b.z, 1, this.earth).some((wall) => overlap(b, wall)) ||
             [...nearby(b.x, b.z, 1)].some((p) => !this.removed.has(p.id) && overlap(b, p)) ||
             [...this.bodies.values()].some(
               (v) =>
@@ -1059,7 +1086,15 @@ export class Simulation implements SceneState {
           break
         }
       }
-      if (b.grounded && velocity(b) < 0.01 && !b.vy && !this.craters.length && b.kind !== 'npc' && b.y < 1)
+      if (
+        b.grounded &&
+        velocity(b) < 0.01 &&
+        !b.vy &&
+        !this.earth.columns.size &&
+        !this.earth.transit.broken.size &&
+        b.kind !== 'npc' &&
+        b.y < 1
+      )
         continue
       // A loose building block can fall straight down with no horizontal
       // speed or thrower. Sweep its lower face once across each player's head.
@@ -1125,7 +1160,7 @@ export class Simulation implements SceneState {
         if (tank?.hp && car.kind === 'car') {
           this.hurt(car, car.hp, tank.owner, 'crush')
           car.h = 0.32
-          car.y = surface(car.x, car.z, this.craters, car.y) + car.h / 2
+          car.y = surface(car.x, car.z, this.earth, car.y) + car.h / 2
           car.vx = car.vy = car.vz = car.spin = car.roll = 0
           this.fx('crash', car, 1, undefined, 'crash_heavy')
           continue
@@ -1213,7 +1248,11 @@ export function usable(s: SceneState, p: Body) {
   for (const b of s.bodies.values()) {
     if (b.hp <= 0 || b.holder || !['pad', 'car', 'tank', 'train'].includes(b.kind)) continue
     // Keep the street and the platform separate even directly above a carriage.
-    if (b.kind === 'train' && (Math.abs(p.y - b.y) > 6 || onStairs(p.x, p.z))) continue
+    if (
+      b.kind === 'train' &&
+      (Math.abs(p.y - b.y) > 6 || (s.earth.transit.stationOpen && onStairs(p.x, p.z)))
+    )
+      continue
     const d = dist(p, b) - (b.kind === 'train' ? 5 : 0)
     if (d < best && !(isVehicle(b) && [...s.bodies.values()].some((v) => v.ride === b.id))) {
       best = d

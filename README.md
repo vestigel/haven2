@@ -41,7 +41,11 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | City map | M or click radar | Tap radar |
 | Settings | Esc or menu button | Menu button |
 
-Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Repeated blasts can dig down to 80 meters below street level outside protected subway areas. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
+Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere.
+
+**Tunneling and earth rise.** Aim Laser Eyes, rockets or pipe bombs at the ground, walls or ceiling to dig. You can cut a vertical shaft, turn sideways to tunnel under a street, or aim diagonally to make a slope. Bedrock is 80 meters below street level. The subway lining is protected.
+
+Everyone shares the **Earth rise** countdown. Every 10 minutes the ground fully restores. Get out from under any earth before time runs out. The rise crushes anyone inside a covered tunnel or cave. An open shaft lifts you back to the surface.
 
 Three diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. One cyan **Jetstream** starts on southern Ocean Drive and the other in the northwest, in the North Hills district. Each has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down. Exit the Jetstream to fire weapons or detonate pipe bombs.
 
@@ -57,9 +61,9 @@ Ten towers around the city have 10 to 16 storeys. Look for the rounded glass cor
 
 While a building is falling, use the rifle to shoot individual panels out of it. A rocket can blast a hole through several floors and knock the surviving sections off course. The gravity gun can catch a falling panel or collect it into a gravity ball.
 
-Buildings finish repairing one minute after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. If something lands over the stairwell, the hatch stays covered until it moves clear.
+Buildings finish repairing one minute after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. It starts at the lowest exposed ground in that footprint when the repair begins. If something lands over the stairwell, the hatch stays covered until it moves clear.
 
-Diagonal streets cut through the west side of the 512 by 576 meter island. Three red arch bridges carry roads across the northern river. Follow the bank to find two rail bridges, coves and waterfalls at the cliffs. You can wade across the river. Blast craters flood if a channel below the waterline connects them to the river. When the ground repairs and closes the channel, the water recedes.
+Diagonal streets cut through the west side of the 512 by 576 meter island. Three red arch bridges carry roads across the northern river. Follow the bank to find two rail bridges, coves and waterfalls at the cliffs. You can wade across the river. Water fills every shaft, cave and tunnel connected to the river below its waterline. Intact ground keeps separate passages dry. The water returns to the river channel when the earth rises.
 
 Slot 3 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. There is no limit on active pipe bombs. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
 
@@ -98,13 +102,17 @@ Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and
 
 Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same timed power against the same opponent restarts it. Timed powers end when either player leaves. Robots keep moving when players die or leave. They never respawn with a player.
 
-**Laser Eyes** drop when a robot dies. You can collect the token at any time, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Aim down to dig into the ground. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
+**Laser Eyes** drop when a robot dies. You can collect the token at any time, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Hold your aim to extend a tunnel in any direction. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
 
 ## Central Station
 
+**Rail and bridge damage.** Explosions, Laser Eyes and rolling gravity balls can destroy sections of track, road and rail bridges, and Central Station. Red marks on the map show broken crossings and rails. A red × replaces the station marker while the platform and stairs are gone. Trains skip a destroyed station. If the wheels reach a gap or a rail bridge collapses under the train, it derails. Grinders lose their grip at a break.
+
+Repairs take one minute. If you dig out the ground supporting the tracks, those sections also need the next Earth Rise. Tunnels with intact earth over them leave the tracks in place.
+
 Jump onto the tracks, face the way you want to go and press **E** or tap the hand button to grind the nearest rail. You follow the curves and subway slopes at 42 meters per second. Press **Space** or tap the up arrow to jump off with your momentum. Hitting a train or another obstacle knocks you off. If you hit another player, you both go flying.
 
-Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the 672-meter subway. It winds beneath the western districts, passing under the surface rails before straightening out at the platform. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. The train stays derailed for 30 seconds before returning to service. If a carriage is touching the track then, the train rejoins the loop there. Touching a train on foot bounces you onto its roof.
+Open the map and look for **M** northwest of Ocean Drive. The dashed yellow line marks the 672-meter subway. It winds beneath the western districts, passing under the surface rails before straightening out at the platform. Walk down the signed stairs from the east and stand behind the yellow strip. The train runs 12 meters below the city and stops at the platform for 10 seconds each lap. Press **E** or tap the hand button to board or step off. The train runs automatically. The gravity gun can lift and throw an empty train. The train stays derailed for 30 seconds before returning to service. The train rejoins at a carriage touching intact track when there is room for all five cars. Otherwise it looks ahead for a continuous stretch and waits if the line is still too damaged. Touching a train on foot bounces you onto its roof.
 
 ## Development
 
@@ -128,7 +136,7 @@ The page returns 404 until `ADMIN_PASSWORD` is configured. It requires HTTPS out
 
 The server issues a random, HttpOnly cookie with a rolling one-year lifetime. It stores a hash of that cookie as the lookup key. Browser tabs with the same cookie contribute to the same row. Play time counts connected time once across overlapping tabs. The server saves on join, every minute during play and on disconnect. A sudden server shutdown can lose changes since the last checkpoint. The game HUD still shows player kills since joining.
 
-The server counts opposing player kills, deaths, NPC kills (including the Marshal), successful drone launches, rifle shots, launcher rockets, pipe bombs, gravity gun shots, grapple attachments and tank rockets. Distance includes travel on foot and in vehicles and excludes respawn jumps. Blast depth is the additional drop in ground level at each crater center, in meters. A building counts once when its roof and all upper floors are gone, until rebuilt. Trains count on derailment, once per incident.
+The server counts opposing player kills, deaths, NPC kills (including the Marshal), successful drone launches, rifle shots, launcher rockets, pipe bombs, gravity gun shots, grapple attachments and tank rockets. Distance includes travel on foot and in vehicles and excludes respawn jumps. Blast depth is the additional drop in ground level at the center of each excavation, in meters. A building counts once when its roof and all upper floors are gone, until rebuilt. Trains count on derailment, once per incident.
 
 The database stores the latest IP address, Cloudflare country code when available, and browser User-Agent for each player. Node development uses the socket address and leaves country blank. These details and lifetime totals stay out of game snapshots. Records remain until removed by the operator. Restrict database and backup access and review applicable privacy and retention requirements before deployment.
 
@@ -161,9 +169,10 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | --- | --- |
 | Frame loop, sound, touch and desktop controls | `src/main.ts`, `src/client/input.ts`, `src/client/audio.ts` |
 | HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
+| Excavation, flooding and tunnel surfaces | `src/shared/earth.ts`, `src/shared/water.ts`, `src/render/tunnels.ts`, `src/render/river.ts` |
 | Terrain, ramps, modular buildings and spatial index | `src/shared/map.ts` |
 | Streets, river, bridges and flooding | `src/shared/city.ts`, `src/shared/water.ts`, `src/render/river.ts`, `src/render/landscape.ts` |
-| Rail alignment and grades | `src/shared/railway.ts` |
+| Rail alignment, grades and breakable transit infrastructure | `src/shared/railway.ts`, `src/shared/transit.ts` |
 | Spawn positions, road traffic and nuke pickup | `src/shared/spawn.ts`, `src/shared/traffic.ts`, `src/shared/nuke.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
 | Structural support, ladder access and repairs | `src/shared/structures.ts`, `src/shared/restoration.ts` |

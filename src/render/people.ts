@@ -1,8 +1,7 @@
 import * as T from 'three'
-import { tunnel } from '../shared/subway.ts'
 import { GRAPPLE, NET_MISSILE, skinTones, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
-import { ground, type Crater } from '../shared/map.ts'
+import { surface, type Earth } from '../shared/map.ts'
 
 export const shirts = ['#f7b12b', '#32bbac', '#fff7e2', '#eb4273', '#4477d9', '#9466c0', '#25c4ea']
 const ink = '#172136',
@@ -296,7 +295,7 @@ export function person(parent: T.Group, b: Body, zombie = false) {
     rag: Ragdoll | undefined
   const base = segments.map((s) => s.position.clone())
   let ice: T.Group | undefined, eyes: T.Mesh | undefined, net: T.Mesh | undefined
-  return (dt: number, p: Body, craters: Crater[], night = false, frozen = false, lasers = false) => {
+  return (dt: number, p: Body, earth: Earth, night = false, frozen = false, lasers = false) => {
     const glow = lasers || (night && p.kind !== 'player')
     if (glow) eyes ??= glowingEyes(head)
     if (eyes) eyes.visible = glow && !!p.hp && !p.stun
@@ -308,7 +307,7 @@ export function person(parent: T.Group, b: Body, zombie = false) {
     if (!p.hp || p.stun > 0) {
       weapon.visible = false
       rag ??= new Ragdoll(p)
-      rag.move(parent, segments, dt, p, craters)
+      rag.move(parent, segments, dt, p, earth)
       return
     }
     if (rag) {
@@ -428,7 +427,7 @@ class Ragdoll {
     ])
       this.links.push([a, c, this.points[a].distanceTo(this.points[c])])
   }
-  move(parent: T.Group, segments: T.Group[], dt: number, p: Body, craters: Crater[]) {
+  move(parent: T.Group, segments: T.Group[], dt: number, p: Body, earth: Earth) {
     parent.rotation.set(0, 0, 0)
     this.rest = p.grounded && Math.hypot(p.vx, p.vz) < 0.01 ? this.rest + dt : 0
     if (this.rest > 2) return
@@ -450,8 +449,7 @@ class Ragdoll {
         a[u].add(delta)
         a[v].sub(delta)
       }
-      for (const v of a)
-        v.y = Math.max(v.y, ground(v.x, v.z, craters, p.y < tunnel.ceiling) + 0.17, p.y - p.h / 2 + 0.15)
+      for (const v of a) v.y = Math.max(v.y, surface(v.x, v.z, earth, p.y) + 0.17, p.y - p.h / 2 + 0.15)
     }
     ;[
       [0, 1],

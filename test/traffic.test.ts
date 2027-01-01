@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
@@ -60,7 +61,7 @@ test('traffic turns, a driver can take over, and a wreck returns to traffic afte
   assert.equal(car.tires, 0)
   assert.equal(car.hp, 150)
   assert.ok(car.target)
-  assert.ok(s.craters.length)
+  assert.ok(s.earth.columns.size)
 })
 
 test('the tank overrides every weapon and remote, with normal fire restored on exit', () => {
@@ -113,7 +114,7 @@ test('hidden pickup waits for a rival, warns the room, and follows one moving op
   const b = s.bodies.get(s.join('Two'))!
   Object.assign(b, { x: pickup.x + offset, y: 100, z: pickup.z, immune: 0 })
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const view: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   const start = s.now
   for (let i = 0; i < 3; i++) {
     b.z += 4
@@ -229,7 +230,7 @@ test('a pedestrian returns on a new route on both sides of a room connection', (
   const npc = [...s.bodies.values()].find((b) => b.kind === 'npc')!
   const route = npc.source
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const view: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   s.hurt(npc, 1, 0)
   decode(view, encoder.snapshot(s, true))
   const peer = view.bodies.get(npc.id)!
@@ -257,7 +258,7 @@ test('version 3 rooms retain their tanks, boss and train while adding traffic on
   const upgraded = new Simulation(10100, prior)
   for (const s of [upgraded, new Simulation(10200, upgraded.save())]) {
     const bodies = [...s.bodies.values()]
-    assert.equal(s.save().version, 7)
+    assert.equal(s.save().version, 8)
     assert.equal(bodies.filter(isTank).length, 3)
     assert.equal(s.bodies.get(tank.id)?.hp, 98000)
     assert.equal(bodies.filter((b) => b.kind === 'boss').length, 1)

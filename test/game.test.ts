@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import { droneTarget } from '../src/shared/drones.ts'
 import { integrate, wheelHeight } from '../src/shared/physics.ts'
 import { overlap } from '../src/shared/math.ts'
@@ -48,7 +49,7 @@ test('a closed rail loop crosses the city and passes under solid ground', () => 
       assert.ok(inTunnel(a.x, a.z))
       covered++
       assert.equal(ground(a.x, a.z), 0)
-      assert.ok(ground(a.x, a.z, [], true) <= -11)
+      assert.ok(ground(a.x, a.z, undefined, true) <= -11)
     }
   }
   assert.ok(covered > 1200)
@@ -61,7 +62,9 @@ test('rail grade and bank match both rails on the subway descent', () => {
       const offset = side * railOffset
       const x = pose.x + offset * Math.cos(pose.yaw)
       const z = pose.z + offset * Math.sin(pose.yaw)
-      assert.ok(Math.abs(ground(x, z, [], underground(d)) - pose.y - offset * Math.tan(pose.roll)) < 1e-6)
+      assert.ok(
+        Math.abs(ground(x, z, undefined, underground(d)) - pose.y - offset * Math.tan(pose.roll)) < 1e-6,
+      )
     }
     if (underground(d)) assert.ok(pose.y <= -11)
     if (Math.abs(pose.pitch) > 0.02) inclined++
@@ -88,7 +91,7 @@ test('only the river valley cuts into the city plateau', () => {
   ])
     assert.equal(ground(x, z), 0)
 })
-test('train detonates cars, flings wrecks, resists damage and can be thrown', () => {
+test('train flings wrecks and derails when the car explosion breaks its track', () => {
   const { s, p, ticks } = game(),
     engine = s.train[0],
     car = s.bodies.get(1)!
@@ -98,6 +101,13 @@ test('train detonates cars, flings wrecks, resists damage and can be thrown', ()
   assert.equal(car.hp, 0)
   assert.ok(car.vy > 0)
   assert.equal(engine.hp, 100)
+  assert.ok(s.earth.transit.gap(s.distance))
+  assert.ok(s.derailed)
+  assert.equal(s.stats.get(p.id)!.trains, 0)
+})
+test('an intact train resists damage and can be thrown', () => {
+  const { s, p } = game()
+  const engine = s.train[0]
   s.hurt(engine, 999, p.id)
   hold(s, p, engine)
   assert.equal(engine.hp, 100)
@@ -155,9 +165,9 @@ test('chain explosions spare the shooter, deform terrain and expire on wall time
   assert.equal(b.hp, 0)
   assert.equal(c.hp, 0)
   const z = c.z
-  assert.ok(ground(c.x, z, s.craters) < -1)
+  assert.ok(ground(c.x, z, s.earth) < -1)
   const reloaded = new Simulation(s.now + RESET + 1, s.save())
-  assert.equal(reloaded.craters.length, 0)
+  assert.equal(reloaded.earth.columns.size, 0)
   assert.equal(reloaded.bodies.get(c.id)!.hp, 150)
   assert.notEqual(reloaded.bodies.get(c.id)!.z, z)
 })
@@ -397,7 +407,7 @@ test('the cliff edge keeps the full footprint on land, including airborne vehicl
 test('room frames replicate changes, extras and departures', () => {
   const { s, p, ticks } = game(),
     encoder = new Encoder()
-  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const scene: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   decode(scene, encoder.snapshot(s, true))
   const q = s.join('Buddy')
   s.breakPart(parts[8], 'blast')
@@ -451,7 +461,7 @@ test('cars keep tire contact on a gradual descent into the subway', () => {
     ticks(1)
     assert.ok(car.grounded)
   }
-  assert.ok(ground(x, z) - ground(car.x, z, [], true) > 7)
+  assert.ok(ground(x, z) - ground(car.x, z, undefined, true) > 7)
 })
 test('a fast car lifts off at the crest of the subway descent', () => {
   const { s, p, ticks, input } = game()
@@ -465,7 +475,7 @@ test('a fast car lifts off at the crest of the subway descent', () => {
   assert.equal(car.grounded, false)
   assert.ok(car.y > ground(car.x, car.z) + 1.2)
 })
-test('a pipe bomb waits for the remote, makes a crater and spares its thrower', () => {
+test('a pipe bomb waits for the remote, opens a shaft and spares its thrower', () => {
   const { s, input, p, ticks } = game()
   input.weapon = 3
   input.pitch = -1.15
@@ -477,7 +487,7 @@ test('a pipe bomb waits for the remote, makes a crater and spares its thrower', 
   assert.ok(bomb)
   ticks(120)
   assert.ok(s.bodies.has(bomb.id))
-  assert.equal(s.craters.length, 0)
+  assert.equal(s.earth.columns.size, 0)
   s.hurt(bomb, 999, p.id)
   assert.ok(s.bodies.has(bomb.id))
   p.immune = 0
@@ -488,7 +498,7 @@ test('a pipe bomb waits for the remote, makes a crater and spares its thrower', 
   ticks(1)
   assert.equal(input.detonate, false)
   assert.ok(!s.bodies.has(bomb.id))
-  assert.ok(s.craters.length)
+  assert.ok(s.earth.columns.size)
   assert.equal(p.hp, 100)
 })
 test('a remote triggers only its owner’s group, even between ticks or after a gravity grab', () => {
@@ -547,5 +557,5 @@ test('a trampoline can send a live pipe bomb high enough to spare the road', () 
   ticks(1)
   assert.ok(s.effects.some((e) => e.type === 'bounce'))
   assert.ok(s.effects.some((e) => e.type === 'blast' && e.y > 9))
-  assert.equal(s.craters.length, 0)
+  assert.equal(s.earth.columns.size, 0)
 })

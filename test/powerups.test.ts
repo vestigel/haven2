@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { powerNotice } from '../src/ui/context.ts'
@@ -45,7 +46,7 @@ function arena() {
     return power
   }
   const encoder = new Encoder()
-  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const scene: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   function sync(full = false) {
     const packet = encoder.snapshot(s, full)
     decode(scene, JSON.parse(JSON.stringify(packet)))
@@ -413,8 +414,8 @@ test('laser eyes pierce the city, replicate, excavate terrain and restore normal
   Object.assign(owner, { x: 0, z: 40, cooldown: 0 })
   s.player(owner, { ...input, pitch: -1.3 }, STEP)
   sync()
-  assert.ok(scene.craters.length > 0)
-  assert.ok(ground(0, 39, scene.craters) < -1)
+  assert.ok(scene.earth.columns.size > 0)
+  assert.ok(ground(0, 39, scene.earth) < -1)
   s.now = eyes.until - 1
   s.restore()
   assert.ok(powerOn(s, owner.id, 'eyes'))

@@ -1,3 +1,5 @@
+import { tunnelGeometry } from '../src/render/tunnels.ts'
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -19,7 +21,9 @@ import { person } from '../src/render/people.ts'
 import { Clouds } from '../src/render/clouds.ts'
 import { Resolution } from '../src/render/resolution.ts'
 import { architecture, partModel } from '../src/render/architecture.ts'
-import { distantTile } from '../src/render/landscape.ts'
+import { railPose, railOffset } from '../src/shared/railway.ts'
+import { sectionLength } from '../src/shared/transit.ts'
+import { distantTile, rail } from '../src/render/landscape.ts'
 import { drawDistance } from '../src/render/traffic.ts'
 import { gravityField } from '../src/render/gravity.ts'
 import { Simulation } from '../src/shared/simulation.ts'
@@ -73,7 +77,7 @@ test('distant buildings and palms use at most half as many triangles as nearby o
   }
 })
 
-test('near and distant foundations reach the crater floor even when joining after destruction', (t) => {
+test('near and distant foundations reach the tunnel floor even when joining after destruction', (t) => {
   // Only the motel sign needs a canvas to construct the city meshes.
   const context = { canvas: {}, fillRect() {}, fillText() {} }
   Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => context }) } })
@@ -90,8 +94,9 @@ test('near and distant foundations reach the crater floor even when joining afte
     bodies: new Map(),
     removed: new Map(buildingParts[0].map((p) => [p.id, 1])),
     rising: new Map(),
-    craters: [{ x, y: b.base, z: b.z, radius: 32, until: 60000 }],
+    earth: new Earth(),
   }
+  state.earth.dig({ x, y: terrainBottom, z: b.z }, 6)
   function distance(offset: number) {
     draw(state, { x: eye.x, y: eye.y, z: eye.z - offset })
     scene.updateMatrixWorld()
@@ -105,6 +110,21 @@ test('near and distant foundations reach the crater floor even when joining afte
   state.rising.clear()
   state.removed.clear()
   for (const offset of [0, 150]) assert.equal(distance(offset), 2)
+})
+
+test('tunnel faces point into the opening and shared walls disappear', () => {
+  const earth = new Earth()
+  for (const x of [1, 3, 5]) earth.dig({ x, y: -12, z: 41 }, 3)
+  const mesh = new Mesh(tunnelGeometry(earth, earth.columns.keys()))
+  const eye = new Vector3(1, -12, 41)
+  const hit = (direction: Vector3) => new Raycaster(eye, direction).intersectObject(mesh)[0].distance
+  assert.equal(hit(new Vector3(0, 1, 0)), 3)
+  assert.equal(hit(new Vector3(0, -1, 0)), 3)
+  assert.equal(hit(new Vector3(1, 0, 0)), 7)
+  // The same tile returns to street level as the earth rises.
+  mesh.morphTargetInfluences![0] = 0.5
+  const above = new Raycaster(new Vector3(1, -6, 41), new Vector3(0, -1, 0))
+  assert.equal(above.intersectObject(mesh)[0].distance, 1.5)
 })
 
 test('distant terrain keeps all edge vertices and covers the whole tile with fewer triangles', () => {
@@ -133,7 +153,7 @@ test('players, their occupied vehicles and drones draw out to 190 meters', () =>
   const player = body(1, 'player', 0, 1, 0, 1, 2, 1)
   const car = body(2, 'car', 0, 1, 0, 2, 1.48, 4.45)
   const drone = body(3, 'drone', 0, 1, 0, 1, 1, 1)
-  const s = { bodies: new Map([[player.id, player]]), removed: new Map<number, number>(), craters: [] }
+  const s = { bodies: new Map([[player.id, player]]), removed: new Map<number, number>(), earth: new Earth() }
   assert.equal(drawDistance(s, car), 95)
   player.ride = car.id
   car.owner = player.id
@@ -142,7 +162,7 @@ test('players, their occupied vehicles and drones draw out to 190 meters', () =>
 
 test('the net rocket stays visible beyond 95 m and leaves a fading path around turns', () => {
   const rocket = body(1, 'rocket', 0, 3, -120, 0.32, 0.32, 0.32, NET_ROCKET)
-  const s = { bodies: new Map([[rocket.id, rocket]]), removed: new Map<number, number>(), craters: [] }
+  const s = { bodies: new Map([[rocket.id, rocket]]), removed: new Map<number, number>(), earth: new Earth() }
   assert.ok(drawDistance(s, rocket) > 190)
   const trail = new NetTrail()
   const eye = new Vector3()
@@ -244,12 +264,12 @@ test('night eyes, snow, and daylight restore independently when powers overlap',
   const actor = new Group()
   const draw = person(actor, npc)
   weather.draw(scene, sun, npc, true, true, 0.03)
-  draw(0.03, npc, [], true)
+  draw(0.03, npc, new Earth(), true)
   const eyes = actor.children[1].children.at(-1)!
   assert.ok(eyes.visible && weather.snow?.visible)
   assert.ok(sun.intensity < day[0])
   weather.draw(scene, sun, npc, false, true, 0.03)
-  draw(0.03, npc, [], false)
+  draw(0.03, npc, new Earth(), false)
   assert.ok(!eyes.visible && weather.snow?.visible)
   weather.draw(scene, sun, npc, false, false, 0.03)
   assert.ok(!weather.snow?.visible)
@@ -260,7 +280,7 @@ test('Nightmare pedestrians reach out with both arms and have a hunched torso', 
   const npc = body(1, 'npc', 0, 1, 0, 0.68, 1.74, 0.68)
   npc.aggressor = 2
   const actor = new Group()
-  person(actor, npc, true)(0.03, npc, [], true)
+  person(actor, npc, true)(0.03, npc, new Earth(), true)
   assert.ok(actor.children[0].rotation.x < 0)
   assert.ok(actor.children[2].rotation.x > 1 && actor.children[4].rotation.x > 1)
   assert.ok(actor.children[1].children.at(-1)!.visible)
@@ -312,7 +332,7 @@ test('laser eyes light up on the player and project two parallel map-length beam
   const p = s.bodies.get(s.join('Shooter'))!
   const actor = new Group()
   const draw = person(actor, p)
-  draw(0.03, p, [], false, false, true)
+  draw(0.03, p, new Earth(), false, false, true)
   assert.ok(actor.children[1].children.at(-1)!.visible)
   assert.ok(!actor.children[6].visible)
   const beam = { direction: { x: 0, y: 0, z: -1 }, until: 1200 }
@@ -327,7 +347,7 @@ test('laser eyes light up on the player and project two parallel map-length beam
   }
   models.draw(scene, s, p, 0.03, beam.until)
   assert.ok(scene.children.every((m) => !m.visible))
-  draw(0.03, p, [])
+  draw(0.03, p, new Earth())
   assert.ok(!actor.children[1].children.at(-1)!.visible)
   assert.ok(actor.children[6].visible)
 })
@@ -338,13 +358,37 @@ test('the capture net hides the weapon through the fall and countdown, then rele
   const draw = person(actor, p)
   const weapon = actor.children[6]
   p.netUntil = 0
-  draw(0.03, p, [])
+  draw(0.03, p, new Earth())
   const net = actor.children.at(-1)!
   assert.ok(net instanceof Mesh && net.visible && !weapon.visible)
   p.netUntil = 11000
-  draw(0.03, p, [])
+  draw(0.03, p, new Earth())
   assert.ok(net.visible && !weapon.visible)
   p.netUntil = undefined
-  draw(0.03, p, [])
+  draw(0.03, p, new Earth())
   assert.ok(!net.visible && weapon.visible)
+})
+
+test('a broken track section hides both rails and preserves its neighbours until repair', () => {
+  const scene = new Scene()
+  const update = rail(scene)
+  const s = new Simulation(1000)
+  const distance = sectionLength * 1.5
+  function visible(d: number, side: number) {
+    const p = railPose(d)
+    const ray = new Raycaster(new Vector3(p.x, 2, p.z + side * railOffset), new Vector3(0, -1, 0))
+    return ray.intersectObjects(scene.children).length > 0
+  }
+  assert.ok(visible(distance, 1))
+  s.explode(railPose(distance), 1, 0)
+  update(s.earth.transit)
+  for (const side of [-1, 1]) {
+    assert.ok(!visible(distance, side))
+    assert.ok(visible(distance - sectionLength, side))
+    assert.ok(visible(distance + sectionLength, side))
+  }
+  s.now += 60000
+  s.restore()
+  update(s.earth.transit)
+  assert.ok(visible(distance, -1))
 })

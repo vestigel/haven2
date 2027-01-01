@@ -1,7 +1,18 @@
 import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
-import { onStairs, onTrack } from './subway.ts'
-import { wadingFloor, nearScenery, bounds, nearby, roofHatches, surface, wedges, stairSteps } from './map.ts'
+import { inTunnel, onStairs, onTrack, tunnel } from './subway.ts'
+import {
+  bridgeBottom,
+  intactBridge,
+  wadingFloor,
+  nearScenery,
+  bounds,
+  nearby,
+  roofHatches,
+  surface,
+  wedges,
+  stairSteps,
+} from './map.ts'
 import {
   ballHolding,
   crushed,
@@ -109,7 +120,7 @@ export function wheelHeight(b: Body, s: SceneState) {
     r = forward(b.yaw + Math.PI / 2)
   function wheel(u: number, v: number, mask: number) {
     return (
-      surface(b.x + f.x * u + r.x * v, b.z + f.z * u + r.z * v, s.craters, b.y) -
+      surface(b.x + f.x * u + r.x * v, b.z + f.z * u + r.z * v, s.earth, b.y) -
       (b.tires & mask && !crushed(b) ? 0.15 : 0)
     )
   }
@@ -177,6 +188,48 @@ function rampFaces(
     }
   }
 }
+// A column can have multiple floors. Sample at the previous center height
+// for the whole substep, so jumping into a ceiling cannot select the street.
+function tunnelContact(b: Body, s: SceneState, previous: { x: number; y: number; z: number }, was: boolean) {
+  const earth = s.earth
+  const feet = previous.y - b.h / 2
+  if (!earth.columns.size || feet > 0 || (previous.y < tunnel.ceiling && inTunnel(previous.x, previous.z)))
+    return
+  if (!earth.passage(previous.x, previous.z, previous.y) && !earth.passage(b.x, b.z, previous.y)) return
+  const bomb = b.kind === 'bomb'
+  const car = isVehicle(b)
+  const shape = hitbox(b)
+  const dx = shape.w / 2 - 0.001,
+    dz = shape.d / 2 - 0.001
+  function space(x: number, z: number) {
+    let floor = -Infinity,
+      ceiling = Infinity
+    for (let u = Math.floor((x - dx) / 2) * 2 + 1; u < x + dx + 1; u += 2)
+      for (let v = Math.floor((z - dz) / 2) * 2 + 1; v < z + dz + 1; v += 2) {
+        floor = Math.max(floor, surface(u, v, earth, previous.y))
+        const gap = earth.passage(u, v, previous.y)
+        if (gap) ceiling = Math.min(ceiling, gap.ceiling)
+        if (previous.y < bridgeBottom && intactBridge(u, v, earth)) ceiling = Math.min(ceiling, bridgeBottom)
+      }
+    const step = bomb ? 0 : was ? 1.05 : 0.15
+    const blocked = floor > feet + step || ceiling < Math.max(floor, feet) + b.h - 0.001
+    return { floor, ceiling, blocked }
+  }
+  // Resolve axes independently to allow sliding along a wall. Closing the
+  // gap horizontally must also leave room for the head after a step up.
+  if (b.x !== previous.x && space(b.x, previous.z).blocked) {
+    b.x = previous.x
+    b.vx *= car ? -0.28 : 0
+    if (bomb) stick(b)
+  }
+  if (b.z !== previous.z && space(b.x, b.z).blocked) {
+    b.z = previous.z
+    b.vz *= car ? -0.28 : 0
+    if (bomb) stick(b)
+  }
+  return space(b.x, b.z)
+}
+
 const strides: Partial<Record<Body['kind'], number>> = {
   car: 1.6,
   tank: 1.6,
@@ -224,11 +277,20 @@ function integrateSlice(
   }
   rampFaces(b, previous, onImpact)
   if (projectile && followBomb(b, s)) return false
+  const space = tunnelContact(b, s, previous, was)
+  if (projectile && followBomb(b, s)) return false
   b.vy -= GRAVITY * dt
   b.y += b.vy * dt
+  if (space && b.y + b.h / 2 > space.ceiling) {
+    b.y = space.ceiling - b.h / 2
+    b.vy = Math.min(0, b.vy)
+    if (projectile) {
+      stick(b)
+      return false
+    }
+  }
   const wheels = car ? wheelHeight(b, s) : undefined
-  let floor = wheels?.height ?? surface(b.x, b.z, s.craters, b.y)
-  if (b.kind === 'player' || b.kind === 'npc') floor = wadingFloor(b.x, b.z, s.craters, floor)
+  let floor = wheels?.height ?? space?.floor ?? surface(b.x, b.z, s.earth, b.y)
   if (floor > base + 1.1 && was && !(car && velocity(b) * dt > 1)) {
     b.x = previous.x
     b.z = previous.z
@@ -236,16 +298,22 @@ function integrateSlice(
     b.vz *= -0.1
     floor = base
   }
+  if (b.kind === 'player' || b.kind === 'npc') {
+    const water = wadingFloor(b.x, b.z, s.earth, floor, b.h)
+    floor = Math.min(water, (space?.ceiling ?? Infinity) - b.h)
+  }
   if (projectile) {
     const r = b.w / 2
     if (s.rising) for (const box of s.rising.values()) if (stickFace(b, box)) return false
     for (const p of nearby(b.x, b.z, r, b.y, b.h / 2)) {
       if (s.removed.has(p.id)) continue
       if (p.kind === 'stairs') {
-        for (const tread of stairSteps(p)) if (stickFace(b, tread, p.id)) return false
-      } else if (stickFace(b, p, p.id)) return false
+        for (const tread of stairSteps(p)) if (stickFace(b, tread, { part: p.id })) return false
+      } else if (stickFace(b, p, { part: p.id })) return false
     }
-    for (const wall of nearScenery(b.x, b.z, r)) if (stickFace(b, wall)) return false
+    for (const hit of s.earth.transit.targets(b.x, b.z, r))
+      if (stickFace(b, hit, { transit: hit.id })) return false
+    for (const wall of nearScenery(b.x, b.z, r, s.earth)) if (stickFace(b, wall)) return false
     const owner = s.bodies.get(b.owner)
     for (const host of s.bodies.values()) {
       if (
@@ -298,7 +366,7 @@ function integrateSlice(
     if (b[v] * sign < 0) b[v] *= car ? -0.32 : 0
   }
   const reach = Math.max(shape.w, shape.d) / 2 + 0.2
-  for (const wall of nearScenery(b.x, b.z, reach)) collide(wall, -1)
+  for (const wall of nearScenery(b.x, b.z, reach, s.earth)) collide(wall, -1)
   if (s.rising) for (const box of s.rising.values()) collide(box, -1)
   if (s.covers) for (const id of s.covers) collide(roofHatches[id], -1)
   let stepDown =

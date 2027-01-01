@@ -126,7 +126,7 @@ export function aimBall(sim: Simulation, ball: Body, p: Body, dt: number) {
   Object.assign(ball, add(origin, front, reach))
   contain(ball)
   ball.y = Math.max(
-    surface(ball.x, ball.z, sim.craters, p.y) + radius + 0.35,
+    surface(ball.x, ball.z, sim.earth, p.y) + radius + 0.35,
     origin.y + reach * Math.sin(p.pitch),
   )
   ball.yaw = p.yaw
@@ -178,6 +178,8 @@ export function releaseBall(sim: Simulation, ball: Body, launch: boolean) {
 
 function impact(sim: Simulation, ball: Body, contacts?: readonly Body[]) {
   const r = ball.w / 2
+  for (const hit of sim.earth.transit.targets(ball.x, ball.z, r))
+    if (touchesSphere(ball, hit)) sim.breakTransit(hit, ball.owner)
   for (const part of nearby(ball.x, ball.z, r, ball.y, r)) {
     if (sim.removed.has(part.id) || !touchesSphere(ball, part)) continue
     attach(ball, pullPart(sim, part, ball.owner))
@@ -213,7 +215,7 @@ export function rollBall(sim: Simulation, ball: Body, dt: number, contacts?: rea
     ball.x += ball.vx * slice
     ball.z += ball.vz * slice
     const r = ball.w / 2
-    const floor = surface(ball.x, ball.z, sim.craters, ball.y) + r
+    const floor = surface(ball.x, ball.z, sim.earth, ball.y) + r
     ball.vy -= 19 * slice
     ball.y += ball.vy * slice
     ball.grounded = ball.y <= floor || (ball.grounded && ball.y - floor < 0.5)

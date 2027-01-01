@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation } from '../src/shared/simulation.ts'
@@ -18,7 +19,7 @@ import { shoot } from '../src/shared/weapons.ts'
 import { position } from '../src/shared/math.ts'
 import { Encoder, decode } from '../src/shared/wire.ts'
 
-const empty = (): SceneState => ({ bodies: new Map(), craters: [], removed: new Map() })
+const empty = (): SceneState => ({ bodies: new Map(), earth: new Earth(), removed: new Map() })
 
 test('stalled traffic backs up, passes on the free side and returns to the lane', () => {
   for (const blocked of [-1, 1]) {

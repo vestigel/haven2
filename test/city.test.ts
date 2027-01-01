@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Simulation, usable } from '../src/shared/simulation.ts'
@@ -62,7 +63,7 @@ test('the city retains its bounds and stable panel IDs', () => {
   assert.ok(buildings.some((b) => b.z < -300))
   for (const b of buildings) {
     for (const x of [b.x - b.w / 2, b.x + b.w / 2])
-      for (const z of [b.z - b.d / 2, b.z + b.d / 2]) assert.equal(surface(x, z, [], 1), b.base)
+      for (const z of [b.z - b.d / 2, b.z + b.d / 2]) assert.equal(surface(x, z, new Earth(), 1), b.base)
   }
   assert.equal(parts[6807].building, 34)
   assert.ok(buildings.filter((b) => b.x < -159).length >= 17)
@@ -101,7 +102,7 @@ test('train weaves through both banks with clearance even over the subway', () =
     const next = railPose(d + 0.5)
     assert.ok(Math.abs(next.y - r.y) < 0.31)
     assert.ok(Math.cos(next.yaw - r.yaw) > 0.999)
-    if (r.y === 0 && ground(r.x, r.z, [], true) < -10) crossing = true
+    if (r.y === 0 && ground(r.x, r.z, undefined, true) < -10) crossing = true
     Object.assign(train, r, { y: r.y + 2 })
     const box = hitbox(train)
     for (const p of nearby(r.x, r.z, 7, box.y, 2)) assert.ok(!overlap(p, box), 'track blocked by ' + p.id)
@@ -125,16 +126,17 @@ test('water passes under dry bridge decks, floods connected cuts, and drains beh
   }
   const x = -390,
     z = 2 * Math.round(riverCenter(x) / 2)
-  const pit = { x, y: 0, z: z + 46, radius: 14, until: 50000 }
-  const channel = { ...pit, z: z + 25, radius: 23 }
-  const level = (cuts: (typeof pit)[]) => wadingFloor(x, pit.z, cuts, terrainHeight(x, pit.z, cuts))
-  const isolated = level([pit])
-  assert.ok(isolated < riverLevel - 1)
-  const cuts = [pit, channel]
-  assert.equal(level(cuts), riverLevel - 1)
-  cuts.pop()
-  assert.equal(level(cuts), isolated)
-  assert.equal(wadingFloor(-162, -46, [], line.bed), line.bed)
+  const s = new Simulation(1000)
+  const pit = { x, y: 0, z: z + 46 }
+  const level = () => wadingFloor(x, pit.z, s.earth, terrainHeight(x, pit.z, s.earth))
+  s.dig(pit, 14, 0)
+  assert.ok(level() < riverLevel - 1)
+  s.dig({ x, y: 0, z: z + 25 }, 23, 0)
+  assert.equal(level(), riverLevel - 1)
+  s.now = s.earthRiseAt
+  s.restore()
+  assert.equal(level(), 0)
+  assert.equal(wadingFloor(-162, -46, new Earth(), line.bed), line.bed)
 })
 
 test('a hillside lot levels the footprint and access paths at the center elevation', () => {
@@ -204,8 +206,8 @@ test('train stops below the grid, waits for riders and departs after reload', ()
     assert.ok(b.x - b.d / 2 > station.west && b.x + b.d / 2 < station.east)
   }
   for (const x of streets.filter((x) => x > station.west && x < tunnel.east)) {
-    assert.equal(surface(x, line.z, [], 1), 0)
-    assert.ok(surface(x, line.z, [], engine.y) <= -11)
+    assert.equal(surface(x, line.z, new Earth(), 1), 0)
+    assert.ok(surface(x, line.z, new Earth(), engine.y) <= -11)
   }
   Object.assign(p, { x: engine.x, z: engine.z, y: 0.94 })
   assert.notEqual(usable(s, p)?.kind, 'train')
@@ -230,7 +232,7 @@ test('train stops below the grid, waits for riders and departs after reload', ()
   reload.step(STEP, s.stationUntil + 1000)
   assert.ok(reload.distance > stationDistance)
   s.explode({ x: engine.x, y: line.bed + 1, z: line.z }, 8, p.id)
-  assert.equal(s.craters.length, 0)
+  assert.equal(s.earth.columns.size, 0)
 })
 
 test('cars can follow the curved subway both ways and pass under the surface crossing', () => {
@@ -333,7 +335,7 @@ test('bombs ride a moving train through bends, replicate and detonate at the new
   assert.equal(b.target, train.id)
   const offset = dist(b, train)
   const encoder = new Encoder()
-  const view: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const view: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   decode(view, encoder.snapshot(s, true))
   ticks(194)
   assert.ok(Math.abs(offset - dist(b, train)) < 0.01)

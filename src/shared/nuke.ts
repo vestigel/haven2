@@ -109,7 +109,7 @@ export function levelBuildings(s: Simulation, at: Point, owner: number) {
       s.fx('debris', { x: b.x, y: b.base, z: b.z }, 2, undefined, 'collapse')
       s.clouds.push({
         x: b.x,
-        y: ground(b.x, b.z, s.craters),
+        y: ground(b.x, b.z, s.earth),
         z: b.z,
         radius: Math.hypot(b.w, b.d) / 2 + 3,
         height: b.floors * storey + 3,

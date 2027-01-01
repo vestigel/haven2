@@ -117,7 +117,7 @@ export function riverDepth(x: number, z: number) {
 export const bridges = [-371, -212, 0, -412, -53].map((x, i) => {
   const rail = i >= 3
   const z = Math.round(riverCenter(x))
-  return { x, z, w: rail ? 7 : 23, d: 52, rail }
+  return { id: -2 - i, x, z, w: rail ? 7 : 23, d: 52, rail }
 })
 export function bridgeAt(x: number, z: number) {
   if (z > -255 || z < -346) return

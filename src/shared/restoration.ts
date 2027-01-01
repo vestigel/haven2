@@ -1,9 +1,10 @@
+import { bridgeBottom, stationId, undermined } from './transit.ts'
+import { EARTH_RISE_MS, Earth } from './earth.ts'
 import { stick } from './bombs.ts'
 import {
+  bridgeAt,
   buildingParts,
   buildings,
-  craterDepth,
-  fillCraters,
   ladders,
   leveled,
   parts,
@@ -15,22 +16,18 @@ import {
 import { clamp, mix, type Box, type Point } from './math.ts'
 import { wheelHeight } from './physics.ts'
 import type { Simulation } from './simulation.ts'
-import { hitbox, isVehicle, RESET, type Body } from './state.ts'
-import { inTunnel, tunnel } from './subway.ts'
+import { hitbox, isVehicle, type Body } from './state.ts'
+import { inStation, inTunnel, onStairs, tunnel } from './subway.ts'
 
-// Start below any excavation in the footprint, including overlapping blasts.
+// Sample exposed ground once per repair. A later blast or an earth rise
+// must not restart a building that is already carrying passengers.
 function startingHeight(id: number, sim: Simulation, until: number) {
+  const start = sim.riseStarts.get(id)
+  if (start?.until === until) return start.height
   const b = buildings[id]
-  let depth = 0
-  for (let i = sim.craters.length - 1; i >= 0; i--) {
-    const c = sim.craters[i]
-    // A fresh blast must never drive an emerging building back down.
-    if (c.until - RESET > until - RESTORE_MS) continue
-    const dx = Math.max(0, Math.abs(c.x - b.x) - b.w / 2)
-    const dz = Math.max(0, Math.abs(c.z - b.z) - b.d / 2)
-    depth += craterDepth(c, dx, dz, b.base - b.bottom - depth)
-  }
-  return b.base - depth
+  const height = sim.earth.lowest(b.x, b.z, b.w, b.d, b.base)
+  sim.riseStarts.set(id, { height, until })
+  return height
 }
 
 // Passengers, held pieces and attached bombs follow their own hosts.
@@ -63,6 +60,7 @@ function lift(bodies: Body[], height: (b: Body) => number, structure = false) {
 }
 
 function liftPickups(sim: Simulation, floor: (p: Point) => number) {
+  for (const drop of sim.drops) drop.y = Math.max(drop.y, floor(drop) + 1)
   for (const token of [sim.marshalDrop, sim.marshalNuke, sim.nuke])
     if (token && !token.target) token.y = Math.max(token.y, floor(token) + 1)
 }
@@ -80,21 +78,54 @@ function liftOnto(sim: Simulation, box: Box) {
   lift(bodies, () => top, true)
 }
 
-function restoreCraters(sim: Simulation) {
-  const old = sim.craters
-  sim.craters = fillCraters(old, sim.now)
-  if (old !== sim.craters) {
-    // Include the last tick, when stationary bodies may already be asleep,
-    // and wall-clock jumps that would exceed the solver's step height.
-    const filling = old.filter((c) => c.until - sim.now <= RESTORE_MS)
-    const bodies: Body[] = []
-    for (const b of sim.bodies.values()) {
-      if (!independent(b)) continue
-      const reach = isVehicle(b) ? 1.6 : 0
-      if (filling.some((c) => Math.hypot(b.x - c.x, b.z - c.z) < c.radius + reach)) bodies.push(b)
+function riseEarth(sim: Simulation) {
+  if (sim.now < sim.earthRiseAt) return
+  // Keep the same phase after an empty room sleeps through multiple cycles.
+  sim.earthRiseAt += (1 + Math.floor((sim.now - sim.earthRiseAt) / EARTH_RISE_MS)) * EARTH_RISE_MS
+  const old = sim.earth
+  if (!old.columns.size) return
+  // Check for actual soil overhead before closing any passage. Subway riders,
+  // players in open shafts and people under buildings or bridges are safe.
+  for (const b of sim.bodies.values())
+    if ((b.kind === 'player' || b.kind === 'npc' || b.kind === 'boss') && b.hp && old.covered(b))
+      sim.hurt(b, b.hp, 0, 'earth')
+
+  sim.earth = new Earth()
+  sim.earth.transit = old.transit
+  const bodies: Body[] = []
+  for (const b of sim.bodies.values()) {
+    if (!independent(b)) continue
+    if (old.passage(b.x, b.z, b.y) || (isVehicle(b) && old.lowest(b.x, b.z, 3.2, 3.2, 0) < 0)) bodies.push(b)
+  }
+  lift(bodies, (b) => (isVehicle(b) ? wheelHeight(b, sim).height : surface(b.x, b.z, sim.earth, b.y)))
+  liftPickups(sim, (p) => surface(p.x, p.z, sim.earth, p.y))
+}
+
+function restoreTransit(sim: Simulation) {
+  const { transit } = sim.earth
+  for (const [id, damage] of transit.broken) {
+    if (damage.until > sim.now) continue
+    // A repaired rail needs ballast. Wait for the shared refill if the
+    // street under that section is still missing.
+    if (id >= 0 && undermined(id, sim.earth)) {
+      damage.until = sim.earthRiseAt
+      continue
     }
-    lift(bodies, (b) => (isVehicle(b) ? wheelHeight(b, sim).height : surface(b.x, b.z, sim.craters, b.y)))
-    liftPickups(sim, (p) => surface(p.x, p.z, sim.craters, p.y))
+    transit.broken.delete(id)
+    transit.revision++
+    if (id >= 0) continue
+    // Only lift occupants of the new platform, stairs or deck itself.
+    // Swimmers below the deck and traffic above the station stay put.
+    function floor(p: Point, height: number) {
+      if (id === stationId) {
+        if (onStairs(p.x, p.z) || (p.y < tunnel.ceiling && inStation(p.x, p.z)))
+          return surface(p.x, p.z, sim.earth, p.y)
+      } else if (bridgeAt(p.x, p.z)?.id === id && p.y + height / 2 > bridgeBottom) return 0
+      return -Infinity
+    }
+    const bodies = [...sim.bodies.values()].filter((b) => independent(b) && floor(b, b.h) > -Infinity)
+    lift(bodies, (b) => floor(b, b.h), true)
+    liftPickups(sim, (p) => floor(p, 0))
   }
 }
 
@@ -114,7 +145,8 @@ function occupiedHatch(sim: Simulation, id: number) {
 }
 
 export function restoreTerrain(sim: Simulation) {
-  restoreCraters(sim)
+  riseEarth(sim)
+  restoreTransit(sim)
   if (sim.covers.length)
     sim.covers = sim.covers.filter(
       (id) => occupiedHatch(sim, id) && !buildingParts[id].some((p) => sim.removed.has(p.id)),
@@ -145,12 +177,13 @@ export function restoreTerrain(sim: Simulation) {
     liftOnto(sim, box)
     if (!remaining && occupiedHatch(sim, id)) sim.covers.push(id)
   }
+  for (const id of sim.riseStarts.keys()) if (!sim.rising.has(id)) sim.riseStarts.delete(id)
   if (!expired) return
   for (const [id, time] of sim.removed)
     if (time <= sim.now) {
       const part = parts[id]
-      // A standing building can also regain individual tiles over a crater.
-      if (sim.craters.length && part.kind === 'floor' && !part.level && !repairs.has(part.building))
+      // A standing building can also regain individual tiles over an excavation.
+      if (sim.earth.columns.size && part.kind === 'floor' && !part.level && !repairs.has(part.building))
         liftOnto(sim, part)
       sim.removed.delete(id)
       sim.destroyed.delete(part.building)

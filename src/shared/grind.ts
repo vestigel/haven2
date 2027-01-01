@@ -1,3 +1,4 @@
+import type { Transit } from './transit.ts'
 import { panelPose, strikeTime, sweptBox } from './fall.ts'
 import { landGrapple } from './grapple.ts'
 import { loop, nearby, parts, railHeight, railOffset, railPose, railSamples } from './map.ts'
@@ -8,7 +9,7 @@ import { ballHolding, GRIND_SPEED, hitbox, type Body } from './state.ts'
 
 // Shared by the hand prompt and the server. A normal jump peaks about two
 // metres above the bed. Check feet against the rail, including below the city.
-export function grindTarget(p: Body): Body['grind'] {
+export function grindTarget(p: Body, transit?: Transit): Body['grind'] {
   if (!p.hp || p.ride || p.ladder || p.held || p.grind) return
   let nearest = -1,
     best = 2 ** 2
@@ -25,6 +26,7 @@ export function grindTarget(p: Body): Body['grind'] {
   // Project along the tangent to avoid snapping a half-metre back on entry.
   const r = railSamples[nearest]
   const distance = nearest + (p.x - r.x) * Math.sin(r.yaw) - (p.z - r.z) * Math.cos(r.yaw)
+  if (transit?.gap(distance)) return
   const pose = railPose(distance)
   const across = (p.x - pose.x) * Math.cos(pose.yaw) + (p.z - pose.z) * Math.sin(pose.yaw)
   const feet = p.y - p.h / 2 - pose.y
@@ -33,9 +35,13 @@ export function grindTarget(p: Body): Body['grind'] {
   return { distance, direction, side: across < -0.01 ? -1 : 1 }
 }
 
-export function grind(p: Body, dt: number) {
+export function grind(p: Body, dt: number, transit: Transit) {
   const g = p.grind!
   const speed = GRIND_SPEED * g.direction
+  if (transit.gap(g.distance, g.distance + speed * dt)) {
+    p.grind = undefined
+    return
+  }
   g.distance = (g.distance + speed * dt + loop) % loop
   const r = railPose(g.distance)
   const offset = g.side * railOffset

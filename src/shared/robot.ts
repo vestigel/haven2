@@ -25,7 +25,7 @@ function destination(s: Simulation) {
 }
 
 function landingFloor(s: Simulation, at: Point) {
-  let floor = surface(at.x, at.z, s.craters, 0)
+  let floor = surface(at.x, at.z, s.earth, 0)
   for (const part of nearby(at.x, at.z, 0))
     if (part.building >= 0 && !s.removed.has(part.id)) floor = Math.max(floor, part.y + part.h / 2)
   return floor
@@ -58,7 +58,7 @@ function stomp(s: Simulation, b: Body, dt: number, owner: number) {
   // Only surfaces under the feet can support the robot. Punch through every
   // higher storey in its path and let the normal support solver handle the rest.
   const feet = b.y - height / 2
-  let floor = surface(b.x, b.z, s.craters, 0)
+  let floor = surface(b.x, b.z, s.earth, 0)
   for (const part of nearby(b.x, b.z, radius, b.y, height / 2 + 0.1)) {
     if (s.removed.has(part.id)) continue
     const top = part.y + part.h / 2
@@ -96,13 +96,10 @@ export function fireLasers(s: Simulation, robot: Body, aim: Point, owner: number
       return true
     }
     const middle = add(eye, beam, 0.5)
-    for (const part of nearby(
-      middle.x,
-      middle.z,
-      Math.max(Math.abs(beam.x), Math.abs(beam.z)) / 2,
-      middle.y,
-      Math.abs(beam.y) / 2,
-    ))
+    const reach = Math.max(Math.abs(beam.x), Math.abs(beam.z)) / 2
+    for (const hit of s.earth.transit.targets(middle.x, middle.z, reach))
+      if (strike(hit)) s.breakTransit(hit, owner)
+    for (const part of nearby(middle.x, middle.z, reach, middle.y, Math.abs(beam.y) / 2))
       if (!s.removed.has(part.id) && strike(part)) s.breakPart(part, 'blast', owner)
     for (const [id, drop] of s.falling)
       if (strike(panelPose(parts[id], drop, s.toppling.get(id)))) s.stopFall(id)
@@ -182,7 +179,7 @@ function pursue(s: Simulation, power: Power, robot: Robot, b: Body, dt: number) 
   // Lock the pass before firing so a moving player can dodge it.
   robot.lock ??= position(target)
   const aim = add(robot.lock, forward(facing(b, robot.lock) + Math.PI / 2), (sweep / 1500 - 0.5) * 24)
-  const floor = surface(aim.x, aim.z, s.craters, aim.y)
+  const floor = surface(aim.x, aim.z, s.earth, aim.y)
   if (aim.y < floor + 2) aim.y = floor + 0.12
   b.yaw = facing(b, aim)
   robot.aim = aim

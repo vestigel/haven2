@@ -38,7 +38,7 @@ export function pedestrianSpawn(s: SceneState, id: number, previous?: Body) {
     const px = x + dx * offset,
       pz = z + dz * offset
     if (previous && Math.hypot(previous.x - px, previous.z - pz) < 35) continue
-    if (s.craters.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + reach + clearance)) continue
+    if (s.earth.lowest(x, z, 2 * (reach + clearance), 2 * (reach + clearance), 0) < 0) continue
     // A pursuit can take a walker far from their reserved sidewalk.
     if (walkers.some((b) => Math.hypot(b.x - px, b.z - pz) < 5)) continue
     const n = body(id, 'npc', px, ground(px, pz) + 0.87, pz, 0.68, 1.74, 0.68, previous?.style ?? index % 7)

@@ -83,7 +83,7 @@ export function scareTraffic(s: SceneState, from: Point, to: Point) {
 }
 
 function obstacles(car: Body, s: SceneState) {
-  const boxes: Box[] = nearScenery(car.x, car.z, 16)
+  const boxes: Box[] = nearScenery(car.x, car.z, 16, s.earth)
   for (const part of nearby(car.x, car.z, 16, car.y, 0.6)) if (!s.removed.has(part.id)) boxes.push(part)
   for (const r of wedges) boxes.push({ ...r, y: r.base + r.height / 2, h: r.height })
   for (const b of s.bodies.values()) {

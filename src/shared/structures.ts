@@ -335,7 +335,7 @@ export function dropPanels(sim: Simulation, dt: number) {
     })
     if (!sim.falling.has(id)) continue
     const deck = landingDeck(sim, p, before, after)
-    const terrain = ground(after.x, after.z, sim.craters)
+    const terrain = ground(after.x, after.z, sim.earth)
     const base = deck ? Math.max(terrain, deck.y + deck.h / 2) : terrain
     if (bottom > base) {
       sim.falling.set(id, next)
@@ -377,7 +377,7 @@ export function ladderTop(s: SceneState, id: number) {
   const box = s.rising?.get(id)
   if (!box) return l.anchors.some((anchor) => s.removed.has(anchor)) ? undefined : l.top
   const top = box.y + box.h / 2
-  if (top > ground(l.x, l.z, s.craters) + 0.55) return top
+  if (top > ground(l.x, l.z, s.earth) + 0.55) return top
 }
 
 export function ladderNear(s: SceneState, p: Body) {
@@ -388,7 +388,7 @@ export function ladderNear(s: SceneState, p: Body) {
     if (top === undefined) return false
     const feet = p.y - p.h / 2
     return (
-      Math.abs(feet - top) < 0.5 || (p.x > l.x - 0.55 && Math.abs(feet - ground(l.x, l.z, s.craters)) < 0.55)
+      Math.abs(feet - top) < 0.5 || (p.x > l.x - 0.55 && Math.abs(feet - ground(l.x, l.z, s.earth)) < 0.55)
     )
   })
   return index + 1
@@ -443,9 +443,9 @@ export function climb(s: SceneState, p: Body, i: Input, dt: number) {
   axis.top = top
   p.grounded = false
   const feet = p.y - p.h / 2
-  if ((feet >= top && speed > 0) || (feet <= ground(l.x, l.z, s.craters) && speed < 0)) {
+  if ((feet >= top && speed > 0) || (feet <= ground(l.x, l.z, s.earth) && speed < 0)) {
     p.x += speed > 0 ? -1.45 : 0.7
-    p.y = (speed > 0 ? top : ground(p.x, p.z, s.craters)) + p.h / 2
+    p.y = (speed > 0 ? top : ground(p.x, p.z, s.earth)) + p.h / 2
     p.ladder = 0
     p.vy = 0
     p.grounded = true

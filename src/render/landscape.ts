@@ -1,3 +1,6 @@
+import { sectionCount, type Transit } from '../shared/transit.ts'
+import { column, north, stride, west, type Earth } from '../shared/earth.ts'
+import { tunnelGeometry } from './tunnels.ts'
 import { cloudSides, cloudTop, skyClouds } from '../shared/sky.ts'
 import * as T from 'three'
 import { subway } from './subway.ts'
@@ -23,7 +26,6 @@ import {
   railAt,
   wedges,
   bounds,
-  type Crater,
 } from '../shared/map.ts'
 import { random, type Point } from '../shared/math.ts'
 import { Model, canvas, instances } from './shapes.ts'
@@ -245,72 +247,23 @@ export function landscape(scene: T.Scene, low: boolean) {
     ].push(a, b, c)
   }
 
-  const depth = new T.BufferAttribute(new Float32Array(pos.count), 1)
-  geometry.setAttribute('excavation', depth)
-  const heights = Float32Array.from({ length: pos.count }, (_, i) => terrainHeight(pos.getX(i), pos.getZ(i)))
-  let old: Crater[] = []
-  for (let i = 0; i < pos.count; i++) pos.setY(i, heights[i])
+  for (let i = 0; i < pos.count; i++) pos.setY(i, terrainHeight(pos.getX(i), pos.getZ(i)))
   geometry.computeVertexNormals()
   const updateRiver = river(scene, geometry)
-  const normals = geometry.getAttribute('normal') as T.BufferAttribute
-  const stride = mapWidth / 2 + 1
-  // A blast changes only the terrain under its footprint. Revisit the old
-  // footprints too, so overlapping craters heal correctly when one expires.
-  function rebuild(craters: Crater[], changed: Crater[]) {
-    const affected = new Set<number>()
-    for (const c of changed) {
-      const x0 = Math.max(0, Math.floor((c.x - bounds.west - c.radius) / 2))
-      const x1 = Math.min(stride - 1, Math.ceil((c.x - bounds.west + c.radius) / 2))
-      const z0 = Math.max(0, Math.floor((c.z - bounds.north - c.radius) / 2))
-      const z1 = Math.min(mapDepth / 2, Math.ceil((c.z - bounds.north + c.radius) / 2))
-      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) affected.add(z * stride + x)
-    }
-    let waterChanged = false
-    for (const i of affected) {
-      const h = terrainHeight(pos.getX(i), pos.getZ(i), craters)
-      if (Math.min(h, pos.getY(i)) < riverLevel) waterChanged = true
-      pos.setY(i, h)
-      // Compare both heights at mesh precision so a healed slope returns to zero.
-      depth.setX(i, Math.max(0, heights[i] - pos.getY(i)))
-    }
-    const normal = new T.Vector3()
-    for (const i of affected) {
-      if (!(i % stride) || i % stride === stride - 1 || i < stride || i >= pos.count - stride) continue
-      normal
-        .set(pos.getY(i - 1) - pos.getY(i + 1), 4, pos.getY(i - stride) - pos.getY(i + stride))
-        .normalize()
-      normals.setXYZ(i, normal.x, normal.y, normal.z)
-    }
-    for (const attr of [pos as T.BufferAttribute, depth, normals]) {
-      for (const i of affected) attr.addUpdateRange(attr.itemSize * i, attr.itemSize)
-      attr.needsUpdate = true
-    }
-    return waterChanged
-  }
   const mat = new T.MeshLambertMaterial({ map })
   const ice = { value: false }
   const gravel = gravelTexture()
-
+  const dirt = new T.MeshLambertMaterial({ map: gravel, vertexColors: true })
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.ice = ice
     shader.uniforms.gravel = { value: gravel }
-    shader.vertexShader =
-      'attribute float excavation; varying float depthDug;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n depthDug=excavation;')
     shader.fragmentShader =
-      'uniform bool ice; uniform sampler2D gravel; varying float depthDug;\n' +
+      'uniform bool ice; uniform sampler2D gravel;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `
    #include <map_fragment>
    vec2 city=vec2(vMapUv.x*${mapWidth}. + ${bounds.west}.,${bounds.south}.-vMapUv.y*${mapDepth}.);
-   // Stones break up the rim, with darker soil towards the bottom.
-   if(depthDug > 0.) {
-     vec3 dirt=texture2D(gravel,city*.245).rgb;
-     float rim=smoothstep(.01,.13,depthDug + (dirt.r-.16)*.22);
-     dirt*=mix(1.08,.42,smoothstep(.05,1.55,depthDug));
-     diffuseColor.rgb=mix(diffuseColor.rgb,dirt,rim);
-   }
    if(ice){
      // The glaze follows the actual terrain, with fine fissures in world space.
      vec2 uv=city*.32;
@@ -323,14 +276,7 @@ export function landscape(scene: T.Scene, low: boolean) {
    }`,
       )
   }
-  const levels: {
-    tile: T.BufferGeometry
-    center: T.Vector3
-    near: T.BufferAttribute
-    far: T.BufferAttribute
-  }[] = []
-  for (const [i, indices] of tiles.entries()) {
-    if (!indices.length) continue
+  const levels = tiles.map((indices, i) => {
     const tile = new T.BufferGeometry()
     tile.attributes = geometry.attributes
     tile.setIndex(indices)
@@ -342,20 +288,79 @@ export function landscape(scene: T.Scene, low: boolean) {
       bounds.north + (row + 0.5) * tileSize,
     )
     tile.boundingSphere = new T.Sphere(center, 55)
-    // Always keep the tiles with tunnel entrances at full detail.
-    if (indices.length === cells * cells * 6 && center.z > -224) {
-      const first = cells * (row * stride + col)
-      levels.push({ tile, center, near: tile.index!, far: distantTile(first, stride) })
-    }
+    const first = cells * (row * (stride + 1) + col)
+    const near = tile.index!
+    const far =
+      indices.length === cells * cells * 6 && center.z > -224 ? distantTile(first, stride + 1) : near
     const mesh = new T.Mesh(tile, mat)
     mesh.receiveShadow = true
     scene.add(mesh)
+    let cut: T.BufferAttribute | undefined
+    let tunnel: T.Mesh | undefined
+    function rebuild(earth: Earth) {
+      const ids: number[] = []
+      for (let j = 0; j < cells; j++)
+        for (let k = 0; k < cells; k++) {
+          const id = (row * cells + j) * stride + col * cells + k
+          if (earth.columns.has(id)) ids.push(id)
+        }
+      if (tunnel) {
+        tunnel.geometry.dispose()
+        scene.remove(tunnel)
+        tunnel = undefined
+      }
+      if (!ids.length) return
+      tunnel = new T.Mesh(tunnelGeometry(earth, ids), dirt)
+      tunnel.receiveShadow = true
+      tunnel.castShadow = true
+      scene.add(tunnel)
+      cut ??= near.clone()
+      let count = 0
+      // The original mesh already omits the subway entrances. Discard
+      // only the street triangles where a passage reaches daylight.
+      for (let j = 0; j < indices.length; j += 3) {
+        const a = indices[j],
+          b = indices[j + 1],
+          c = indices[j + 2]
+        const id = column(
+          Math.min(pos.getX(a), pos.getX(b), pos.getX(c)),
+          Math.min(pos.getZ(a), pos.getZ(b), pos.getZ(c)),
+        )
+        if (earth.openFloor(id) !== undefined) continue
+        cut.setX(count, a)
+        cut.setX(count + 1, b)
+        cut.setX(count + 2, c)
+        count += 3
+      }
+      cut.needsUpdate = true
+      tile.setDrawRange(0, count)
+    }
+    function draw(player: Point, lift: number) {
+      if (tunnel) {
+        tunnel.morphTargetInfluences![0] = lift
+        tile.index = cut!
+        return
+      }
+      tile.setDrawRange(0, Infinity)
+      const distanceSq = (center.x - player.x) ** 2 + (center.z - player.z) ** 2
+      tile.index = distanceSq > (low ? 145 : 210) ** 2 ? far : near
+    }
+    return { rebuild, draw }
+  })
+  // Leave the island interior empty. A continuous ocean plane would slice
+  // through every deep shaft at sea level.
+  const ocean = new T.MeshBasicMaterial({ color: '#28c4cf' })
+  function sea(x: number, z: number, w: number, d: number) {
+    const water = new T.Mesh(new T.PlaneGeometry(w, d), ocean)
+    water.rotation.x = -Math.PI / 2
+    water.position.set(x, -16, z)
+    scene.add(water)
   }
-  const water = new T.Mesh(new T.PlaneGeometry(2600, 2600), new T.MeshBasicMaterial({ color: '#28c4cf' }))
-  water.rotation.x = -Math.PI / 2
-  water.position.set(0, -16, 0)
+  for (const sign of [-1, 1]) {
+    sea((sign < 0 ? bounds.west : bounds.east) + sign * 800, 0, 1600, 3200)
+    sea(bounds.west + mapWidth / 2, (sign < 0 ? bounds.north : bounds.south) + sign * 800, mapWidth, 1600)
+  }
   cliffs(scene)
-  scene.add(water)
   const rng = random(87654),
     waves = new Model()
   for (let i = 0; i < 640; i++) {
@@ -401,32 +406,48 @@ export function landscape(scene: T.Scene, low: boolean) {
       }
     }
   }
-  subway(scene)
+  const updateStation = subway(scene)
   m.mesh(scene, false)
-  rail(scene)
+  const updateRail = rail(scene)
+  let transitRevision = -1
   const clouds = scenery(scene)
-  return (craters: Crater[], player: Point, night = false, winter = false) => {
+  let previous: Earth | undefined
+  return (earth: Earth, player: Point, night = false, winter = false, lift = 0) => {
     ice.value = winter
     clouds.visible = !night
-    water.material.color.setHex(night ? 0x101537 : winter ? 0x92c7e3 : 0x28c4cf)
-    for (const { tile, center, near, far } of levels) {
-      const distanceSq = (center.x - player.x) ** 2 + (center.z - player.z) ** 2
-      const cut = craters.some(
-        (c) =>
-          Math.abs(c.x - center.x) < tileSize / 2 + c.radius &&
-          Math.abs(c.z - center.z) < tileSize / 2 + c.radius,
-      )
-      tile.index = !cut && distanceSq > (low ? 145 : 210) ** 2 ? far : near
+    ocean.color.setHex(night ? 0x101537 : winter ? 0x92c7e3 : 0x28c4cf)
+    const transitChanged = previous?.transit !== earth.transit || transitRevision !== earth.transit.revision
+    if (transitChanged) {
+      transitRevision = earth.transit.revision
+      updateStation(earth.transit.stationOpen)
+      updateRail(earth.transit)
     }
-    const changedTerrain = old.length !== craters.length || craters.some((c, i) => old[i] !== c)
-    let waterChanged = false
-    if (changedTerrain) {
-      const changed = [...old.filter((c) => !craters.includes(c)), ...craters.filter((c) => !old.includes(c))]
-      waterChanged = rebuild(craters, changed)
-      old = craters.slice()
+    const changed = previous !== earth || !!earth.changed.size
+    if (changed) {
+      const dirty = new Set<number>()
+      function mark(id: number) {
+        dirty.add(
+          Math.floor((north(id) - bounds.north) / tileSize) * columns +
+            Math.floor((west(id) - bounds.west) / tileSize),
+        )
+      }
+      if (previous !== earth) {
+        if (previous) for (const id of previous.columns.keys()) mark(id)
+        for (const id of earth.columns.keys()) mark(id)
+      } else {
+        for (const id of earth.changed) {
+          mark(id)
+          for (const side of [id - 1, id + 1, id - stride, id + stride])
+            if (earth.columns.has(side)) mark(side)
+        }
+      }
+      for (const i of dirty) levels[i].rebuild(earth)
+      earth.changed.clear()
+      previous = earth
     }
-    updateRiver(waterChanged, night, winter)
-    return changedTerrain
+    for (const level of levels) level.draw(player, lift)
+    updateRiver(earth, changed, night, winter)
+    return changed || transitChanged
   }
 }
 // Vertical coastal rock faces meet the final terrain vertices exactly. A low,
@@ -487,10 +508,10 @@ function cliffs(scene: T.Scene) {
     }
   }
 }
-function rail(scene: T.Scene) {
+export function rail(scene: T.Scene) {
   // Both ends of every rail share the exact section with their neighbours,
   // including across mesh boundaries and at the closing seam.
-  const count = Math.ceil(loop),
+  const count = sectionCount * 4,
     step = loop / count
   const sections = Array.from({ length: count }, (_, i) => {
     const p = railPose(i * step, step)
@@ -507,6 +528,7 @@ function rail(scene: T.Scene) {
     ])
     return { p, rails }
   })
+  const chunks: ((transit: Transit) => void)[] = []
   for (let start = 0; start < count; start += 60) {
     const track = new Model()
     for (let i = start; i < Math.min(count, start + 60); i++) {
@@ -529,7 +551,31 @@ function rail(scene: T.Scene) {
           track.face(k === 1 ? '#b2b8be' : '#464652', a[k], a[k + 1], b[k + 1], b[k])
       }
     }
-    track.mesh(scene, false)
+    // Keep the intact vertex buffer and one draw call per chunk. A break
+    // removes the matching sleepers and both rails from the index together.
+    const geometry = track.mesh(scene, false).geometry
+    const index = geometry.getIndex()!
+    const intact = index.array.slice()
+    const length = Math.min(count - start, 60) / 4
+    const size = index.count / length
+    let last = 0
+    chunks.push((transit) => {
+      let mask = 0
+      for (let j = 0; j < length; j++) if (transit.missing(start / 4 + j)) mask |= 1 << j
+      if (mask === last) return
+      last = mask
+      let n = 0
+      for (let j = 0; j < length; j++) {
+        if (mask & (1 << j)) continue
+        index.array.set(intact.subarray(j * size, (j + 1) * size), n)
+        n += size
+      }
+      geometry.setDrawRange(0, n)
+      index.needsUpdate = true
+    })
+  }
+  return (transit: Transit) => {
+    for (const update of chunks) update(transit)
   }
 }
 function scenery(scene: T.Scene) {
@@ -590,8 +636,7 @@ function scenery(scene: T.Scene) {
   }
   instances(scene, b, bushes)
   const clouds = new Model()
-  for (const { x, y, z, r, h } of skyClouds)
-    clouds.cyl('#fffafa', x, y, z, r, h, 0, 0, cloudSides, cloudTop)
+  for (const { x, y, z, r, h } of skyClouds) clouds.cyl('#fffafa', x, y, z, r, h, 0, 0, cloudSides, cloudTop)
   const cloudMesh: T.Mesh = clouds.mesh(scene, false)
   cloudMesh.material = new T.MeshBasicMaterial({ color: '#fffdf6', fog: false })
   return cloudMesh

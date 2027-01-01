@@ -54,7 +54,7 @@ export class Controls {
     }
     const aim = (dx: number, dy: number, scale: number) => {
       i.yaw += dx * 0.0021 * scale
-      i.pitch = clamp(i.pitch - dy * 0.0018 * scale, -1.31, 1.2)
+      i.pitch = clamp(i.pitch - dy * 0.0018 * scale, -Math.PI / 2, Math.PI / 2)
       this.look = performance.now()
     }
     const touchScale = () => Math.max(1, window.visualViewport?.scale ?? 1)
@@ -229,7 +229,7 @@ export class Controls {
       dy = down('lookUp') - down('lookDown')
     if (dx || dy) {
       i.yaw += dx * dt * 2.4
-      i.pitch = clamp(i.pitch + dy * dt * 1.7, -1.31, 1.2)
+      i.pitch = clamp(i.pitch + dy * dt * 1.7, -Math.PI / 2, Math.PI / 2)
       this.look = performance.now()
     }
     if (player?.grind && performance.now() - this.look > 650 && !i.fire) {

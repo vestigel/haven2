@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import { cloudPart, cloudTop, skyClouds } from '../src/shared/sky.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -160,7 +161,7 @@ test('aiming down pulls the player off the launch roof and releases above the st
 test('zipline snapshots distinguish a free end from an edge or rail and clear it on weapon switch', () => {
   const { s, p, ticks } = street()
   const encoder = new Encoder()
-  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const scene: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   ticks(5, sky)
   decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, true))))
   const remote = scene.bodies.get(p.id)!
@@ -207,7 +208,7 @@ test('point-blank shots are free and only landing starts the five-second grapple
 test('snapshots follow attachment, loss of the supporting panel and landing', () => {
   const { s, p, ticks } = street()
   const encoder = new Encoder()
-  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const scene: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   function sync(full = false) {
     decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, full))))
     return scene.bodies.get(p.id)!
@@ -244,7 +245,7 @@ test('a cloud rim supports a replicated swing within 60 meters and leaves longer
   assert.equal(hook.part, cloudPart)
   assert.ok(Math.abs(hook.y - top) < 0.01)
   assert.ok(hook.length <= 60 && Number.isFinite(p.vy))
-  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const scene: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   decode(scene, new Encoder().snapshot(s, true))
   assert.equal(edge(scene.bodies.get(p.id)?.hook).part, cloudPart)
 })

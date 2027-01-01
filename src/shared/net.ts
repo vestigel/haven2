@@ -63,11 +63,11 @@ function blocked(s: Simulation, b: Body, end: Point) {
   const r = Math.max(path.w, path.d) / 2
   for (const part of nearby(path.x, path.z, r, path.y, path.h / 2))
     if (!s.removed.has(part.id) && strikeTime(b, to, part) <= 1) return true
-  for (const box of nearScenery(path.x, path.z, r)) if (strikeTime(b, to, box) <= 1) return true
+  for (const box of nearScenery(path.x, path.z, r, s.earth)) if (strikeTime(b, to, box) <= 1) return true
   for (const box of s.rising.values()) if (strikeTime(b, to, box) <= 1) return true
   for (const [id, drop] of s.falling)
     if (strikeTime(b, to, panelPose(parts[id], drop, s.toppling.get(id))) <= 1) return true
-  return end.y - b.h / 2 <= surface(end.x, end.z, s.craters, end.y)
+  return end.y - b.h / 2 <= surface(end.x, end.z, s.earth, end.y)
 }
 
 function capture(s: Simulation, b: Body, target: Body) {

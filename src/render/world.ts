@@ -1,6 +1,6 @@
+import { underwater } from '../shared/earth.ts'
 import * as T from 'three'
-import { tunnel } from '../shared/subway.ts'
-import { ground, mapWidth, mapDepth, parts, type Crater } from '../shared/map.ts'
+import { surface, mapWidth, mapDepth, parts, type Earth } from '../shared/map.ts'
 import { dist, type Point } from '../shared/math.ts'
 import {
   NUKE_BLAST,
@@ -32,7 +32,7 @@ type Actor = {
   aim?: ReturnType<typeof tank>
   mesh: T.Group
   key: string
-  update?: (dt: number, b: Body, craters: Crater[], night: boolean, frozen: boolean, lasers: boolean) => void
+  update?: (dt: number, b: Body, earth: Earth, night: boolean, frozen: boolean, lasers: boolean) => void
 }
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 // Antialiasing is fixed when the context is created. Check a small temporary
@@ -63,6 +63,7 @@ export class World {
   frustum = new T.Frustum()
   projection = new T.Matrix4()
   bounds = new T.Sphere()
+  waterFog = new T.FogExp2(0x1c939c, 0.115)
   weather: Weather
   powers = new PowerModels()
   shadows: T.InstancedMesh
@@ -278,6 +279,7 @@ export class World {
     const night = !!powerOn(s, p.id, 'night')
     const winter = !!powerOn(s, p.id, 'winter')
     this.weather.draw(this.scene, this.sun, this.view.position, night, winter, dt)
+    this.scene.fog = underwater(s.earth, eye) ? this.waterFog : this.weather.fog
     this.powers.draw(this.scene, s, eye, dt, now)
     this.view.rotateZ((Math.random() - 0.5) * this.shake * 0.36)
     this.shake = Math.max(0, this.shake - dt * 0.9)
@@ -293,7 +295,7 @@ export class World {
       shadowMap.needsUpdate = true
     }
     if (this.buildings(s, p)) shadowMap.needsUpdate = true
-    if (this.terrain(s.craters, p, night, winter)) shadowMap.needsUpdate = true
+    if (this.terrain(s.earth, p, night, winter, s.earthLift)) shadowMap.needsUpdate = true
     this.view.updateMatrixWorld()
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
@@ -351,7 +353,7 @@ export class World {
         else a.aim(b.yaw, b.pitch)
       }
       const lasers = b.kind === 'player' && !b.held && !!powerOn(s, b.id, 'eyes')
-      a.update?.(dt, b, s.craters, night, frozen, lasers)
+      a.update?.(dt, b, s.earth, night, frozen, lasers)
       if (b.grind && distance < 60 && this.effects.length < 760) {
         const scatter = () => Math.random() * 3 - 1.5
         this.effects.push({
@@ -376,7 +378,7 @@ export class World {
       if (b.kind === 'rocket' && !isNetRocket(b))
         this.trail(b, { x: b.x - b.vx * 0.09, y: b.y - b.vy * 0.09, z: b.z - b.vz * 0.09 }, '#ff8a23', 0.15)
       if (shadows >= 256 || distance > 100) continue
-      const y = b.grounded ? b.y - b.h / 2 : ground(b.x, b.z, s.craters, b.y < tunnel.ceiling)
+      const y = b.grounded ? b.y - b.h / 2 : surface(b.x, b.z, s.earth, b.y)
       o.position.set(b.x, y + 0.024, b.z)
       o.rotation.y = -b.yaw
       o.scale.set(b.w * 1.47 + 0.28, 1, b.d * 1.27 + 0.27)

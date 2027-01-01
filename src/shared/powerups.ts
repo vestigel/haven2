@@ -44,7 +44,7 @@ function summon(s: Simulation, target: Body) {
       at.z > bounds.south - 1
     )
       continue
-    at.y = surface(at.x, at.z, s.craters, target.y) + 0.87
+    at.y = surface(at.x, at.z, s.earth, target.y) + 0.87
     if (!clear(s, at, 0.55)) continue
     const n = s.create('npc', at.x, at.y, at.z, 0.68, 1.74, 0.68, count % 7)
     n.summonedFor = target.id
@@ -145,8 +145,8 @@ function activate(s: Simulation, kind: PowerKind, owner: Body, target: Body) {
 export function updatePowers(s: Simulation, dt: number) {
   for (let i = s.drops.length - 1; i >= 0; i--) {
     const drop = s.drops[i]
-    // Follow the supporting floor even if the building collapses or a crater opens.
-    let floor = surface(drop.x, drop.z, s.craters, drop.y)
+    // Follow the supporting floor even if the building collapses or the ground gives way.
+    let floor = surface(drop.x, drop.z, s.earth, drop.y)
     for (const part of nearby(drop.x, drop.z, 0)) {
       const top = part.y + part.h / 2
       if (top <= drop.y && !s.removed.has(part.id)) floor = Math.max(floor, top)
@@ -155,7 +155,7 @@ export function updatePowers(s: Simulation, dt: number) {
       if (Math.abs(box.x - drop.x) < box.w / 2 && Math.abs(box.z - drop.z) < box.d / 2)
         floor = Math.max(floor, box.y + box.h / 2)
     // A robot can be brought down halfway across the river.
-    if (drop.kind === 'eyes') floor = wadingFloor(drop.x, drop.z, s.craters, floor)
+    if (drop.kind === 'eyes') floor = wadingFloor(drop.x, drop.z, s.earth, floor)
     drop.y = floor + 1
     for (const owner of s.players()) {
       if (!owner.hp || restrained(s, owner) || dist(owner, drop) > 1.65) continue

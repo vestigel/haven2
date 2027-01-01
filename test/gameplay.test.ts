@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildingParts, buildings, city, ground, railPose, stationDistance } from '../src/shared/map.ts'
@@ -21,7 +22,7 @@ import { dustProfile, obscured } from '../src/render/clouds.ts'
 function room() {
   const s = new Simulation(1000)
   const encoder = new Encoder()
-  const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const scene: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   function sync(full = false) {
     const packet = encoder.snapshot(s, full)
     decode(scene, JSON.parse(JSON.stringify(packet)))

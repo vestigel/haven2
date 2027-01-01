@@ -1,6 +1,6 @@
 import { panelPose } from './fall.ts'
 import { destroyBall } from './gravity.ts'
-import { bounds, ground, mapDepth, mapWidth, nearby, parts, terrainBottom } from './map.ts'
+import { bounds, terrainHeight, mapDepth, mapWidth, nearby, parts, terrainBottom } from './map.ts'
 import { add, forward, rayBox, type Box, type Point } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import { ballHolding, hitbox, type Body, type Power } from './state.ts'
@@ -17,22 +17,20 @@ export function playerEye(p: Body, side: number) {
 }
 
 function dig(s: Simulation, from: Point, dir: Point, owner: number) {
-  // Cut a short trench per pulse. Subsequent pulses follow the newly exposed
-  // surface down, subject to the same bedrock and subway limits as rockets.
+  // Bore along the beam itself, skipping air in previously dug passages.
   let cuts = 0
   for (let t = 0; t < laserRange && cuts < 5; t += 0.5) {
     const at = add(from, dir, t)
     if (at.x < bounds.west || at.x > bounds.east || at.z < bounds.north || at.z > bounds.south) break
     if (at.y < terrainBottom || (at.y > 0 && dir.y >= 0)) break
     if (at.y > 0) continue
-    const floor = ground(at.x, at.z, s.craters)
-    if (at.y > floor || floor <= terrainBottom) continue
-    at.y = floor
-    if (s.dig(at, 4, owner)) {
+    const gap = s.earth.passage(at.x, at.z, at.y)
+    if (at.y > (gap?.floor ?? terrainHeight(at.x, at.z))) continue
+    if (s.dig(at, 3, owner)) {
       if (!cuts) s.fx('hit', at)
       cuts++
-    }
-    t += 2.5
+    } else break
+    t += 1.5
   }
 }
 
@@ -46,6 +44,7 @@ export function fireEyes(s: Simulation, p: Body, power: Power, direction: Point)
   for (let t = 0; t < laserRange; t += 12) {
     const at = add(from, direction, t + 6)
     if (at.y < terrainBottom - 8 && direction.y < 0) break
+    for (const hit of s.earth.transit.targets(at.x, at.z, 6.2)) if (strikes(hit)) s.breakTransit(hit, p.id)
     for (const part of nearby(at.x, at.z, 6.2, at.y, 6.2))
       if (!s.removed.has(part.id) && strikes(part)) s.breakPart(part, 'blast', p.id)
   }

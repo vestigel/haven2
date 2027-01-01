@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { body, camera, type SceneState } from '../src/shared/state.ts'
@@ -8,7 +9,7 @@ import { dist, forward, rayBox } from '../src/shared/math.ts'
 
 function scene() {
   const p = body(1, 'player', -21, 0.94, 9, 0.72, 1.88, 0.72)
-  const s: SceneState = { bodies: new Map([[1, p]]), craters: [], removed: new Map() }
+  const s: SceneState = { bodies: new Map([[1, p]]), earth: new Earth(), removed: new Map() }
   return { p, s }
 }
 

@@ -1,3 +1,4 @@
+import { sectionLength } from '../shared/transit.ts'
 import { entrance } from '../shared/subway.ts'
 import { LAUNCH_PIECES } from '../shared/gravity.ts'
 import { activeNet, netTarget } from '../shared/net.ts'
@@ -5,7 +6,7 @@ import { droneTarget } from '../shared/drones.ts'
 import { grappleTarget } from '../shared/grapple.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
-import { bounds, mapWidth, mapDepth, ramps } from '../shared/map.ts'
+import { bounds, bridges, railAt, mapWidth, mapDepth, ramps } from '../shared/map.ts'
 import { contextPrompt, inLabelRange, powerNotice, showMapMarker } from './context.ts'
 import {
   powerNames,
@@ -211,7 +212,7 @@ export class Hud {
       }
     } else {
       body.innerHTML =
-        '<canvas width="740" height="740"></canvas><p>M · Central Station &nbsp; Dashed rail · Subway<br>Pink · Trampolines &nbsp; Orange · Ramps &nbsp; Gold · Tanks<br>Lime diamond · Comet &nbsp; Cyan diamond · Jetstream</p>'
+        '<canvas width="740" height="740"></canvas><p>M · Central Station &nbsp; Dashed rail · Subway &nbsp; Red breaks · Damage<br>Pink · Trampolines &nbsp; Orange · Ramps &nbsp; Gold · Tanks<br>Lime diamond · Comet &nbsp; Cyan diamond · Jetstream</p>'
       this.nextMap = 0
     }
   }
@@ -233,6 +234,18 @@ export class Hud {
     ctx.fillStyle = '#275160'
     ctx.fillRect(bounds.west - mapDepth, bounds.north - mapDepth, mapWidth + 2 * mapDepth, 3 * mapDepth)
     ctx.drawImage(this.city, bounds.west, bounds.north, mapWidth, mapDepth)
+    const { transit } = s.earth
+    if (transit.broken.size) {
+      ctx.fillStyle = '#f44336'
+      for (const bridge of bridges)
+        if (transit.broken.has(bridge.id))
+          ctx.fillRect(bridge.x - bridge.w / 2, bridge.z - bridge.d / 2, bridge.w, bridge.d)
+      for (const id of transit.broken.keys())
+        if (id >= 0) {
+          const at = railAt((id + 0.5) * sectionLength)
+          ctx.fillRect(at.x - 2, at.z - 2, 4, 4)
+        }
+    }
     ctx.lineWidth = 1.4
     ctx.strokeStyle = '#131f31'
     for (const b of s.bodies.values()) {
@@ -303,7 +316,7 @@ export class Hud {
     ctx.translate(entrance.east, entrance.z)
     ctx.rotate(yaw)
     ctx.scale(1 / zoom, 1 / zoom)
-    ctx.fillStyle = '#00676e'
+    ctx.fillStyle = transit.stationOpen ? '#00676e' : '#b62526'
     ctx.strokeStyle = '#fff9df'
     ctx.lineWidth = 2
     ctx.beginPath()
@@ -314,7 +327,7 @@ export class Hud {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = full ? 'bold 16px sans-serif' : 'bold 20px sans-serif'
-    ctx.fillText('M', 0, 1)
+    ctx.fillText(transit.stationOpen ? 'M' : '×', 0, 1)
     ctx.restore()
     ctx.translate(p.x, p.z)
     ctx.rotate(this.controls.state.yaw)
@@ -399,6 +412,15 @@ export class Hud {
       label('#raid strong', 'Nuke launch in ' + Math.ceil(nuke.remaining / 1000) + '...')
     }
     const roomTime = Date.now() + this.server.clockOffset
+    const timer = $('#earth-rise')
+    timer.hidden = !s.earthRiseAt
+    if (s.earthRiseAt) {
+      const seconds = Math.max(0, Math.ceil((s.earthRiseAt - roomTime) / 1000))
+      label('#earth-rise b', Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'))
+      const covered = s.earth.covered(p)
+      timer.classList.toggle('urgent', seconds <= 30)
+      timer.classList.toggle('covered', covered)
+    }
     const owned = s.powers ? new Set<string>() : undefined
     for (const power of s.powers ?? []) {
       const message = powerNotice(s, p, power)
@@ -417,6 +439,8 @@ export class Hud {
       for (const b of s.bodies.values())
         if (isNetRocket(b) && b.target === p.id) incoming = Math.min(incoming, dist(p, b))
       if (incoming < Infinity) hint = 'Incoming Net Missle · ' + Math.ceil(incoming) + ' m'
+      else if (s.earthRiseAt && s.earthRiseAt - roomTime <= 30_000 && p.hp && s.earth.covered(p))
+        hint = 'Earth rising soon · Find an open shaft or exit'
       else if (drop)
         hint =
           powerNames[drop.kind] +

@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import { ladderNear } from '../src/shared/structures.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -6,7 +7,7 @@ import { pullPart } from '../src/shared/gravity.ts'
 import { buildingParts, buildings, ground, ladders, RESTORE_MS } from '../src/shared/map.ts'
 import { wheelHeight } from '../src/shared/physics.ts'
 import { Simulation } from '../src/shared/simulation.ts'
-import { BUILDING_RESET, RESET, STEP, type Body, type SceneState } from '../src/shared/state.ts'
+import { BUILDING_RESET, STEP, type Body, type SceneState } from '../src/shared/state.ts'
 import { trace } from '../src/shared/weapons.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
 
@@ -14,7 +15,7 @@ function room() {
   const s = new Simulation(1000)
   for (const b of s.bodies.values()) if (b.kind !== 'train') s.bodies.delete(b.id)
   const p = s.bodies.get(s.join('Passenger'))!
-  const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const scene: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   const encoder = new Encoder()
   function sync(full = false) {
     const packet = encoder.snapshot(s, full)
@@ -116,76 +117,56 @@ test('a standing building stays put when a single panel is repaired', () => {
   standing(p, 0)
 })
 
-test('repairing a foundation tile lifts a player out of the crater to the ground floor', () => {
+test('repairing a foundation tile lifts a player out of a shaft to the ground floor', () => {
   const { s, p } = room()
   const b = buildings[0]
   const tile = buildingParts[0].find(
     (q) => q.kind === 'floor' && !q.level && q.x === b.x - 2 && q.z === b.z + 4,
   )!
   const { x, z } = tile
-  s.craters.push({ x, y: b.base, z, radius: 16, until: s.now + RESET })
+  s.dig({ x, y: b.base, z }, 16, p.id)
   s.breakPart(tile, 'blast')
-  Object.assign(p, { x, z, y: ground(x, z, s.craters) + p.h / 2 })
+  Object.assign(p, { x, z, y: ground(x, z, s.earth) + p.h / 2 })
   s.step(STEP, s.now + BUILDING_RESET)
   assert.deepEqual([p.x, p.z], [x, z])
   standing(p, b.base)
 })
 
-test('craters fill in place and carry wheel contacts, players, sleeping props and bombs to grade', () => {
+test('one earth rise returns players, wheel contacts, sleeping props and bombs to grade', () => {
   const { s, p, scene, sync } = room()
   const x = -365,
     z = 80,
-    until = s.now + RESET
-  s.craters.push({ x, y: 0, z, radius: 12, until })
+    until = s.earthRiseAt
+  s.dig({ x, y: 0, z }, 12, p.id)
   const car = s.create('car', x, 0.74, z, 2, 1.48, 4.45)
   car.y += wheelHeight(car, s).height
-  Object.assign(p, { x: x + 5, z, y: ground(x + 5, z, s.craters) + p.h / 2 })
-  const pad = s.create('pad', x - 5, ground(x - 5, z, s.craters) + 0.21, z, 2.8, 0.42, 2.8)
+  Object.assign(p, { x: x + 5, z, y: ground(x + 5, z, s.earth) + p.h / 2 })
+  const pad = s.create('pad', x - 5, ground(x - 5, z, s.earth) + 0.21, z, 2.8, 0.42, 2.8)
   const bomb = s.create('bomb', x, 0.1, z - 5, 0.2, 0.2, 0.2)
   stick(bomb, { ground: true })
-  const bottom = ground(p.x, p.z, s.craters)
+  const bottom = ground(p.x, p.z, s.earth)
   sync(true)
-  for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
-    s.step(STEP, until - RESTORE_MS * (1 - fraction))
-    const packet = sync()
-    if (fraction < 1) assert.equal(packet.craters, undefined)
-    const height = bottom * (1 - fraction)
-    standing(p, height)
-    standing(pad, height)
-    standing(bomb, height)
-    standing(car, wheelHeight(car, s).height)
-    assert.ok(Math.abs(ground(p.x, p.z, scene.craters) - height) < 1e-6)
-    if (fraction === 0.5) {
-      const resumed = new Simulation(until + 1, s.save())
-      standing(resumed.bodies.get(pad.id)!, 0)
-    }
-  }
-  assert.equal(scene.craters.length, 0)
-  assert.equal(s.craters.length, 0)
-  standing(car, 0)
+  s.now = until - 1
+  s.restore()
+  assert.equal(sync().earth, undefined)
+  assert.equal(ground(p.x, p.z, scene.earth), bottom)
+  const resumed = new Simulation(until + 1, s.save())
+  standing(resumed.bodies.get(pad.id)!, 0)
+  s.step(STEP, until)
+  sync()
+  assert.equal(p.hp, 100)
+  for (const b of [p, car, pad, bomb]) standing(b, 0)
+  assert.equal(scene.earth.columns.size, 0)
+  assert.equal(s.earth.columns.size, 0)
 })
 
-test('an overlapping crater retains its own depth and repair deadline', () => {
-  const { s } = room()
-  const x = -365,
-    z = 80
-  const later = { x, y: 0, z, radius: 5, until: s.now + RESET }
-  s.craters.push({ ...later, until: s.now + RESTORE_MS }, later)
-  s.now += RESTORE_MS / 2
-  s.restore()
-  assert.ok(Math.abs(ground(x, z, s.craters) - 1.5 * ground(x, z, [later])) < 1e-6)
-  s.now += RESTORE_MS / 2
-  s.restore()
-  assert.equal(ground(x, z, s.craters), ground(x, z, [later]))
-})
-
-test('a stack in a crater rises intact when a building returns through it', () => {
+test('a stack in a shaft rises intact when a building returns through it', () => {
   const { s, p } = room()
   const { x, z } = buildings[0]
   const until = s.now + RESTORE_MS
   for (const q of buildingParts[0]) s.removed.set(q.id, until)
-  s.craters.push({ x, y: 0, z, radius: 10, until: s.now + RESET })
-  const start = ground(x, z, s.craters)
+  s.dig({ x, y: 0, z }, 10, p.id)
+  const start = ground(x, z, s.earth)
   const blocks = [0, 1].map((i) => {
     const block = s.create('block', x, start + i + 0.5, z, 1, 1, 1)
     block.source = buildingParts[0][0].id
@@ -202,15 +183,15 @@ test('a stack in a crater rises intact when a building returns through it', () =
   }
 })
 
-test('a building stays solid down to the crater floor during and after its rise', () => {
+test('a building stays solid down to the excavated floor during and after its rise', () => {
   const { s, p, scene, sync } = room()
   const b = buildings[0]
   const x = b.x + b.w / 2
   const z = b.z
   const until = s.now + RESTORE_MS
   for (const panel of buildingParts[0]) s.removed.set(panel.id, until)
-  s.craters.push({ x, y: b.base, z, radius: 32, until: s.now + RESET })
-  const bottom = ground(x, z, s.craters)
+  s.dig({ x, y: b.base, z }, 32, p.id)
+  const bottom = ground(x, z, s.earth)
   const eye = { x: x + 2, y: bottom + 1, z }
   const inward = { x: -1, y: 0, z: 0 }
   for (const fraction of [0.25, 0.9, 1]) {
@@ -218,7 +199,7 @@ test('a building stays solid down to the crater floor during and after its rise'
     s.restore()
     sync(fraction === 0.25)
     for (const state of [s, scene]) {
-      assert.equal(ground(x, z, state.craters), bottom)
+      assert.equal(ground(x, z, state.earth), bottom)
       assert.equal(trace(state, p, eye, inward, 5).point.x, x)
     }
   }
@@ -231,16 +212,30 @@ test('a building stays solid down to the crater floor during and after its rise'
   assert.equal(trace(s, p, eye, inward, 5).point.x, eye.x - 5)
 })
 
-test('a crater at the terrain depth limit starts lifting immediately', () => {
+test('a building starts at the exposed footprint depth and keeps its course after further digging', () => {
   const { s, p } = room()
-  const x = -365,
-    z = 80
-  for (let i = 0; i < 8; i++) s.craters.push({ x, y: 0, z, radius: 32, until: s.now + RESTORE_MS })
-  const bottom = ground(x, z, s.craters)
-  Object.assign(p, { x, z, y: bottom + p.h / 2 })
-  s.step()
-  assert.ok(p.y - p.h / 2 > bottom)
-  standing(p, ground(x, z, s.craters))
+  // The nearby subway limits the installed foundation, but this lot
+  // has diggable ground much deeper than that on the other side.
+  const id = 2
+  const b = buildings[id]
+  const until = s.now + RESTORE_MS
+  for (const panel of buildingParts[id]) s.removed.set(panel.id, until)
+  const at = { x: b.x - 4, y: 0, z: b.z }
+  s.dig(at, 6, p.id)
+  const start = ground(at.x, at.z, s.earth)
+  s.dig({ ...at, y: -30 }, 6, p.id)
+  s.restore()
+  const top = (sim: Simulation) => {
+    const box = sim.rising.get(id)!
+    return box.y + box.h / 2
+  }
+  assert.ok(start < b.bottom)
+  assert.ok(Math.abs(top(s) - start) < 1e-6)
+  s.dig({ ...at, y: start }, 12, p.id)
+  s.now += RESTORE_MS / 2
+  s.restore()
+  assert.ok(Math.abs(top(s) - (start + ladders[id].top) / 2) < 1e-6)
+  assert.equal(top(new Simulation(s.now, s.save())), top(s))
 })
 
 test('a fresh ladder carries climbers with the rising roof and reconnects after anchor damage', () => {

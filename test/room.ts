@@ -1,4 +1,5 @@
 // Run against a running dev server or wrangler dev, e.g. node test/room.ts http://localhost:8787
+import { Earth } from '../src/shared/earth.ts'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
@@ -32,7 +33,7 @@ async function join(name: string, previous = '') {
   const url = new URL('/room/ocean', origin.replace('http', 'ws'))
   url.search = new URLSearchParams({ name, tone: '6', version }).toString()
   const ws = new WebSocket(url, { origin, headers: { Cookie: cookie } })
-  const scene: SceneState = { bodies: new Map(), removed: new Map(), craters: [] }
+  const scene: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
   let id = 0,
     weaponCount = 0
   ws.on('message', (frame) => {
@@ -67,6 +68,8 @@ try {
     () => group.every(({ scene }) => group.every(({ id }) => scene.bodies.has(id))),
     'three players in every snapshot',
   )
+  assert.ok(a.scene.earthRiseAt)
+  assert.ok(group.every(({ scene }) => scene.earthRiseAt === a.scene.earthRiseAt))
   // Exercise input validation and weapon replication across the socket. The
   // old room silently equipped the grapple when the browser requested seven.
   assert.ok(b.weaponCount >= NET_MISSILE)

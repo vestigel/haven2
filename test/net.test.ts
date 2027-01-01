@@ -1,3 +1,4 @@
+import { Earth } from '../src/shared/earth.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { strikeTime } from '../src/shared/fall.ts'
@@ -19,7 +20,7 @@ function arena() {
   Object.assign(owner, { x: 17, y: 0.94, z: 40, grounded: true })
   Object.assign(target, { x: 0, y: 24, z: 40, grounded: false, immune: 0 })
   const encoder = new Encoder()
-  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  const scene: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
   function sync() {
     decode(scene, JSON.parse(JSON.stringify(encoder.snapshot(s, !scene.bodies.size))))
     return scene.bodies.get(target.id)!
