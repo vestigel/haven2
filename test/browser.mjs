@@ -156,6 +156,10 @@ try {
       },
       [width, height],
     )
+    const map = await second.locator('#map').boundingBox()
+    const nav = await second.locator('nav').boundingBox()
+    assert.equal(map.y, nav.y)
+    assert.equal(nav.y, 8)
     const controls = await second.evaluate(() =>
       [...document.querySelectorAll('#slots button,#stick,#use,#jump,#remote,#fire,#map,nav button')]
         .filter((el) => el.offsetWidth)

@@ -664,8 +664,11 @@ dialog:has(#bindings) {
   bottom: calc(122px + env(safe-area-inset-bottom));
   right: calc(34px + env(safe-area-inset-right));
 }
+.touch aside,
+.touch nav {
+  top: calc(8px + env(safe-area-inset-top));
+}
 .touch aside {
-  top: calc(var(--top) + 64px);
   left: calc(var(--edge) + env(safe-area-inset-left));
   bottom: auto;
   gap: 6px;
@@ -708,7 +711,6 @@ dialog:has(#bindings) {
   font-size: 16px;
 }
 .touch nav {
-  top: var(--top);
   right: calc(var(--edge) + env(safe-area-inset-right));
 }
 @media (max-width: 800px), (pointer: coarse) {
@@ -748,18 +750,12 @@ dialog:has(#bindings) {
     width: clamp(30px, 8cqw, 41px);
     height: 41px;
   }
-  .touch aside {
-    top: calc(var(--top) + 64px);
-  }
   .touch #vehicle-status {
     top: calc(var(--top) + 134px);
     bottom: auto;
   }
 }
 @container (max-height: 500px) and (orientation: landscape) {
-  .touch aside {
-    top: calc(var(--top) + 56px);
-  }
   .touch #map {
     width: clamp(60px, 21cqh, 82px);
   }
@@ -795,9 +791,6 @@ dialog:has(#bindings) {
   }
   .touch #map {
     width: 54px;
-  }
-  .touch aside {
-    top: calc(var(--top) + 50px);
   }
   .touch #health {
     font-size: 12px;
