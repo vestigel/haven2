@@ -6,7 +6,7 @@ import { focus } from '../src/shared/weapons.ts'
 import { dist, position } from '../src/shared/math.ts'
 import { nearby, parts } from '../src/shared/map.ts'
 import { activeNet, netTarget } from '../src/shared/net.ts'
-import { idle, NET_MISSILE, type SceneState } from '../src/shared/state.ts'
+import { GRAPPLE, idle, NET_MISSILE, type SceneState } from '../src/shared/state.ts'
 import { decode, type Packet } from '../src/shared/wire.ts'
 const origin = process.argv[2] || 'http://localhost:3000'
 const manifest = await fetch(new URL('/version.json', origin))
@@ -69,26 +69,30 @@ try {
   )
   // Exercise input validation and weapon replication across the socket. The
   // old room silently equipped the grapple when the browser requested seven.
-  assert.ok(c.weaponCount >= NET_MISSILE)
-  const shooter = c.scene.bodies.get(c.id)!
+  assert.ok(b.weaponCount >= NET_MISSILE)
+  const shooter = b.scene.bodies.get(b.id)!
   const net = { ...idle(), weapon: NET_MISSILE, pitch: 1.1 }
-  c.ws.send(JSON.stringify(net))
-  await until(() => group.every(({ scene }) => scene.bodies.get(c.id)?.weapon === NET_MISSILE), 'slot seven')
-  b.ws.send(JSON.stringify({ ...idle(), jump: true }))
-  await until(() => netTarget(c.scene, shooter, net)?.id === b.id, 'airborne net target')
-  c.ws.send(JSON.stringify({ ...net, fire: true }))
-  c.ws.send(JSON.stringify(net))
-  await until(() => activeNet(a.scene, c.id)?.target === b.id, 'net rocket on another client')
-  assert.ok(!a.scene.bodies.get(c.id)?.hook)
-  await until(() => !activeNet(a.scene, c.id), 'net rocket resolved')
+  b.ws.send(JSON.stringify({ ...idle(), weapon: GRAPPLE }))
+  await until(() => shooter.weapon === GRAPPLE, 'grapple equipped')
+  b.ws.send(JSON.stringify(net))
+  await until(() => group.every(({ scene }) => scene.bodies.get(b.id)?.weapon === NET_MISSILE), 'slot seven')
+
+  // A normal jump leaves only a few frames between lock and landing.
+  // Grapple upward so the target stays in flight across network snapshots.
   const start = position(c.scene.bodies.get(c.id)!)
-  c.ws.send(JSON.stringify({ ...idle(), move: 1 }))
+  c.ws.send(JSON.stringify({ ...idle(), weapon: GRAPPLE, pitch: 1.35, fire: true }))
   await until(
     () => group.every(({ scene }) => dist(start, scene.bodies.get(c.id)!) > 0.5),
     'third player movement on all clients',
   )
+  await until(() => netTarget(b.scene, shooter, net)?.id === c.id, 'airborne net target')
+  b.ws.send(JSON.stringify({ ...net, fire: true }))
+  b.ws.send(JSON.stringify(net))
+  await until(() => activeNet(a.scene, b.id)?.target === c.id, 'net rocket on another client')
+  assert.ok(!a.scene.bodies.get(b.id)?.hook)
   c.ws.close()
   await until(() => !a.scene.bodies.has(c.id) && !b.scene.bodies.has(c.id), 'third player departure')
+  await until(() => !activeNet(a.scene, b.id), 'net rocket cleared on target departure')
   const peer = b.scene.bodies.get(a.id)!
   assert.equal(peer.name, 'One')
   assert.equal(peer.style, 6)
@@ -118,7 +122,9 @@ try {
       break
     await respawn()
   }
+  // Tap once. Holding fire while waiting for the observer can gather a ball.
   a.ws.send(JSON.stringify({ ...grab, fire: true }))
+  a.ws.send(JSON.stringify(grab))
   await until(() => peer.held && b.scene.removed.size, 'gravity gun and destruction replicated')
   grab.yaw *= -1
   a.ws.send(JSON.stringify(grab))
@@ -143,6 +149,9 @@ try {
   assert.ok(armed(), 'another player and the old fuse cannot trigger the bomb')
   a.ws.send(JSON.stringify({ ...idle(), detonate: true }))
   await until(() => !armed(), 'owner detonation replicated')
+  // Launch from a clear spawn. A drone beside the dropped wall or blast
+  // debris can collide and disappear before the first replicated frame.
+  await respawn()
   a.ws.send(JSON.stringify({ ...idle(), weapon: 5, fire: true, yaw: Math.PI }))
   await until(
     () =>
@@ -170,7 +179,7 @@ try {
     assert.ok(!html.includes(c.cookie.split('=')[1]))
   }
   console.log(
-    'Verified three players, movement, gravity gun, shared wall damage, remote detonation, targeted drone, clean disconnect and persistence.',
+    'Verified three players, movement, Net Missle launch, gravity gun, shared wall damage, remote detonation, targeted drone, clean disconnect and persistence.',
   )
 } finally {
   c.ws.close()
