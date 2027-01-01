@@ -1,7 +1,5 @@
 const icons: Record<string, string> = {
   invite: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-7.7 14-7.7 14 0M19 7v7m-3.5-3.5h7"/>',
-  volume: '<path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16"/>',
-  mute: '<path d="M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6"/>',
   fullscreen: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
   menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
   infinity: '<path d="M12 12C8-4-4 15 5 17c6 2 8-12 14-10s4 11-1 10q-3 0-6-5Z"/>',

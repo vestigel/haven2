@@ -1,6 +1,6 @@
 # Haven 2
 
-[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. Enter a display name the first time you play. You start on a random city sidewalk and respawn on a clear sidewalk after death or a manual reset. There is no download or account sign-in.
+[Play Haven 2](https://haven2.port-haven.workers.dev/) in a browser with WebGL 2. Enter a display name the first time you play. You start on a random city sidewalk and respawn on a clear sidewalk after death. There is no download or account sign-in.
 
 ![A player standing on Ocean Drive near a yellow coupe, a ramp and the passing train](docs/ocean-drive.png)
 
@@ -12,7 +12,7 @@ Click once in the world to capture the mouse. Move the mouse to turn the camera,
 
 Open **Game menu → Settings** to adjust how quickly the camera turns. On a computer, select any movement, camera, action or weapon binding and press a key. Weapons accept letters as well as numbers. Choosing an occupied key swaps the two actions. To move the game menu off Esc, choose a free key. Esc still releases the mouse and closes dialogs. Hover over a weapon icon to see its shortcut. Use **Save & resume** to keep these preferences in a separate browser cookie for one year. Closing the panel discards changes.
 
-Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, vehicle sounds and voices use recordings from Port Haven. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. Use the speaker icon to mute all game sounds. See [audio sources and license notes](public/audio/CREDITS.txt).
+Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, vehicle sounds and voices use recordings from Port Haven. Nearby pedestrians play short meme recordings within eight meters. A cooldown prevents voices talking over one another. See [audio sources and license notes](public/audio/CREDITS.txt).
 
 ## Play together
 
@@ -39,7 +39,7 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | Select weapon | 1–7 by default, scroll or click a slot | Tap a slot |
 | Trigger your pipe bombs | R | Detonate button |
 | City map | M or click radar | Tap radar |
-| Settings, players or respawn | Esc or menu button | Menu button |
+| Settings | Esc or menu button | Menu button |
 
 Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
 

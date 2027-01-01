@@ -121,12 +121,12 @@ try {
   await until(() => inputs.at(-1)?.weapon === 6 && !inputs.at(-1).fire)
   await page.evaluate(() => document.exitPointerLock())
   await page.waitForFunction(() => !document.pointerLockElement)
-  await page.getByRole('button', { name: 'Toggle sound' }).click()
-  assert.equal(await page.evaluate(() => localStorage.mute), '1')
-  console.log('Mouse released, drone selected, grapple trigger pressed and released, sound muted')
+  assert.equal(await page.getByRole('button', { name: 'Toggle sound' }).count(), 0)
+  console.log('Mouse released, drone selected, grapple trigger pressed and released')
 
   const settings = async () => {
     await page.locator('#menu').click()
+    assert.deepEqual(await page.locator('#content button').allTextContents(), ['Settings'])
     await page.getByRole('button', { name: 'Settings' }).click()
   }
   await settings()

@@ -56,7 +56,7 @@ export class Hud {
   lastHeading = NaN
   lastHealth = 100
   lastWeapon = -1
-  constructor(controls: Controls, server: Connection, toggleSound: () => boolean, muted: boolean) {
+  constructor(controls: Controls, server: Connection) {
     this.controls = controls
     this.server = server
     document.body.classList.toggle('touch', touch)
@@ -82,8 +82,6 @@ export class Hud {
     $('#menu').onclick = () => this.menu('pause')
     $('#online').onclick = () => this.menu('room')
     $('#map').onclick = () => this.menu('map')
-    if (muted) $('#audio i').innerHTML = icon('mute')
-    $('#audio').onclick = () => ($('#audio i').innerHTML = icon(toggleSound() ? 'mute' : 'volume'))
     $('#full').onclick = async () => {
       if (document.fullscreenElement) await document.exitFullscreen()
       else await document.documentElement.requestFullscreen()
@@ -168,15 +166,8 @@ export class Hud {
         if (e.key === 'Enter' && !e.isComposing) this.menu('')
       }
     } else if (tab === 'pause') {
-      body.innerHTML = buttons(['Resume', 'Settings', 'Multiplayer', 'City map', 'Respawn somewhere new'])
-      option(0, () => this.menu(''))
-      option(1, () => this.menu('settings'))
-      option(2, () => this.menu('room'))
-      option(3, () => this.menu('map'))
-      option(4, () => {
-        this.controls.state.respawn = true
-        this.menu('')
-      })
+      body.innerHTML = buttons(['Settings'])
+      option(0, () => this.menu('settings'))
     } else if (tab === 'settings') {
       showSettings(body, this.controls.settings, (settings) => {
         this.controls.settings = settings

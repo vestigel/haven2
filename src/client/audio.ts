@@ -118,7 +118,7 @@ export class Audio {
   private engineStarting = false
   private hornAfter = 0
   private sirens: OscillatorNode[] = []
-  muted = localStorage.getItem('mute') === '1'
+  muted = false
   unlock() {
     if (this.muted) return
     if (!this.ctx) {
@@ -144,14 +144,6 @@ export class Audio {
       }
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume()
-  }
-  toggle() {
-    this.muted = !this.muted
-    localStorage.setItem('mute', this.muted ? '1' : '0')
-    this.unlock()
-    if (this.output) this.output.gain.value = this.muted ? 0 : 1
-    if (!this.muted) this.play('pickup', 0.5)
-    return this.muted
   }
   private play(file: Clip, volume: number, stereo = 0, rate = 1) {
     const ctx = this.ctx
