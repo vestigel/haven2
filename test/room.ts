@@ -89,6 +89,12 @@ try {
   b.ws.send(JSON.stringify({ ...net, fire: true }))
   b.ws.send(JSON.stringify(net))
   await until(() => activeNet(a.scene, b.id)?.target === c.id, 'net rocket on another client')
+  const launch = position(activeNet(a.scene, b.id)!)
+  await until(() => {
+    const missile = activeNet(a.scene, b.id)
+    return missile && dist(missile, launch) > 3
+  }, 'visible rocket travel before capture')
+  assert.equal(a.scene.bodies.get(c.id)?.netUntil, undefined)
   assert.ok(!a.scene.bodies.get(b.id)?.hook)
   c.ws.close()
   await until(() => !a.scene.bodies.has(c.id) && !b.scene.bodies.has(c.id), 'third player departure')

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { strikeTime } from '../src/shared/fall.ts'
 import { buildingParts, buildings, storey } from '../src/shared/map.ts'
-import { position } from '../src/shared/math.ts'
+import { dist, position } from '../src/shared/math.ts'
 import { activeNet, flyNet, netTarget } from '../src/shared/net.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { idle, isNetRocket, JETSTREAM, NET_MISSILE, STEP, type SceneState } from '../src/shared/state.ts'
@@ -54,6 +54,37 @@ test('ordinary airtime must exceed half a second continuously on both server and
   assert.equal(netTarget(s, owner, fire()), undefined)
 })
 
+test('a nearby target sees a real launch, turn and chase before the net opens on contact', () => {
+  const { s, owner, target, scene, sync } = arena()
+  Object.assign(owner, { x: 0, y: 85 })
+  Object.assign(target, { x: 14, y: 88, airTime: 1 })
+  shoot(s, owner, fire())
+  const rocket = activeNet(s, owner.id)!
+  const start = position(rocket)
+  for (let tick = 0; tick < 15; tick++) {
+    flyNet(s, rocket, STEP)
+    assert.equal(sync().netUntil, undefined)
+    assert.equal(activeNet(scene, owner.id)?.target, target.id)
+    if (tick === 2) {
+      assert.ok(rocket.y > start.y && rocket.y < start.y + 4)
+      assert.equal(rocket.x, start.x)
+    }
+  }
+  assert.ok(rocket.vx > 0 && rocket.x < target.x)
+  target.vz = 13
+  for (let tick = 0; tick < 60 && s.bodies.has(rocket.id); tick++) {
+    target.z += target.vz * STEP
+    const before = dist(rocket, target)
+    flyNet(s, rocket, STEP)
+    if (s.bodies.has(rocket.id)) {
+      assert.ok(rocket.vz > 0 && dist(rocket, target) < before)
+      assert.equal(target.netUntil, undefined)
+    } else assert.ok(before <= Math.hypot(rocket.vx, rocket.vy, rocket.vz) * STEP + 0.8)
+  }
+  assert.equal(sync().netUntil, 0)
+  assert.equal(activeNet(scene, owner.id), undefined)
+})
+
 test('a vertical launch clears a solid building and catches a grapple without cutting momentum', () => {
   const { s, owner, target } = arena()
   const b = buildings[0]
@@ -68,7 +99,7 @@ test('a vertical launch clears a solid building and catches a grapple without cu
   for (let tick = 0; tick < 60 && s.bodies.has(missile.id); tick++) {
     const before = { ...missile }
     flyNet(s, missile, STEP)
-    if (!tick) assert.ok(missile.vy > 0 && missile.x === owner.x && missile.z === owner.z)
+    if (!tick) assert.ok(missile.vy > 0 && missile.x === before.x && missile.z === before.z)
     if (Math.abs(missile.x - b.x) < b.w / 2 && missile.y > roof) cleared = true
     for (const panel of buildingParts[0]) assert.ok(strikeTime(before, missile, panel) > 1)
   }

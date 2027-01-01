@@ -2,7 +2,7 @@ import { droneTarget } from './drones.ts'
 import { panelPose, strikeTime, sweptBox } from './fall.ts'
 import { landGrapple } from './grapple.ts'
 import { nearby, nearScenery, parts, surface } from './map.ts'
-import { add, dist, facing, type Point } from './math.ts'
+import { add, clamp, dist, facing, forward, mix, type Point } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import {
   isNetRocket,
@@ -42,10 +42,13 @@ export function launchNet(s: Simulation, p: Body, i: Input) {
   const target = netTarget(s, p, i)
   if (!target || activeNet(s, p.id)) return
   const rocket = s.create('rocket', p.x, p.y + 0.55, p.z, 0.32, 0.32, 0.32, NET_ROCKET)
+  // Launch from the right shoulder unless the barrel would pierce a wall.
+  const muzzle = add(add(rocket, forward(i.yaw + Math.PI / 2), 0.37), forward(i.yaw, i.pitch), 0.9)
+  if (!blocked(s, rocket, muzzle)) Object.assign(rocket, muzzle)
   rocket.owner = p.id
   rocket.target = target.id
-  rocket.until = s.now + 12_000
-  rocket.cooldown = 0.09
+  rocket.until = s.now + 20_000
+  rocket.cooldown = 0.5
   p.cooldown = 0.88
   rocket.pitch = Math.PI / 2
   s.record(p.id, 'launcherShots')
@@ -88,11 +91,25 @@ export function flyNet(s: Simulation, b: Body, dt: number) {
     return
   }
   if (dt <= 0) return
-  const speed = Math.max(100, Math.hypot(target.vx, target.vy, target.vz) + 45)
+  // Give the launch time to read even at close range. Accelerate into the
+  // chase, keeping a speed advantage over a boosting car or swinging player.
+  const targetSpeed = Math.hypot(target.vx, target.vy, target.vz)
+  const previous = Math.hypot(b.vx, b.vy, b.vz)
+  const speed = Math.max(targetSpeed + 24, clamp(previous + 18 * dt, 24, 82))
   const step = speed * dt
   let end: Point | undefined
-  if (b.cooldown > 0) b.cooldown -= dt
-  else {
+  if (b.cooldown > 0) {
+    // Rise first, then bend toward the moving target. Test the entire arc
+    // one step at a time, falling back to vertical beside a facade.
+    const turn = clamp(1 - b.cooldown / 0.4, 0, 1)
+    const span = Math.hypot(target.x - b.x, target.z - b.z)
+    const pitch = mix(Math.PI / 2, Math.atan2(target.y - b.y, span), turn)
+    if (turn > 0 && span > 0.01) {
+      const arc = add(b, forward(facing(b, target), pitch), step)
+      if (!blocked(s, b, arc)) end = arc
+    }
+    b.cooldown = Math.max(0, b.cooldown - dt)
+  } else {
     const distance = dist(b, target)
     const toward = add(target, b, -1)
     const look = Math.min(1, Math.max(step + 0.75, 10) / Math.max(distance, 0.001))
@@ -100,11 +117,17 @@ export function flyNet(s: Simulation, b: Body, dt: number) {
       if (distance <= step + 0.75) return capture(s, b, target)
       end = add(b, toward, step / distance)
     } else {
-      // Cross a roof level until the dive to the target is clear.
+      // Level out above roofs. If a wall is ahead, start climbing before
+      // reaching it instead of flying straight into the facade.
       const span = Math.hypot(toward.x, toward.z)
       if (span > 0.01) {
-        const flat = add(b, { ...toward, y: 0 }, Math.min(1, step / span))
-        if (!blocked(s, b, flat)) end = flat
+        const flat = { ...toward, y: 0 }
+        const ahead = add(b, flat, Math.min(1, Math.max(10, step) / span))
+        if (!blocked(s, b, ahead)) end = add(b, flat, Math.min(1, step / span))
+        else {
+          const climb = add(b, forward(facing(b, target), Math.PI / 3), step)
+          if (!blocked(s, b, climb)) end = climb
+        }
       }
     }
   }

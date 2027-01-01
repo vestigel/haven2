@@ -78,7 +78,7 @@ Slot 6 is the **grapple gun**. Use it on foot and watch the target near the cros
 
 Switching weapons also releases the line. You can fire again in midair. Landing starts a five-second cooldown for both modes. The timer appears on slot 6.
 
-Slot 7 is the **Net Missle**. Face an airborne opponent and check the target name above the weapon bar. Flying Jetstream drivers and players swinging or ziplining can be targeted immediately. Other players must be off the ground for more than half a second. Fire once to launch a rocket straight up. It climbs over buildings and flies faster than its target. You can have one in flight at a time. Landing before impact breaks the lock.
+Slot 7 is the **Net Missle**. Face an airborne opponent and check the target name above the weapon bar. Flying Jetstream drivers and players swinging or ziplining can be targeted immediately. Other players must be off the ground for more than half a second. Fire once to launch a rocket that rises, turns toward the target and accelerates in pursuit. Follow its blue and cyan trail as it climbs over buildings. It flies faster than its target, who sees an incoming warning with the distance to the rocket. You can have one in flight at a time. Landing before impact breaks the lock.
 
 A hit pulls the player out of their vehicle or off their line without damaging them. They keep their momentum as they fall in the net. Once they land, they’re stuck in place for ten seconds. A countdown replaces their weapon bar until the net releases them.
 

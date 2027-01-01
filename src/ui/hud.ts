@@ -13,6 +13,7 @@ import {
   colors,
   isSpeedCar,
   isRocketCar,
+  isNetRocket,
   BOSS_HP,
   GRAPPLE,
   NET_MISSILE,
@@ -431,7 +432,11 @@ export class Hud {
     if (this.noticeUntil < now) {
       const drop = s.drops?.find((d) => dist(p, d) < 4)
       let hint = ''
-      if (drop)
+      let incoming = Infinity
+      for (const b of s.bodies.values())
+        if (isNetRocket(b) && b.target === p.id) incoming = Math.min(incoming, dist(p, b))
+      if (incoming < Infinity) hint = 'Incoming Net Missle · ' + Math.ceil(incoming) + ' m'
+      else if (drop)
         hint =
           powerNames[drop.kind] +
           (drop.kind === 'eyes' || players.some((b) => b !== p && b.hp)

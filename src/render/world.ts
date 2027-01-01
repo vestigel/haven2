@@ -18,6 +18,7 @@ import { architecture, partModel } from './architecture.ts'
 import { gravityField } from './gravity.ts'
 import { landscape } from './landscape.ts'
 import { Clouds } from './clouds.ts'
+import { NetTrail } from './netTrail.ts'
 import { NuclearEffects } from './nuke.ts'
 import { tank, car, train, prop } from './vehicles.ts'
 import { Weather } from './weather.ts'
@@ -58,6 +59,7 @@ export class World {
   buildings: ReturnType<typeof architecture>
   terrain: ReturnType<typeof landscape>
   traffic = new Traffic()
+  netTrail = new NetTrail()
   frustum = new T.Frustum()
   projection = new T.Matrix4()
   bounds = new T.Sphere()
@@ -121,7 +123,7 @@ export class World {
     this.shadows.frustumCulled = false
     this.sparks = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 768)
     this.sparks.frustumCulled = false
-    this.scene.add(this.shadows, this.sparks, this.traffic.mesh)
+    this.scene.add(this.shadows, this.sparks, this.traffic.mesh, this.netTrail.mesh)
     this.resize()
     new ResizeObserver(() => this.resize()).observe(el)
   }
@@ -298,6 +300,7 @@ export class World {
     )
     this.nuclear.draw(dt, s.nuke, s.marshalNuke)
     this.clouds.draw(this.scene, s.clouds, eye, now, this.frustum)
+    this.netTrail.draw(s, eye, dt)
     this.traffic.mesh.count = 0
     let shadows = 0
     const o = new T.Object3D()
@@ -307,7 +310,9 @@ export class World {
       let a = this.actors.get(b.id)
       const zombie = night && b.kind === 'npc'
       const distance = dist(b, p)
-      const radius = Math.max(b.w, b.h, b.d) * 0.8 + 1
+      // Keep the fins and exhaust readable across the city without changing collision size.
+      const rocketScale = isNetRocket(b) ? Math.max(1.3, distance * 0.037) : 1
+      const radius = (Math.max(b.w, b.h, b.d) * 0.8 + 1) * rocketScale
       this.bounds.center.copy(b)
       this.bounds.radius = radius
       if (
@@ -329,6 +334,7 @@ export class World {
       g.visible = !(b.ride && isVehicle(s.bodies.get(b.ride)))
       if (!g.visible) continue
       g.position.copy(b)
+      if (isNetRocket(b)) g.scale.setScalar(rocketScale)
       if (b.kind === 'car') g.scale.y = b.h / CAR_HEIGHT
       const frozen = b.kind === 'player' && !!powerOn(s, b.id, 'freeze')
       const yaw = b.ladder ? -Math.PI / 2 : b === p && !frozen ? input.yaw : b.yaw
@@ -367,13 +373,8 @@ export class World {
             dt + 0.001,
           )
       }
-      if (b.kind === 'rocket')
-        this.trail(
-          b,
-          { x: b.x - b.vx * 0.09, y: b.y - b.vy * 0.09, z: b.z - b.vz * 0.09 },
-          isNetRocket(b) ? '#42ffe3' : '#ff8a23',
-          0.15,
-        )
+      if (b.kind === 'rocket' && !isNetRocket(b))
+        this.trail(b, { x: b.x - b.vx * 0.09, y: b.y - b.vy * 0.09, z: b.z - b.vz * 0.09 }, '#ff8a23', 0.15)
       if (shadows >= 256 || distance > 100) continue
       const y = b.grounded ? b.y - b.h / 2 : ground(b.x, b.z, s.craters, b.y < tunnel.ceiling)
       o.position.set(b.x, y + 0.024, b.z)

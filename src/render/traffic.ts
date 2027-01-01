@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { CAR_HEIGHT, colors, skinTones, type Body, type SceneState } from '../shared/state.ts'
+import { CAR_HEIGHT, colors, isNetRocket, skinTones, type Body, type SceneState } from '../shared/state.ts'
 import { shirts } from './people.ts'
 
 export function drawDistance(s: SceneState, b: Body) {
+  if (isNetRocket(b)) return Infinity
   // The vehicle replaces its driver's avatar on screen.
   if (b.kind === 'player' || b.kind === 'drone' || (b.owner && s.bodies.get(b.owner)?.ride === b.id))
     return 190

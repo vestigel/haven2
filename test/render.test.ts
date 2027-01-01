@@ -11,6 +11,7 @@ import {
   Vector3,
   type Object3D,
 } from 'three'
+import { NetTrail } from '../src/render/netTrail.ts'
 import { World } from '../src/render/world.ts'
 import { PowerModels } from '../src/render/powerups.ts'
 import { Weather } from '../src/render/weather.ts'
@@ -23,7 +24,7 @@ import { drawDistance } from '../src/render/traffic.ts'
 import { gravityField } from '../src/render/gravity.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
-import { body, idle } from '../src/shared/state.ts'
+import { body, idle, NET_ROCKET } from '../src/shared/state.ts'
 import { buildingParts, buildings, ladders, parts, risingBox, terrainBottom } from '../src/shared/map.ts'
 
 test('simultaneous impacts have separate translucent billows and a limited screen tint', () => {
@@ -137,6 +138,26 @@ test('players, their occupied vehicles and drones draw out to 190 meters', () =>
   player.ride = car.id
   car.owner = player.id
   for (const b of [player, car, drone]) assert.equal(drawDistance(s, b), 190)
+})
+
+test('the net rocket stays visible beyond 95 m and leaves a fading path around turns', () => {
+  const rocket = body(1, 'rocket', 0, 3, -120, 0.32, 0.32, 0.32, NET_ROCKET)
+  const s = { bodies: new Map([[rocket.id, rocket]]), removed: new Map<number, number>(), craters: [] }
+  assert.ok(drawDistance(s, rocket) > 190)
+  const trail = new NetTrail()
+  const eye = new Vector3()
+  trail.draw(s, eye, 0.05)
+  rocket.y += 3
+  trail.draw(s, eye, 0.05)
+  rocket.x += 4
+  trail.draw(s, eye, 0.05)
+  assert.equal(trail.mesh.count, 2)
+  const matrices = trail.mesh.instanceMatrix.array
+  assert.deepEqual(Array.from(matrices.slice(12, 15)), [0, 4.5, -120])
+  assert.deepEqual(Array.from(matrices.slice(28, 31)), [2, 6, -120])
+  s.bodies.clear()
+  trail.draw(s, eye, 0.6)
+  assert.equal(trail.mesh.count, 0)
 })
 
 test('a gravity ball replaces collected actors with one mesh regardless of load', async (t) => {

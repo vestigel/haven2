@@ -2,6 +2,7 @@ import * as T from 'three'
 import { colors, isNetRocket, isSpeedCar, isRocketCar, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 
+const missilePaint = new T.MeshBasicMaterial({ vertexColors: true, fog: false })
 const dark = '#141b26',
   black = '#111620',
   steel = '#96a4ae',
@@ -176,7 +177,11 @@ export function prop(parent: T.Group, b: Body) {
     for (const z of [-0.39, -0.23, -0.07]) m.cyl('#53fff2', 0, 0, z, 0.18, 0.06, Math.PI / 2)
     m.box(black, 0, 0, 0.31, 0.61, 0.05, 0.27)
     m.box(black, 0, 0, 0.31, 0.05, 0.61, 0.27)
-    m.cyl('#fff4ac', 0, 0, 0.61, 0.13, 0.41, Math.PI / 2, 0, 8, 0)
+    m.cyl('#ff7938', 0, 0, 0.49, 0.18, 0.17, Math.PI / 2)
+    m.cyl('#ffdf49', 0, 0, 0.82, 0.16, 0.61, Math.PI / 2, 0, 8, 0)
+    m.cyl('#fffbd4', 0, 0, 0.68, 0.12, 0.32, Math.PI / 2)
+    parent.add(new T.Mesh(m.geometry(), missilePaint))
+    return
   } else if (b.kind === 'rocket' && b.style === 1) {
     m.cyl('#49593c', 0, 0, 0, 0.2, 1.12, Math.PI / 2)
     m.cyl('#ff4030', 0, 0, -0.68, 0.21, 0.37, -Math.PI / 2, 0, 10, 0.08)
