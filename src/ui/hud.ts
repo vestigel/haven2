@@ -5,7 +5,7 @@ import { droneTarget } from '../shared/drones.ts'
 import { grappleTarget } from '../shared/grapple.ts'
 import * as T from 'three'
 import { dist, clamp } from '../shared/math.ts'
-import { bounds, district, mapWidth, mapDepth, ramps } from '../shared/map.ts'
+import { bounds, mapWidth, mapDepth, ramps } from '../shared/map.ts'
 import { contextPrompt, inLabelRange, powerNotice, showMapMarker } from './context.ts'
 import {
   powerNames,
@@ -397,7 +397,6 @@ export class Hud {
     $('#loading').hidden = true
     const players = [...s.bodies.values()].filter((b) => b.kind === 'player')
     label('#online span', this.server.status === 'Online' ? players.length + ' Online' : this.server.status)
-    label('#district span', district(p))
     const tank = isTank(ride)
     label('#kills', score(p.kills))
     if (this.tab === 'room') label('#roster', players.map((b) => b.name + ' · ' + score(b.kills)).join('\n'))

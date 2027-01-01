@@ -123,7 +123,6 @@ svg {
 .touch #remote kbd {
   display: none;
 }
-#place,
 nav,
 aside,
 section,
@@ -131,11 +130,6 @@ section,
 #reticle,
 #vehicle-status {
   position: absolute;
-}
-#place {
-  top: var(--edge);
-  left: var(--edge);
-  filter: drop-shadow(0 2px 5px #0b1c354d);
 }
 .logo {
   font:
@@ -152,21 +146,6 @@ section,
   color: var(--lime);
   -webkit-text-stroke-color: var(--lime);
   margin-left: 0.07em;
-}
-#district {
-  margin-top: 11px;
-  font: 700 16px/1 'Barlow Condensed';
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  text-shadow: 0 1px 4px #0009;
-  text-transform: uppercase;
-  letter-spacing: 1.65px;
-}
-#district i {
-  color: var(--lime);
-  width: 16px;
-  height: 16px;
 }
 nav {
   right: var(--edge);
@@ -615,7 +594,6 @@ dialog:has(#bindings) {
     position: relative;
     grid-area: 1 / 1;
   }
-  #place,
   nav,
   .touch aside,
   .touch section,
@@ -729,14 +707,8 @@ dialog:has(#bindings) {
   bottom: 45%;
   font-size: 16px;
 }
-.touch #place,
 .touch nav {
   top: var(--top);
-}
-.touch #place {
-  left: calc(var(--edge) + env(safe-area-inset-left));
-}
-.touch nav {
   right: calc(var(--edge) + env(safe-area-inset-right));
 }
 @media (max-width: 800px), (pointer: coarse) {
@@ -759,16 +731,6 @@ dialog:has(#bindings) {
   }
   .logo {
     font-size: 31px;
-  }
-  #district {
-    font-size: 12px;
-    letter-spacing: 1px;
-    gap: 4px;
-    margin-top: 7px;
-  }
-  #district i {
-    width: 12px;
-    height: 12px;
   }
 }
 @container (max-width: 640px) and (orientation: portrait) {

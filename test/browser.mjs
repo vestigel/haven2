@@ -65,6 +65,7 @@ try {
   const second = await load(true)
   log('second loaded')
   for (const page of [first, second]) {
+    assert.equal(await page.locator('#hud .logo, #hud #district').count(), 0)
     const message = await page.locator('#eliminations').evaluate((feed) => {
       const entry = document.createElement('div')
       entry.textContent = 'Killed by Kai'

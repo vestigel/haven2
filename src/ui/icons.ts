@@ -1,5 +1,4 @@
 const icons: Record<string, string> = {
-  pin: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/>',
   invite: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-7.7 14-7.7 14 0M19 7v7m-3.5-3.5h7"/>',
   volume: '<path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16"/>',
   mute: '<path d="M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6"/>',
