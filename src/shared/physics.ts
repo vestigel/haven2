@@ -1,3 +1,4 @@
+import { waterLevel, type Earth } from './earth.ts'
 import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { inTunnel, onStairs, onTrack, tunnel } from './subway.ts'
@@ -24,10 +25,34 @@ import {
   restrained,
   MOVE_SCALE,
   type Body,
+  type Input,
   type SceneState,
 } from './state.ts'
 
 export const GRAVITY = 19
+// The held jump binding also drives the brake/boost input on touch. Use
+// pitch outside a small dead zone so level swimming works at the default aim.
+export function swim(p: Body, i: Input, earth: Earth, dt: number) {
+  if (p.y >= 0) return false
+  const level = waterLevel(earth, p.x, p.z, p.y)
+  if (level <= p.y) return false
+  const up = i.brake || i.jump
+  const pitch = up || Math.abs(i.pitch) < 0.25 ? 0 : i.pitch
+  const dir = forward(i.yaw, pitch),
+    right = forward(i.yaw + Math.PI / 2)
+  const speed = (i.sprint ? 6.5 : 4.6) / Math.max(1, Math.hypot(i.move, i.strafe))
+  const drag = 1 - Math.exp(-7 * dt)
+  p.vx = mix(p.vx, (dir.x * i.move + right.x * i.strafe) * speed, drag)
+  p.vz = mix(p.vz, (dir.z * i.move + right.z * i.strafe) * speed, drag)
+  // Tread water with the head above the surface. Letting go underwater
+  // gives a gentle ascent, while held jump swims up at full speed.
+  const vertical = dir.y * i.move * speed
+  const lift = up ? 5.5 : vertical || (i.move || i.strafe ? 0 : 1.3)
+  const vy = Math.min(lift, (level - 0.38 - p.y) * 5)
+  p.vy = mix(p.vy, vy, drag) + GRAVITY * dt
+  return true
+}
+
 export function velocity(b: Body) {
   return Math.hypot(b.vx, b.vz)
 }
@@ -202,17 +227,25 @@ function tunnelContact(b: Body, s: SceneState, previous: { x: number; y: number;
   const dx = shape.w / 2 - 0.001,
     dz = shape.d / 2 - 0.001
   function space(x: number, z: number) {
-    let floor = -Infinity,
-      ceiling = Infinity
-    for (let u = Math.floor((x - dx) / 2) * 2 + 1; u < x + dx + 1; u += 2)
-      for (let v = Math.floor((z - dz) / 2) * 2 + 1; v < z + dz + 1; v += 2) {
-        floor = Math.max(floor, surface(u, v, earth, previous.y))
-        const gap = earth.passage(u, v, previous.y)
-        if (gap) ceiling = Math.min(ceiling, gap.ceiling)
-        if (previous.y < bridgeBottom && intactBridge(u, v, earth)) ceiling = Math.min(ceiling, bridgeBottom)
-      }
+    // Follow the actual triangle under the centre instead of snapping to
+    // the highest two-metre cell. Still reject walls across the footprint.
+    const floor = surface(x, z, earth, previous.y)
+    let ceiling = earth.passage(x, z, previous.y)?.ceiling ?? Infinity
+    let edge = floor
+    if (!bomb) {
+      for (const u of [x - dx, x + dx])
+        for (const v of [z - dz, z + dz]) {
+          edge = Math.max(edge, surface(u, v, earth, previous.y))
+          const gap = earth.passage(u, v, previous.y)
+          if (gap) ceiling = Math.min(ceiling, gap.ceiling)
+        }
+    }
+    if (previous.y < bridgeBottom && intactBridge(x, z, earth)) ceiling = Math.min(ceiling, bridgeBottom)
     const step = bomb ? 0 : was ? 1.05 : 0.15
-    const blocked = floor > feet + step || ceiling < Math.max(floor, feet) + b.h - 0.001
+    const blocked =
+      floor > feet + step ||
+      edge > Math.max(floor, feet) + 1.05 ||
+      ceiling < Math.max(floor, feet) + b.h - 0.001
     return { floor, ceiling, blocked }
   }
   // Resolve axes independently to allow sliding along a wall. Closing the
@@ -298,7 +331,7 @@ function integrateSlice(
     b.vz *= -0.1
     floor = base
   }
-  if (b.kind === 'player' || b.kind === 'npc') {
+  if (b.kind === 'npc') {
     const water = wadingFloor(b.x, b.z, s.earth, floor, b.h)
     floor = Math.min(water, (space?.ceiling ?? Infinity) - b.h)
   }

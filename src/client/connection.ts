@@ -213,6 +213,7 @@ export class Connection {
     if (this.lift && (src.earth.columns.size || now - this.lift.start >= 900)) this.lift = undefined
     scene.earthLift = this.lift ? clamp((now - this.lift.start) / 900, 0, 1) : 0
     if (!this.lift) scene.earth = src.earth
+    scene.earth.now = now
     scene.earthRiseAt = src.earthRiseAt
     // Advance between fixed simulation ticks as well as between network packets.
     const lead = Math.min(0.085, (performance.now() - this.lastPacket) * 0.001)

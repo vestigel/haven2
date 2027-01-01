@@ -73,6 +73,7 @@ export const isVehicle = (b?: Body): b is Body & { kind: 'tank' | 'car' } =>
   b?.kind === 'car' || b?.kind === 'tank'
 export const RESPAWN = 30_000
 export const RESET = 900_000
+export const BREATH_MS = 15_000
 export const STEP = 1 / 30
 export const MOVE_SCALE = 1.5
 export const TRAIN_SPEED = 8
@@ -186,6 +187,7 @@ export type Body = Box & {
   ziplineCoast?: boolean
   grappleReadyAt: number
   airTime: number
+  drownAt: number
   // Undefined when free, zero while falling, then the release deadline.
   netUntil?: number
   target: number
@@ -249,6 +251,7 @@ export function body(
     grappleFlight: false,
     grappleReadyAt: 0,
     airTime: 0,
+    drownAt: 0,
     netUntil: undefined,
     target: 0,
     stun: 0,

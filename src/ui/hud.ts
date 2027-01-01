@@ -1,3 +1,4 @@
+import { underwater } from '../shared/earth.ts'
 import { sectionLength } from '../shared/transit.ts'
 import { entrance } from '../shared/subway.ts'
 import { LAUNCH_PIECES } from '../shared/gravity.ts'
@@ -16,6 +17,7 @@ import {
   isRocketCar,
   isNetRocket,
   BOSS_HP,
+  BREATH_MS,
   GRAPPLE,
   NET_MISSILE,
   restrained,
@@ -412,6 +414,14 @@ export class Hud {
       label('#raid strong', 'Nuke launch in ' + Math.ceil(nuke.remaining / 1000) + '...')
     }
     const roomTime = Date.now() + this.server.clockOffset
+    const air = $('#breath')
+    air.hidden = !p.hp || !p.drownAt
+    if (!air.hidden) {
+      const remaining = clamp(p.drownAt - roomTime, 0, BREATH_MS)
+      label('#breath b', Math.ceil(remaining / 1000) + 's')
+      air.style.setProperty('--air', String(remaining / BREATH_MS))
+      air.classList.toggle('urgent', remaining <= 5000)
+    }
     const timer = $('#earth-rise')
     timer.hidden = !s.earthRiseAt
     if (s.earthRiseAt) {
@@ -441,7 +451,10 @@ export class Hud {
       if (incoming < Infinity) hint = 'Incoming Net Missle · ' + Math.ceil(incoming) + ' m'
       else if (s.earthRiseAt && s.earthRiseAt - roomTime <= 30_000 && p.hp && s.earth.covered(p))
         hint = 'Earth rising soon · Find an open shaft or exit'
-      else if (drop)
+      else if (p.hp && !ride && !restrained(s, p) && underwater(s.earth, p)) {
+        const key = touch ? '↑' : keyLabel(this.controls.settings.keys.jump)
+        hint = p.drownAt ? 'Hold ' + key + ' to swim up' : 'Look down and swim forward to dive'
+      } else if (drop)
         hint =
           powerNames[drop.kind] +
           (drop.kind === 'eyes' || players.some((b) => b !== p && b.hp)

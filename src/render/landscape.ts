@@ -1,6 +1,6 @@
 import { sectionCount, type Transit } from '../shared/transit.ts'
 import { column, north, stride, west, type Earth } from '../shared/earth.ts'
-import { tunnelGeometry } from './tunnels.ts'
+import { soilMaterial, tunnelGeometry } from './tunnels.ts'
 import { cloudSides, cloudTop, skyClouds } from '../shared/sky.ts'
 import * as T from 'three'
 import { subway } from './subway.ts'
@@ -253,7 +253,7 @@ export function landscape(scene: T.Scene, low: boolean) {
   const mat = new T.MeshLambertMaterial({ map })
   const ice = { value: false }
   const gravel = gravelTexture()
-  const dirt = new T.MeshLambertMaterial({ map: gravel, vertexColors: true })
+  const dirt = soilMaterial(gravel, map)
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.ice = ice
     shader.uniforms.gravel = { value: gravel }
@@ -349,7 +349,12 @@ export function landscape(scene: T.Scene, low: boolean) {
   })
   // Leave the island interior empty. A continuous ocean plane would slice
   // through every deep shaft at sea level.
-  const ocean = new T.MeshBasicMaterial({ color: '#28c4cf' })
+  const ocean = new T.MeshBasicMaterial({
+    color: '#28c4cf',
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  })
   function sea(x: number, z: number, w: number, d: number) {
     const water = new T.Mesh(new T.PlaneGeometry(w, d), ocean)
     water.rotation.x = -Math.PI / 2
@@ -436,9 +441,9 @@ export function landscape(scene: T.Scene, low: boolean) {
         for (const id of earth.columns.keys()) mark(id)
       } else {
         for (const id of earth.changed) {
-          mark(id)
-          for (const side of [id - 1, id + 1, id - stride, id + stride])
-            if (earth.columns.has(side)) mark(side)
+          // A shared corner can also change the diagonally adjacent tile.
+          for (let j = -stride; j <= stride; j += stride)
+            for (let i = -1; i <= 1; i++) if (earth.columns.has(id + i + j)) mark(id + i + j)
         }
       }
       for (const i of dirty) levels[i].rebuild(earth)

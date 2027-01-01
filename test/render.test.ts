@@ -1,5 +1,7 @@
+import { pools, river } from '../src/render/river.ts'
+import { mapDepth, mapWidth, riverCenter } from '../src/shared/city.ts'
 import { tunnelGeometry } from '../src/render/tunnels.ts'
-import { Earth } from '../src/shared/earth.ts'
+import { Earth, waterLevel } from '../src/shared/earth.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -7,6 +9,7 @@ import {
   Frustum,
   Group,
   Mesh,
+  PlaneGeometry,
   Scene,
   InstancedMesh,
   Raycaster,
@@ -29,7 +32,15 @@ import { gravityField } from '../src/render/gravity.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
 import { body, idle, NET_ROCKET } from '../src/shared/state.ts'
-import { buildingParts, buildings, ladders, parts, risingBox, terrainBottom } from '../src/shared/map.ts'
+import {
+  buildingParts,
+  buildings,
+  ladders,
+  parts,
+  risingBox,
+  terrainBottom,
+  ground,
+} from '../src/shared/map.ts'
 
 test('simultaneous impacts have separate translucent billows and a limited screen tint', () => {
   const scene = new Scene()
@@ -391,4 +402,60 @@ test('a broken track section hides both rails and preserves its neighbours until
   s.restore()
   update(s.earth.transit)
   assert.ok(visible(distance, -1))
+})
+
+test('excavation triangles follow continuous ground and roof heights between samples', () => {
+  const earth = new Earth()
+  earth.dig({ x: 1, y: 0, z: 41 }, 8)
+  earth.dig({ x: 1, y: -18, z: 41 }, 5)
+  const mesh = new Mesh(tunnelGeometry(earth, earth.columns.keys()))
+  const floor = (x: number) => ground(x, 41, earth)
+  assert.ok(floor(1.25) < floor(1.75) && floor(1.75) < floor(2.25))
+  assert.ok(Math.abs(floor(2 - 1e-5) - floor(2 + 1e-5)) < 1e-4)
+  for (const x of [1.25, 1.9, 2.05, 3.2]) {
+    const z = 41.3
+    function height(y: number, direction: number) {
+      const ray = new Raycaster(new Vector3(x, y, z), new Vector3(0, direction, 0))
+      return ray.intersectObject(mesh)[0].point.y
+    }
+    assert.ok(Math.abs(height(1, -1) - ground(x, z, earth)) < 1e-5)
+    const below = earth.passage(x, z, -18)!
+    assert.ok(Math.abs(height(-18, -1) - below.floor) < 1e-5)
+    assert.ok(Math.abs(height(-18, 1) - below.ceiling) < 1e-5)
+  }
+})
+
+test('a pool surface follows rising water inside a tunnel without rebuilding the terrain', () => {
+  const earth = new Earth()
+  const x = -389,
+    z = Math.floor(riverCenter(x) / 2) * 2 + 1
+  for (let i = 0; i <= 32; i += 2) earth.dig({ x, y: -10, z: z + i }, 3)
+  earth.dig({ x, y: -6, z }, 6)
+  const { geometry, update } = pools(earth)
+  const mesh = new Mesh(geometry)
+  const ray = new Raycaster(new Vector3(x, -7, z + 32), new Vector3(0, -1, 0))
+  const hit = () => ray.intersectObject(mesh)[0].point.y
+  const start = hit()
+  earth.now += 3700
+  update()
+  assert.ok(hit() > start && hit() < -7)
+  assert.ok(Math.abs(hit() - waterLevel(earth, x, z + 32, -10)) < 1e-5)
+})
+
+test('the river and rising pools share a translucent surface that leaves underwater objects visible', () => {
+  const scene = new Scene()
+  const terrain = new PlaneGeometry(mapWidth, mapDepth, mapWidth / 2, mapDepth / 2)
+  terrain.rotateX(-Math.PI / 2)
+  const draw = river(scene, terrain)
+  const earth = new Earth()
+  const x = -389
+  earth.dig({ x, y: -6, z: riverCenter(x) }, 6)
+  draw(earth, true, false, false)
+  const water = scene.children.filter((o) => o instanceof Mesh && o.geometry.hasAttribute('waterDepth'))
+  assert.equal(water.length, 2)
+  for (const surface of water) {
+    assert.ok(surface instanceof Mesh && surface.visible)
+    const { transparent, opacity, depthWrite } = surface.material
+    assert.ok(transparent && opacity > 0 && opacity < 1 && !depthWrite)
+  }
 })

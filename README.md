@@ -22,7 +22,9 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 
 | Action | Computer defaults | Phone |
 | --- | --- | --- |
-| Walk, steer or reverse | WASD | Left stick |
+| Walk, swim, steer or reverse | WASD | Left stick |
+| Dive | Look down and press W | Look down and push the left stick forward |
+| Swim up | Hold Space | Hold the up arrow |
 | Sprint | Shift | Push stick to the edge |
 | Aim | Move mouse or use arrows | Swipe on the world |
 | Fire, grab or launch | Left click | Crosshair button, drag to aim |
@@ -43,7 +45,7 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 
 Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere.
 
-**Tunneling and earth rise.** Aim Laser Eyes, rockets or pipe bombs at the ground, walls or ceiling to dig. You can cut a vertical shaft, turn sideways to tunnel under a street, or aim diagonally to make a slope. Bedrock is 80 meters below street level. The subway lining is protected.
+**Tunneling and earth rise.** Laser Eyes, rockets and pipe bombs carve smooth craters at the surface. Aim at the floor, walls or ceiling to dig underground. You can cut a vertical shaft, turn sideways to tunnel under a street, or aim diagonally to make a slope. Bedrock is 80 meters below street level. The subway lining is protected.
 
 Everyone shares the **Earth rise** countdown. Every 10 minutes the ground fully restores. Get out from under any earth before time runs out. The rise crushes anyone inside a covered tunnel or cave. An open shaft lifts you back to the surface.
 
@@ -63,7 +65,9 @@ While a building is falling, use the rifle to shoot individual panels out of it.
 
 Buildings finish repairing one minute after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. It starts at the lowest exposed ground in that footprint when the repair begins. If something lands over the stairwell, the hatch stays covered until it moves clear.
 
-Diagonal streets cut through the west side of the 512 by 576 meter island. Three red arch bridges carry roads across the northern river. Follow the bank to find two rail bridges, coves and waterfalls at the cliffs. You can wade across the river. Water fills every shaft, cave and tunnel connected to the river below its waterline. Intact ground keeps separate passages dry. The water returns to the river channel when the earth rises.
+Diagonal streets cut through the west side of the 512 by 576 meter island. Three red arch bridges carry roads across the northern river. Follow the bank to find two rail bridges, coves and waterfalls at the cliffs. You can see the riverbed through the water. When you break through the bank, water spreads through connected tunnels and rises in low spots up to the river level. Intact ground keeps separate passages dry. The water returns to the river channel when the earth rises.
+
+**Swimming.** Wade into deep water to start swimming. Look down and move forward to dive, or aim level to swim through a flooded tunnel. Stop moving to float up slowly or hold the jump control to swim up faster. Once your head is underwater, you have **15 seconds of air**. Surface to reset the countdown. If you run out of air, you drown and respawn.
 
 Slot 3 throws a sticky pipe bomb. It stops when it hits the ground or a wall and rides along on cars, trains, players and pedestrians. A trampoline can bounce it back into the air. Press **R** or tap **Detonate** to trigger all your active bombs together, even with a different weapon equipped. There is no limit on active pipe bombs. They stay armed until you trigger them or leave the room. The gravity gun can move an armed bomb without changing who controls its remote.
 
@@ -169,7 +173,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | --- | --- |
 | Frame loop, sound, touch and desktop controls | `src/main.ts`, `src/client/input.ts`, `src/client/audio.ts` |
 | HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
-| Excavation, flooding and tunnel surfaces | `src/shared/earth.ts`, `src/shared/water.ts`, `src/render/tunnels.ts`, `src/render/river.ts` |
+| Excavation, flooding and tunnel surfaces | `src/shared/earth.ts`, `src/shared/slopes.ts`, `src/shared/water.ts`, `src/render/tunnels.ts`, `src/render/river.ts` |
 | Terrain, ramps, modular buildings and spatial index | `src/shared/map.ts` |
 | Streets, river, bridges and flooding | `src/shared/city.ts`, `src/shared/water.ts`, `src/render/river.ts`, `src/render/landscape.ts` |
 | Rail alignment, grades and breakable transit infrastructure | `src/shared/railway.ts`, `src/shared/transit.ts` |

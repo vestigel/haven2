@@ -1,5 +1,5 @@
 import { stationId, undermined, type TransitHit } from './transit.ts'
-import { Earth, EARTH_RISE_MS, terrainHeight } from './earth.ts'
+import { Earth, EARTH_RISE_MS, terrainHeight, underwater } from './earth.ts'
 import { emptyTotals, type Totals } from './stats.ts'
 import { restoreTerrain } from './restoration.ts'
 import { hunt, marshal } from './boss.ts'
@@ -56,6 +56,7 @@ import {
 } from './map.ts'
 import {
   ballHolding,
+  BREATH_MS,
   body,
   hitbox,
   GRAPPLE,
@@ -93,7 +94,7 @@ import {
   type Effect,
   type SceneState,
 } from './state.ts'
-import { contain, drive, flyCar, impulse, integrate, velocity } from './physics.ts'
+import { contain, drive, flyCar, impulse, integrate, swim, velocity } from './physics.ts'
 
 const placements = [
   [5.45, 7.3, 0, -0.22],
@@ -154,6 +155,7 @@ export type Save = {
   removed: [number, number][]
   covers?: number[]
   earth?: number[]
+  water?: number[]
   transit?: [number, number][]
   earthRiseAt?: number
   riseStarts?: [number, { until: number; height: number }][]
@@ -212,6 +214,7 @@ export class Simulation implements SceneState {
   train: Body[] = []
   constructor(now = Date.now(), save?: Save) {
     this.now = now
+    this.earth.now = now
     this.earthRiseAt = now + EARTH_RISE_MS
     if (save && [1, 2, 3, 4, 5, 6, 7, 8].includes(save.version)) {
       this.seq = save.seq
@@ -251,7 +254,7 @@ export class Simulation implements SceneState {
         for (const [id, until] of this.removed)
           if (parts[id]?.building >= 0) this.removed.set(id, until - previousReset + BUILDING_RESET)
       }
-      this.earth.apply(save.earth ?? [])
+      this.earth.apply(save.earth ?? [], save.water)
       for (const [id, until] of save.transit ?? []) this.earth.transit.broken.set(id, { until, owner: 0 })
       this.earthRiseAt = save.earthRiseAt ?? this.earthRiseAt
       this.riseStarts = new Map(save.riseStarts)
@@ -462,6 +465,7 @@ export class Simulation implements SceneState {
     // the same coordinates. Preserve only the city's normal respawn cycle.
     const replacements = this.replacements.map((b) => ({ ...b }))
     const bodies: Body[] = []
+    const water: number[] = []
     for (const b of this.bodies.values()) {
       if (
         b.summonedFor ||
@@ -497,7 +501,8 @@ export class Simulation implements SceneState {
       derailed: this.derailed,
       removed: [...this.removed],
       covers: this.covers.slice(),
-      earth: this.earth.encode(),
+      earth: this.earth.encode(undefined, water),
+      water,
       transit: [...this.earth.transit.broken].map(([id, { until }]) => [id, until]),
       earthRiseAt: this.earthRiseAt,
       riseStarts: [...this.riseStarts],
@@ -613,7 +618,7 @@ export class Simulation implements SceneState {
     b: Body,
     amount: number,
     owner: number,
-    cause: 'train' | 'blast' | 'crush' | 'earth' | 'ball' | 'normal' = 'normal',
+    cause: 'train' | 'blast' | 'crush' | 'earth' | 'drown' | 'ball' | 'normal' = 'normal',
     protectedBody = 0,
   ) {
     if (amount <= 0 || b.pieces) return
@@ -628,6 +633,7 @@ export class Simulation implements SceneState {
       b.kind === 'pad' ||
       (b.kind === 'player' &&
         cause !== 'earth' &&
+        cause !== 'drown' &&
         cause !== 'ball' &&
         (owner === b.id || (cause !== 'train' && b.immune > 0)))
     )
@@ -660,6 +666,7 @@ export class Simulation implements SceneState {
       b.grind = undefined
       b.grappleFlight = false
       b.airTime = 0
+      if (cause !== 'drown') b.drownAt = 0
       b.netUntil = undefined
       b.ride = b.ladder = 0
       b.until = this.now + 2600
@@ -715,6 +722,7 @@ export class Simulation implements SceneState {
       this.fx('debris', hit, hit.id < 0 ? 2 : 1, undefined, hit.id < 0 ? 'collapse' : undefined)
   }
   dig(at: Point, radius: number, owner: number) {
+    this.earth.now = this.now
     const before = terrainHeight(at.x, at.z, this.earth)
     if (!this.earth.dig(at, radius)) return false
     if (at.y + radius >= -0.5)
@@ -808,6 +816,7 @@ export class Simulation implements SceneState {
       )
     if (this.bossReturnsAt && this.bossReturnsAt <= this.now) this.spawnBoss()
     restoreTerrain(this)
+    this.earth.now = this.now
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
       if (b.pieces && b.until <= this.now) {
@@ -970,7 +979,9 @@ export class Simulation implements SceneState {
         impulse(p, i.yaw, 7, 10)
       }
     } else {
-      if (p.grappleFlight) moveGrapple(p, i, dt)
+      const swimming = !p.hook && swim(p, i, this.earth, dt)
+      if (swimming) landGrapple(p, this.now)
+      else if (p.grappleFlight) moveGrapple(p, i, dt)
       else {
         const dir = forward(i.yaw),
           spd = (MOVE_SCALE * (i.sprint ? 11 : 7)) / Math.max(1, Math.hypot(i.move, i.strafe))
@@ -978,7 +989,7 @@ export class Simulation implements SceneState {
         p.vx = mix(p.vx, (dir.x * i.move - dir.z * i.strafe) * spd, grip)
         p.vz = mix(p.vz, (dir.z * i.move + dir.x * i.strafe) * spd, grip)
       }
-      if (i.jump && p.grounded && !p.hook) p.vy = 8.8
+      if (!swimming && i.jump && p.grounded && !p.hook) p.vy = 8.8
       const wasGrounded = p.grounded
       const bounced = integrate(p, this, dt, () => false)
       if (bounced) this.fx('bounce', p)
@@ -1229,6 +1240,13 @@ export class Simulation implements SceneState {
       const ride = this.bodies.get(p.ride)
       if (isVehicle(ride)) followRide(p, ride)
       p.airTime = airborne(this, p) ? p.airTime + dt : 0
+      // Check the mouth after vehicle motion, restraints and collisions.
+      // Only uninterrupted submersion counts against the breath limit.
+      if (!p.hp) continue
+      if (underwater(this.earth, { x: p.x, y: p.y + 0.6, z: p.z })) {
+        p.drownAt ||= this.now + BREATH_MS
+        if (this.now >= p.drownAt) this.hurt(p, p.hp, 0, 'drown')
+      } else p.drownAt = 0
     }
     // Home on the final rider position and inherit the vehicle's post-contact velocity.
     for (const b of this.bodies.values()) if (isNetRocket(b)) flyNet(this, b, dt)

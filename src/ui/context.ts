@@ -15,7 +15,7 @@ import { ladderNear } from '../shared/structures.ts'
 import { grindTarget } from '../shared/grind.ts'
 
 export function contextPrompt(s: SceneState, p: Body): { prompt: string } {
-  if (!p.hp) return { prompt: 'Respawning…' }
+  if (!p.hp) return { prompt: p.drownAt ? 'You drowned · Respawning…' : 'Respawning…' }
   if (p.ladder || restrained(s, p)) return { prompt: '' }
   if (ladderNear(s, p)) return { prompt: 'Climb ladder' }
   if (s.bodies.get(p.held)?.kind === 'ball') return { prompt: 'Destroy ball' }

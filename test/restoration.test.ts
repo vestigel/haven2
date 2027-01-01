@@ -222,7 +222,9 @@ test('a building starts at the exposed footprint depth and keeps its course afte
   for (const panel of buildingParts[id]) s.removed.set(panel.id, until)
   const at = { x: b.x - 4, y: 0, z: b.z }
   s.dig(at, 6, p.id)
-  const start = ground(at.x, at.z, s.earth)
+  // The deepest sample under this offset blast lies half a metre off centre.
+  const start = ground(at.x - 0.5, at.z + 0.5, s.earth)
+  assert.ok(start < ground(at.x, at.z, s.earth))
   s.dig({ ...at, y: -30 }, 6, p.id)
   s.restore()
   const top = (sim: Simulation) => {

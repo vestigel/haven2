@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Earth, EARTH_RISE_MS, underwater } from '../src/shared/earth.ts'
+import { Earth, EARTH_RISE_MS, underwater, waterLevel } from '../src/shared/earth.ts'
 import { fireEyes } from '../src/shared/laserEyes.ts'
 import { bridges, ground, riverCenter, riverLevel, surface, wadingFloor } from '../src/shared/map.ts'
 import { integrate } from '../src/shared/physics.ts'
 import { Simulation } from '../src/shared/simulation.ts'
-import { camera, idle, parseInput, STEP, type SceneState } from '../src/shared/state.ts'
+import { BREATH_MS, camera, idle, parseInput, STEP, type SceneState } from '../src/shared/state.ts'
 import { line } from '../src/shared/subway.ts'
 import { shoot, trace } from '../src/shared/weapons.ts'
 import { decode, Encoder } from '../src/shared/wire.ts'
@@ -113,10 +113,20 @@ test('river water reaches a second shaft through a submerged tunnel but leaves a
   earth.dig(lower, 4)
   assert.ok(!underwater(earth, far))
   earth.dig({ x, y: -8, z }, 6)
+  const middle = { x, z: z + 26, y: -14 }
+  assert.ok(!underwater(earth, middle))
+  earth.now += 3000
+  assert.ok(underwater(earth, middle))
+  assert.ok(!underwater(earth, far))
+  earth.now += 2000
   assert.ok(underwater(earth, far))
+  const level = waterLevel(earth, x, far.z, far.y)
+  assert.ok(level > far.y && level < riverLevel)
+  earth.now += 1000
+  assert.ok(waterLevel(earth, x, far.z, far.y) > level)
+  earth.now += 10000
   assert.ok(!underwater(earth, lower))
   assert.equal(wadingFloor(x, far.z, earth, ground(x, far.z, earth)), riverLevel - 1)
-  const middle = { x, z: z + 26, y: -14 }
   const gap = earth.passage(middle.x, middle.z, middle.y)!
   assert.ok(underwater(earth, middle))
   assert.ok(wadingFloor(x, middle.z, earth, gap.floor) + 1.88 <= gap.ceiling)
@@ -178,4 +188,107 @@ test('digging over the subway leaves its protected floor and occupants alone', (
   s.restore()
   assert.equal(p.hp, 100)
   assert.equal(p.y, line.bed + p.h / 2)
+})
+
+test('the same flood advances through deltas, a late join and a saved room without resending terrain', () => {
+  const { s, p } = room()
+  const x = -389,
+    z = Math.floor(riverCenter(x) / 2) * 2 + 1
+  const encoder = new Encoder()
+  const client: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
+  const at = { x, z: z + 32, y: -10 }
+  for (let i = 0; i <= 32; i += 2) s.dig({ x, y: -10, z: z + i }, 3, p.id)
+  decode(client, encoder.snapshot(s, true))
+  assert.ok(!underwater(client.earth, at))
+  s.dig({ x, y: -6, z }, 6, p.id)
+  const cut = encoder.snapshot(s, false)
+  assert.ok(cut.water?.length)
+  decode(client, JSON.parse(JSON.stringify(cut)))
+  assert.ok(!underwater(client.earth, at))
+  s.step(STEP, s.now + 3700)
+  const delta = encoder.snapshot(s, false)
+  assert.equal(delta.earth, undefined)
+  assert.equal(delta.water, undefined)
+  decode(client, delta)
+  const late: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
+  decode(late, encoder.snapshot(s, true))
+  const loaded = new Simulation(s.now, s.save())
+  const level = waterLevel(s.earth, at.x, at.z, at.y)
+  const gap = s.earth.passage(at.x, at.z, at.y)!
+  assert.ok(level > gap.floor && level < gap.ceiling)
+  for (const scene of [client, late, loaded]) {
+    assert.deepEqual(scene.earth.columns, s.earth.columns)
+    assert.equal(waterLevel(scene.earth, at.x, at.z, at.y), level)
+  }
+  // Removing a roof from a completely submerged passage should not
+  // instantly fill the newly opened shaft.
+  s.step(STEP, s.now + 15000)
+  s.dig({ ...at, y: -4 }, 5, p.id)
+  assert.equal(waterLevel(s.earth, at.x, at.z, at.y), gap.ceiling)
+  s.step(STEP, s.now + 1000)
+  const rising = waterLevel(s.earth, at.x, at.z, at.y)
+  assert.ok(rising > gap.ceiling && rising < riverLevel)
+})
+
+test('swimming, diving, surfacing for air and drowning use the player head and room clock', () => {
+  const { s, p } = room()
+  const x = -389,
+    z = riverCenter(x)
+  Object.assign(p, { x, y: riverLevel - 0.38, z, grounded: false })
+  const input = s.inputs.get(p.id)!
+  const encoder = new Encoder()
+  const client: SceneState = { bodies: new Map(), removed: new Map(), earth: new Earth() }
+  input.move = 1
+  input.pitch = 0
+  for (let i = 0; i < 20; i++) s.step()
+  assert.ok(p.z < z - 2 && !p.grounded)
+  assert.equal(p.airTime, 0)
+  assert.equal(p.drownAt, 0)
+  input.pitch = -Math.PI / 2
+  for (let i = 0; i < 20; i++) s.step()
+  assert.ok(p.y < riverLevel - 2)
+  assert.ok(p.drownAt > s.now && p.drownAt <= s.now + BREATH_MS)
+  decode(client, encoder.snapshot(s, true))
+  assert.equal(client.bodies.get(p.id)!.drownAt, p.drownAt)
+  input.move = 0
+  input.brake = true
+  for (let i = 0; i < 40; i++) s.step()
+  assert.ok(p.y < riverLevel && p.y + 0.6 > riverLevel)
+  assert.equal(p.drownAt, 0)
+  decode(client, encoder.snapshot(s, false))
+  assert.equal(client.bodies.get(p.id)!.drownAt, 0)
+  input.brake = false
+  input.move = 1
+  for (let i = 0; i < 30; i++) s.step()
+  const deadline = p.drownAt
+  s.step(STEP, deadline - 1)
+  assert.equal(p.hp, 100)
+  s.step(STEP, deadline)
+  assert.equal(p.hp, 0)
+  assert.equal(s.stats.get(p.id)!.deaths, 1)
+  assert.equal(p.kills, 0)
+  s.step(STEP, p.until)
+  assert.equal(p.hp, 100)
+  assert.equal(p.drownAt, 0)
+})
+
+test('a swimmer can traverse a flooded tunnel and breathe again in an open shaft', () => {
+  const { s, p } = room()
+  // Stay west of the foundations so the passage is clear all the way through.
+  const x = -449,
+    z = Math.floor(riverCenter(x) / 2) * 2 + 1
+  for (let i = 0; i <= 48; i += 2) s.dig({ x, y: -14, z: z + i }, 3, p.id)
+  s.dig({ x, y: -6, z: z + 48 }, 7, p.id)
+  s.dig({ x, y: -8, z }, 6, p.id)
+  s.now += 18000
+  Object.assign(p, { x, y: -14, z: z + 18, grounded: false })
+  const input = s.inputs.get(p.id)!
+  Object.assign(input, { move: 1, yaw: Math.PI, pitch: 0 })
+  for (let i = 0; i < 193; i++) s.step()
+  assert.ok(p.z > z + 46 && p.y < -12 && p.drownAt > s.now)
+  input.move = 0
+  input.brake = true
+  for (let i = 0; i < 110; i++) s.step()
+  assert.ok(p.y + 0.6 > riverLevel && p.hp === 100)
+  assert.equal(p.drownAt, 0)
 })

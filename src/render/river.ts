@@ -1,32 +1,96 @@
-import { stride as columns, type Earth } from '../shared/earth.ts'
+import { north, west, type Earth } from '../shared/earth.ts'
+import { rim, waterRim, type Patch } from '../shared/slopes.ts'
 import * as T from 'three'
 import { bounds, bridges, mapDepth, mapWidth, riverLevel } from '../shared/city.ts'
-import { floodRiver } from '../shared/water.ts'
+import { floodRiver, waterHeight } from '../shared/water.ts'
 import { Model } from './shapes.ts'
+
+// Each stacked passage has its own free surface. Only reallocate on a
+// terrain edit, and stop uploading vertices once the last pool settles.
+export function pools(earth: Earth) {
+  const faces: Patch[] = []
+  const positions: number[] = [],
+    indices: number[] = [],
+    normals: number[] = []
+  let until = -Infinity
+  for (const [id, gaps] of earth.columns) {
+    if (!gaps.some((g) => g.fullAt !== undefined)) continue
+    const x = west(id) + 1,
+      z = north(id) + 1
+    for (const face of earth.patches(id)) {
+      if (face.gap.fullAt === undefined) continue
+      until = Math.max(until, face.gap.fullAt)
+      faces.push(face)
+      const n = positions.length / 3
+      positions.push(x, 0, z)
+      normals.push(0, 1, 0)
+      for (const [i, [dx, dz]] of rim.entries()) {
+        positions.push(x + dx, 0, z + dz)
+        normals.push(0, 1, 0)
+        indices.push(n, n + 1 + i, n + 1 + ((i + 1) % 8))
+      }
+    }
+  }
+  const geometry = new T.BufferGeometry()
+  const pos = new T.Float32BufferAttribute(positions, 3)
+  const depth = new T.BufferAttribute(new Float32Array(pos.count * 2), 2)
+  geometry.setAttribute('position', pos)
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('waterDepth', depth)
+  geometry.setIndex(indices)
+  let settled = false
+  function update() {
+    if (settled) return
+    let n = 0
+    function vertex(y: number, floor: number, ceiling: number) {
+      pos.setY(n, y)
+      depth.setXY(n++, y - floor, ceiling === Infinity ? 1 : ceiling - y)
+    }
+    for (const face of faces) {
+      const { gap, floors, ceilings } = face
+      vertex(waterHeight(gap, earth.now), gap.floor, gap.ceiling)
+      for (let i = 0; i < 8; i++) vertex(waterRim(face, earth.now, i), floors[i], ceilings[i])
+    }
+    pos.needsUpdate = depth.needsUpdate = true
+    settled = earth.now >= until
+  }
+  update()
+  return { geometry, update }
+}
 
 export function river(scene: T.Scene, terrain: T.BufferGeometry) {
   const surface = new T.PlaneGeometry(mapWidth, mapDepth, mapWidth / 2, mapDepth / 2)
   surface.rotateX(-Math.PI / 2)
   surface.translate(bounds.west + mapWidth / 2, riverLevel, bounds.north + mapDepth / 2)
   const land = terrain.getAttribute('position')
-  const waterDepth = new T.BufferAttribute(new Float32Array(land.count), 1)
+  const waterDepth = new T.BufferAttribute(new Float32Array(land.count * 2), 2)
   surface.setAttribute('waterDepth', waterDepth)
   const time = { value: 0 }
-  const material = new T.MeshLambertMaterial({ color: '#32c8ce', side: T.DoubleSide })
+  const material = new T.MeshLambertMaterial({
+    color: '#32c8ce',
+    side: T.DoubleSide,
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+  })
+  material.forceSinglePass = true
   material.onBeforeCompile = (shader) => {
     shader.uniforms.time = time
     shader.vertexShader =
-      'attribute float waterDepth; varying float depth; varying vec2 bank;\n' +
+      'attribute vec2 waterDepth; varying vec2 waterSpace; varying vec2 bank;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n depth=waterDepth;bank=position.xz;',
+        '#include <begin_vertex>\n waterSpace=waterDepth;bank=position.xz;',
       )
     shader.fragmentShader =
-      'uniform float time; varying float depth; varying vec2 bank;\n' +
+      'uniform float time; varying vec2 waterSpace; varying vec2 bank;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
         #include <color_fragment>
+        float depth=waterSpace.x;
+        if(depth<=.001 || waterSpace.y<=.001) discard;
+        diffuseColor.a*=mix(.62,1.14,smoothstep(.0,3.,depth));
         vec2 p=bank-vec2(time*1.2,0.);
         float swell=sin(p.x*.47+p.y*.37)+.6*sin(p.y*2.6+time*.9);
         float ripples=sin(p.y*4.1+sin(p.x*.72+time)+swell)+cos(p.y*3.1+p.x*.82+time*.8);
@@ -39,42 +103,35 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
   const sheet = new T.Mesh(surface, material)
   sheet.receiveShadow = true
   scene.add(sheet)
-  // Keep the bank triangles. Their intersection with the terrain clips
-  // the water at the exact shoreline as the ground rises or falls.
-  const waterIndex = surface.getIndex()!
+  // The river never drains. Replace only opened squares with the rising
+  // mesh, to avoid blending two transparent layers at the same height.
   const wet = floodRiver((i) => land.getY(i))
+  for (let i = 0; i < land.count; i++) waterDepth.setXY(i, riverLevel - land.getY(i), 1)
   const index = terrain.getIndex()!
-  const flooded = new Set<number>()
-  function rebuild(earth?: Earth) {
-    flooded.clear()
-    for (let i = 0; i < land.count; i++) waterDepth.setX(i, riverLevel - land.getY(i))
-    if (earth)
-      for (const [id, gaps] of earth.columns) {
-        const gap = gaps.find((g) => g.floor < riverLevel && g.ceiling > riverLevel)
-        if (!gap || !earth.flooded(gap)) continue
-        flooded.add(id)
-        const i = id + Math.floor(id / columns)
-        for (const corner of [i, i + 1, i + columns + 1, i + columns + 2])
-          waterDepth.setX(corner, Math.max(waterDepth.getX(corner), riverLevel - gap.floor))
-      }
+  const riverTriangles: number[] = []
+  for (let i = 0; i < index.count; i += 3)
+    if (wet[index.getX(i)] || wet[index.getX(i + 1)] || wet[index.getX(i + 2)]) riverTriangles.push(i)
+  const waterIndex = surface.getIndex()!
+  const rising = new T.Mesh(new T.BufferGeometry(), material)
+  rising.receiveShadow = true
+  rising.frustumCulled = false
+  scene.add(rising)
+  let updatePools: (() => void) | undefined
+  function rebuild(earth: Earth) {
     let count = 0
-    for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i),
-        b = index.getX(i + 1),
-        c = index.getX(i + 2)
-      if (wet[a] || wet[b] || wet[c] || flooded.has(Math.floor(i / 6))) {
-        waterIndex.setX(count, a)
-        waterIndex.setX(count + 1, b)
-        waterIndex.setX(count + 2, c)
-        count += 3
-      }
+    for (const i of riverTriangles) {
+      if (earth.openFloor(Math.floor(i / 6)) !== undefined) continue
+      for (let j = 0; j < 3; j++) waterIndex.setX(count++, index.getX(i + j))
     }
     surface.setDrawRange(0, count)
     waterIndex.addUpdateRange(0, count)
     waterIndex.needsUpdate = true
-    waterDepth.needsUpdate = true
+    const next = pools(earth)
+    rising.geometry.dispose()
+    rising.geometry = next.geometry
+    rising.visible = !!next.geometry.index!.count
+    updatePools = next.update
   }
-  rebuild()
   const crossings = bridges.map(({ x, z, w, d, rail, id }) => {
     const spans = new Model()
     const steel = rail ? '#24505c' : '#ce4935'
@@ -141,9 +198,15 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
       spans.box('#d7fff3', x + side * 4, -15.9, (start + end) / 2, 2, 0.25, end - start)
     }
   }
-  spans.mesh(scene)
+  const falls = spans.mesh(scene, false)
+  falls.material = falls.material.clone()
+  falls.material.transparent = true
+  falls.material.opacity = 0.7
+  falls.material.depthWrite = false
+  falls.material.forceSinglePass = true
   return (earth: Earth, changed: boolean, night: boolean, winter: boolean) => {
     if (changed) rebuild(earth)
+    else updatePools?.()
     for (const { id, mesh } of crossings) mesh.visible = !earth.transit.broken.has(id)
     material.color.setHex(night ? 0x204673 : winter ? 0xa1d9ea : 0x32c8ce)
     time.value = performance.now() / 1000

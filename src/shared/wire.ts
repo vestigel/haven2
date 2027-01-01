@@ -43,11 +43,13 @@ const RAIL = -1
 const ZIPLINE = -2
 const AIRBORNE = -3
 const NETTED = -4
+const BREATH = -6
 type Row = ReturnType<typeof row>
 function row(b: Body) {
   const values = [b.id, ...fields.map((k) => round(Number(b[k])))]
   if (b.kind === 'player') {
     values.push(b.kills, b.grappleReadyAt, Number(b.grappleFlight))
+    if (b.drownAt) values.push(BREATH, b.drownAt)
     const h = b.hook,
       g = b.grind
     if (g) values.push(RAIL, round(g.distance), g.direction, g.side)
@@ -113,6 +115,7 @@ export type Packet = {
   broken?: number[]
   restored?: number[]
   earth?: number[]
+  water?: number[]
   transit?: number[]
   earthRiseAt: number
   derailed: boolean
@@ -219,7 +222,8 @@ export class Encoder {
       this.transitRevision = transit.revision
     }
     if (full || sim.earth.changed.size) {
-      packet.earth = sim.earth.encode(full ? undefined : sim.earth.changed)
+      packet.water = []
+      packet.earth = sim.earth.encode(full ? undefined : sim.earth.changed, packet.water)
       sim.earth.changed.clear()
     }
     return packet
@@ -239,7 +243,10 @@ export function decode(s: SceneState, packet: Packet) {
       })
       const extra = fields.length + 1
       if (b.kind === 'player') {
-        const [kills, readyAt, flight, part, ...attachment] = row.slice(extra)
+        const [kills, readyAt, flight] = row.slice(extra)
+        const breathing = row[extra + 3] === BREATH
+        b.drownAt = breathing ? row[extra + 4] : 0
+        const [part, ...attachment] = row.slice(extra + (breathing ? 5 : 3))
         b.kills = kills
         b.grappleReadyAt = readyAt ?? 0
         b.grappleFlight = !!flight
@@ -302,5 +309,6 @@ export function decode(s: SceneState, packet: Packet) {
     transit.revision++
   }
   s.earthRiseAt = packet.earthRiseAt
-  if (packet.earth) s.earth.apply(packet.earth)
+  s.earth.now = packet.now
+  if (packet.earth) s.earth.apply(packet.earth, packet.water)
 }

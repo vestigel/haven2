@@ -132,6 +132,9 @@ test('water passes under dry bridge decks, floods connected cuts, and drains beh
   s.dig(pit, 14, 0)
   assert.ok(level() < riverLevel - 1)
   s.dig({ x, y: 0, z: z + 25 }, 23, 0)
+  assert.ok(level() < riverLevel - 1)
+  s.now += 30000
+  s.restore()
   assert.equal(level(), riverLevel - 1)
   s.now = s.earthRiseAt
   s.restore()

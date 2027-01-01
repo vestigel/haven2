@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { underwater } from '../shared/earth.ts'
 import { GRAPPLE, NET_MISSILE, skinTones, type Body } from '../shared/state.ts'
 import { Model } from './shapes.ts'
 import { surface, type Earth } from '../shared/map.ts'
@@ -320,9 +321,16 @@ export function person(parent: T.Group, b: Body, zombie = false) {
     const restrained = frozen || bound
     weapon.visible = player ? !p.ladder && !restrained && !lasers : !!p.aggressor
     const speed = bound ? 0 : p.ladder ? Math.abs(p.vy) : Math.hypot(p.vx, p.vz)
-    phase += dt * Math.min(14, speed * 3.3)
+    const swimming = p.kind === 'player' && !p.ride && !p.hook && !restrained && underwater(earth, p)
+    phase += dt * (swimming ? 4 + Math.min(4, speed) : Math.min(14, speed * 3.3))
     const swing = Math.min(0.75, speed * 0.14) * Math.sin(phase)
-    const lift = p.grind ? -0.06 : p.grappleFlight ? 0 : Math.abs(swing) * 0.072
+    const lift = swimming
+      ? 0.04 * Math.sin(phase)
+      : p.grind
+        ? -0.06
+        : p.grappleFlight
+          ? 0
+          : Math.abs(swing) * 0.072
     torso.position.y = -0.13 + lift
     head.position.y = 0.545 + lift
     head.rotation.x = restrained ? 0 : p.pitch * 0.61
@@ -347,6 +355,15 @@ export function person(parent: T.Group, b: Body, zombie = false) {
       arm.rotation.order = 'YXZ'
       arm.rotation.y = player && !p.ladder && !lasers ? (i ? 0.05 : -0.87) : 0
       arm.rotation.z = restrained ? k * 0.22 : 0
+      if (swimming) {
+        // Flutter kick and scull with the free arm while keeping the gun aimed.
+        leg.rotation.x = -Math.min(1.1, speed * 0.19) + k * Math.sin(phase * 2) * 0.34
+        if (!i || lasers) {
+          arm.rotation.x = 0.65 + k * Math.cos(phase) * 0.65
+          arm.rotation.y = 0
+          arm.rotation.z = k * 1.18 + Math.sin(phase) * 0.38
+        }
+      }
       if (restrained) {
         arm.rotation.x = 0.29
         arm.rotation.y = leg.rotation.x = 0

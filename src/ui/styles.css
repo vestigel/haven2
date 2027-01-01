@@ -915,6 +915,27 @@ dialog:has(#bindings) {
     animation: none;
   }
 }
+#breath {
+  padding: 4px 10px 5px;
+  background: var(--glass);
+  color: #7befff;
+  border-radius: 6px;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+#breath span {
+  display: block;
+  width: 96px;
+  height: 4px;
+  margin-top: 3px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(var(--air));
+}
+#breath.urgent {
+  color: #ffcf65;
+  background: #7d241dec;
+}
 #earth-rise {
   position: fixed;
   top: calc(var(--edge) + env(safe-area-inset-top));

@@ -1,3 +1,4 @@
+import { underwater } from './earth.ts'
 import { droneTarget } from './drones.ts'
 import { panelPose, strikeTime, sweptBox } from './fall.ts'
 import { landGrapple } from './grapple.ts'
@@ -20,7 +21,7 @@ export function airborne(s: SceneState, p: Body) {
   if (!p.hp || p.ladder || p.grind || restrained(s, p)) return false
   // A driver's own contact flag is left over from before they boarded.
   const ride = s.bodies.get(p.ride)
-  return ride ? isVehicle(ride) && !ride.grounded : !p.grounded
+  return ride ? isVehicle(ride) && !ride.grounded : !p.grounded && !underwater(s.earth, p)
 }
 
 export function netTarget(s: SceneState, p: Body, i: Input, cycle = false) {
