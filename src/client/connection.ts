@@ -11,7 +11,6 @@ import {
   ROOM_PATH,
   STEP,
   NUKE_BLAST,
-  skinTones,
   type Elimination,
   type SceneState,
   type Effect,
@@ -31,7 +30,6 @@ export function saveNickname(name: string) {
   localStorage.setItem('name', nickname)
 }
 
-const tone = Number(localStorage.getItem('tone') ?? Math.floor(Math.random() * skinTones.length))
 export class Connection {
   target = empty()
   scene = empty()
@@ -92,8 +90,6 @@ export class Connection {
         ROOM_PATH +
         '?name=' +
         encodeURIComponent(nickname) +
-        '&tone=' +
-        tone +
         '&version=' +
         encodeURIComponent(clientVersion),
     ))

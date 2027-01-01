@@ -186,13 +186,13 @@ try {
   await sensitivity.fill('175')
   await second.locator('#save').tap()
   await second.locator('#online').tap()
-  const swatch = second.getByRole('button', { name: 'Skin tone 8', exact: true })
-  await swatch.tap()
-  assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
+  assert.equal(await second.getByText(/skin tone/i).count(), 0)
+  await second.evaluate(() => localStorage.setItem('tone', '7'))
   // A refreshed phone can load the new client while the city still serves v2.
   let legacyJoins = 0
   const legacyInputs = []
   await second.routeWebSocket('**/room/**', (socket) => {
+    assert.equal(new URL(socket.url()).searchParams.has('tone'), false)
     const server = socket.connectToServer()
     socket.onMessage((message) => {
       const input = JSON.parse(message)
@@ -212,7 +212,7 @@ try {
   await Promise.all([second.waitForEvent('load'), second.locator('#rename').tap()])
   await second.getByText('2 Online').waitFor()
   await second.locator('#online').tap()
-  assert.equal(await swatch.getAttribute('aria-pressed'), 'true')
+  assert.equal(await second.locator('#tones').count(), 0)
   assert.equal(before.value, (await cookie(second)).value)
   assert.equal(legacyJoins, 1)
   await second.locator('#close').tap()
@@ -220,7 +220,7 @@ try {
   await settings.tap()
   assert.equal(await sensitivity.inputValue(), '175')
   await second.locator('#close').tap()
-  log('skin tone, touch sensitivity and player cookie persisted through rejoin')
+  log('touch sensitivity and player cookie persisted through rejoin')
   await second.getByRole('button', { name: 'Net Missle' }).tap()
   await second.getByText('Net Missle · Room updating').waitFor()
   await second.locator('#fire').tap()

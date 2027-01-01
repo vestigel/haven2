@@ -181,7 +181,9 @@ export function person(parent: T.Group, b: Body, zombie = false) {
   if (boss) parent.scale.setScalar(b.h / 1.88)
   const skin = zombie
     ? ['#9ecb77', '#81bda2', '#b6c877'][b.id % 3]
-    : skinTones[(player ? b.style : b.id * 5) % skinTones.length]
+    : b.kind === 'player'
+      ? skinTones[0]
+      : skinTones[(boss ? b.style : b.id * 5) % skinTones.length]
   const hair = ['#332636', '#824831', '#d89e56', '#472d26', '#c0b1a1'][b.id % 5]
   const shirt = zombie
     ? ['#64516c', '#69544c', '#45556a', '#546348'][b.id % 4]

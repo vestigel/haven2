@@ -62,7 +62,7 @@ export class Session {
     }
     play.tabs++
     this.plays.set(browser.key, play)
-    const id = this.sim.join(name, Number(url.searchParams.get('tone') ?? -1), play.totals)
+    const id = this.sim.join(name, play.totals)
     const previous = position(this.sim.bodies.get(id)!)
     this.peers.set(socket, { id, last: now, count: 0, play, previous, ride: 0 })
     this.sim.now = now

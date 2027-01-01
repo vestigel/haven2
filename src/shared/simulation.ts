@@ -86,7 +86,6 @@ import {
   type Drop,
   type Power,
   powerOn,
-  skinTones,
   STEP,
   type Body,
   type Input,
@@ -492,18 +491,9 @@ export class Simulation implements SceneState {
     const totals = this.stats.get(owner)
     if (totals) totals[field] += amount
   }
-  join(name: string, tone = -1, totals = emptyTotals()) {
+  join(name: string, totals = emptyTotals()) {
     const spawn = playerSpawn(this),
-      p = this.create(
-        'player',
-        spawn.x,
-        spawn.y,
-        spawn.z,
-        0.72,
-        1.88,
-        0.72,
-        Number.isInteger(tone) && tone >= 0 && tone < skinTones.length ? tone : this.seq % skinTones.length,
-      )
+      p = this.create('player', spawn.x, spawn.y, spawn.z, 0.72, 1.88, 0.72)
     p.name = name
     p.immune = 3
     this.stats.set(p.id, totals)

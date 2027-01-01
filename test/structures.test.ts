@@ -716,14 +716,12 @@ test('a thrown pedestrian dies on a hard landing and remains down', () => {
   assert.equal(n.stun, 0)
 })
 
-test('skin tone is replicated independently of player order and validated', () => {
+test('players share the same light skin tone across joins and snapshots', () => {
   const { s, view, sync } = city()
-  for (const tone of [7, 2, 0, 99, -1, NaN]) {
-    const id = s.join('test', tone)
+  for (const name of ['Alice', 'Bob']) {
+    const id = s.join(name)
     sync()
-    const style = view.bodies.get(id)!.style
-    assert.ok(skinTones[style])
-    if (skinTones[tone]) assert.equal(style, tone)
+    assert.equal(skinTones[view.bodies.get(id)!.style], '#ffe0c2')
   }
 })
 

@@ -21,7 +21,6 @@ import {
   isTank,
   weapons,
   ROOM,
-  skinTones,
   type Body,
   type SceneState,
 } from '../shared/state.ts'
@@ -191,24 +190,11 @@ export class Hud {
         ROOM +
         '</b></article><div id="roster"></div><input id="link" readonly aria-label="Room link">' +
         buttons(['Copy invite link']) +
-        '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><p>Skin tone</p><div id="tones" role="group" aria-label="Skin tone"></div><button id="rename">Save and rejoin</button>' +
+        '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><button id="rename">Save and rejoin</button>' +
         privacy
       const link = $<HTMLInputElement>('#link'),
         name = $<HTMLInputElement>('#name')
       name.value = nickname
-      let selected = this.server.scene.bodies.get(this.server.id)?.style ?? 0
-      const choices = skinTones.map((color, index) => {
-        const button = document.createElement('button')
-        button.setAttribute('aria-label', 'Skin tone ' + (index + 1))
-        button.style.backgroundColor = color
-        button.setAttribute('aria-pressed', String(selected === index))
-        button.onclick = () => {
-          selected = index
-          choices.forEach((el, i) => el.setAttribute('aria-pressed', String(i === index)))
-        }
-        $('#tones').appendChild(button)
-        return button
-      })
       link.value = location.origin + '/'
       option(0, async () => {
         try {
@@ -224,7 +210,6 @@ export class Hud {
       }
       $('#rename').onclick = () => {
         saveNickname(name.value)
-        localStorage.setItem('tone', String(selected))
         location.reload()
       }
     } else {

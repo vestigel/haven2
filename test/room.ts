@@ -101,7 +101,7 @@ try {
   await until(() => !activeNet(a.scene, b.id), 'net rocket cleared on target departure')
   const peer = b.scene.bodies.get(a.id)!
   assert.equal(peer.name, 'One')
-  assert.equal(peer.style, 6)
+  assert.equal(peer.style, 0, 'legacy tone parameters are ignored')
   // Find a sidewalk next to a wall
   // and turn to pull it clear, using only the view replicated to the second client.
   const other = b.scene.bodies.get(b.id)!
