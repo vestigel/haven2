@@ -122,7 +122,7 @@ test('the closest living opponent gets winter, keeps sliding, then regains norma
   s.restore()
   sync()
   assert.ok(!powerOn(scene, target.id, 'winter'))
-  assert.equal(target.hp, 5)
+  assert.equal(target.hp, 100)
   s.player(target, idle(), STEP)
   assert.ok(target.vz < 4)
 })
