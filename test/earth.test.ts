@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Earth, EARTH_RISE_MS, underwater, waterLevel } from '../src/shared/earth.ts'
+import {
+  Earth,
+  EARTH_RISE_MS,
+  lavaLevel,
+  terrainBottom,
+  underwater,
+  waterLevel,
+} from '../src/shared/earth.ts'
 import { fireEyes } from '../src/shared/laserEyes.ts'
 import { bridges, ground, riverCenter, riverLevel, surface, wadingFloor } from '../src/shared/map.ts'
 import { integrate } from '../src/shared/physics.ts'
@@ -171,7 +178,9 @@ test('full snapshots, deltas, late joins and checkpoints share one ten-minute ri
   assert.equal(client.earthRiseAt, until + EARTH_RISE_MS)
   assert.equal(p.hp, 0)
   assert.equal(s.stats.get(p.id)!.deaths, 1)
+  assert.equal(client.bodies.get(p.id)!.environmentDeath, 'earth')
   assert.equal(other.kills, 0)
+  assert.equal(s.stats.get(other.id)!.kills, 0)
   assert.equal(other.hp, 100)
   assert.equal(other.y, other.h / 2)
   const late = new Simulation(until + EARTH_RISE_MS * 3 + 1, saved)
@@ -291,4 +300,36 @@ test('a swimmer can traverse a flooded tunnel and breathe again in an open shaft
   for (let i = 0; i < 110; i++) s.step()
   assert.ok(p.y + 0.6 > riverLevel && p.hp === 100)
   assert.equal(p.drownAt, 0)
+})
+
+test('earth and lava deaths ignore the attacker and immunity, and the cause clears on respawn', () => {
+  const { s, p } = room()
+  const other = s.bodies.get(s.join('Opponent'))!
+  const client: SceneState = { earth: new Earth(), bodies: new Map(), removed: new Map() }
+  const encoder = new Encoder()
+  s.hurt(p, 100, other.id, 'earth')
+  assert.equal(p.hp, 0)
+  assert.equal(p.environmentDeath, 'earth')
+  s.respawn(p, 5)
+  s.dig({ x, y: terrainBottom + 2, z }, 5, other.id)
+  Object.assign(p, { x, z, y: lavaLevel + p.h / 2 + 0.1, vy: 0 })
+  s.step()
+  assert.equal(p.hp, 100)
+  // Crossing several metres in a tick must stop at the first contact,
+  // before the next slice can carry the player onto a dry ledge.
+  Object.assign(p, { vx: 180, vy: -30, grounded: false })
+  s.input(p.id, { ...idle(), fire: true })
+  s.step()
+  assert.ok(p.x < x + 1)
+  assert.equal(s.stats.get(p.id)!.rifleShots, 0)
+  decode(client, encoder.snapshot(s, true))
+  assert.equal(p.hp, 0)
+  assert.equal(client.bodies.get(p.id)!.environmentDeath, 'lava')
+  assert.equal(s.stats.get(p.id)!.deaths, 2)
+  assert.equal(s.stats.get(other.id)!.kills, 0)
+  assert.equal(other.kills, 0)
+  assert.deepEqual(s.eliminations, [])
+  s.respawn(p, 5)
+  decode(client, encoder.snapshot(s, false))
+  assert.equal(client.bodies.get(p.id)!.environmentDeath, undefined)
 })

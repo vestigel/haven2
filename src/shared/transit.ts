@@ -104,7 +104,7 @@ for (let x = entrance.west + 0.5; x < entrance.east; x++) {
   )
 }
 
-export type Damage = { until: number; owner: number }
+export type Damage = { until: number; owner: number; impact?: { x: number; z: number } }
 export class Transit {
   broken = new Map<number, Damage>()
   revision = 0

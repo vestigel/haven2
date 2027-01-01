@@ -18,7 +18,9 @@ Click, tap or press a game key to enable audio. Gunfire, explosions, impacts, ve
 
 Open **Online** in the top bar to see everyone’s name and kill count. The minimap and city map show your location and hide other players. Names and health bars appear above other players within one city block (53 meters). Players and drones are visible up to 190 meters away. When you kill another player, you each see the other’s name. Your total counts player kills since joining and survives respawns. Enter a display name and choose **Save and rejoin** to remember it in this browser. Copy the invite link to bring friends into the same city. Everyone joins `ocean`, including visitors with old room links. The city supports eight players. If the connection drops or the room is full, the game retries automatically.
 
-Haven uses a first-party browser cookie to keep lifetime statistics across visits and name changes. Administrators can see your latest name, IP address, country, browser information, last play time and gameplay totals. Clearing the cookie or using a different browser starts a separate record. Clearing the cookie leaves the previous record in the database.
+Choose **Player skin** in the game menu or **Online**. Press **Random skin** to preview the front and back of a new outfit. Use **Save and wear** to equip it immediately for everyone in the room. Closing the preview leaves your current skin alone. To go back to the original jacket, choose **Classic** and save.
+
+Haven uses a first-party browser cookie to keep your skin and lifetime statistics across visits and name changes. Administrators can see your latest name, IP address, country, browser information, last play time and gameplay totals. Clearing the cookie or using a different browser starts a separate record. Clearing the cookie leaves the previous record in the database.
 
 | Action | Computer defaults | Phone |
 | --- | --- | --- |
@@ -45,15 +47,15 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 
 Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere.
 
-**Tunneling and earth rise.** Laser Eyes, rockets and pipe bombs carve smooth craters at the surface. Aim at the floor, walls or ceiling to dig underground. You can cut a vertical shaft, turn sideways to tunnel under a street, or aim diagonally to make a slope. Bedrock is 80 meters below street level. The subway lining is protected.
+**Tunneling and earth rise.** Laser Eyes, rockets and pipe bombs carve smooth craters at the surface. Aim at the floor, walls or ceiling to dig underground. You can cut a vertical shaft, turn sideways to tunnel under a street, or aim diagonally to make a slope. Lava glows at the base 80 meters below street level. Touching it kills you instantly, even during spawn protection. The subway lining is protected.
 
-Everyone shares the **Earth rise** countdown. Every 10 minutes the ground fully restores. Get out from under any earth before time runs out. The rise crushes anyone inside a covered tunnel or cave. An open shaft lifts you back to the surface.
+Everyone shares the **Earth rise** countdown. Every 10 minutes the ground fully restores. Open shafts lift you and nearby objects during the last six seconds. Get out of covered tunnels and caves before the timer reaches zero or the rising earth will crush you. Earth Rise and lava deaths never award a kill to another player.
 
-Three diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. One cyan **Jetstream** starts on southern Ocean Drive and the other in the northwest, in the North Hills district. Each has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down. Exit the Jetstream to fire weapons or detonate pipe bombs.
+Three diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. One cyan **Jetstream** starts on southern Ocean Drive and the other in the northwest, in Foundry. Each has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down. Exit the Jetstream to fire weapons or detonate pipe bombs.
 
 Gold squares on the map mark three tanks. Drive over cars or wrecks to flatten them. Aim the turret with the camera and use the normal fire control to launch heavy rockets. You can use your weapons and pipe bomb remote again when you exit.
 
-A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. The city cycles through the available hiding spots before reusing them. Defeating the Marshal drops an extra token with the same countdown. A strike flashes every screen, levels buildings touching the 52-meter blast radius and raises a mushroom cloud visible across the island. The dust settles over a minute.
+A hidden radiation token activates when you walk over it with another player in the room. An air-raid siren sounds and everyone sees a three-second countdown. The strike tracks the nearest living opponent through the countdown and detonates at their position. Five minutes after detonation, the token reappears in a different random building. The city cycles through the available hiding spots before reusing them. Defeating the Marshal drops an extra token with the same countdown. You have one minute to pick it up. A strike flashes every screen, levels buildings touching the 52-meter blast radius and raises a mushroom cloud visible across the island. The dust settles over a minute.
 
 Look for the yellow trim above each entrance. Walk up the stairs and use the aisle beside them to reach the next flight. The last flight opens onto the roof. The camera moves closer when walls, floors or stairs block your view. Walk into the yellow ladder on the east wall to climb to the roof at 9.6 meters per second. You can also grab it at the roof edge to climb down.
 
@@ -64,6 +66,8 @@ Ten towers around the city have 10 to 16 storeys. Look for the rounded glass cor
 While a building is falling, use the rifle to shoot individual panels out of it. A rocket can blast a hole through several floors and knock the surviving sections off course. The gravity gun can catch a falling panel or collect it into a gravity ball.
 
 Buildings finish repairing one minute after the last damage. A collapsed building rises straight up in its original footprint during the last five seconds, carrying players, vehicles and loose objects onto the roof. It starts at the lowest exposed ground in that footprint when the repair begins. If something lands over the stairwell, the hatch stays covered until it moves clear.
+
+The city map marks four areas. Look for brick factories and amber window frames in **Foundry** to the northwest and blue glass towers in **Glass Quay** to the northeast. **Garden Market** in the southwest has striped awnings, green shutters and terracotta roofs. Pastel balconies and palms line **Ocean Drive** in the southeast.
 
 Diagonal streets cut through the west side of the 512 by 576 meter island. Three red arch bridges carry roads across the northern river. Follow the bank to find two rail bridges, coves and waterfalls at the cliffs. You can see the riverbed through the water. When you break through the bank, water spreads through connected tunnels and rises in low spots up to the river level. Intact ground keeps separate passages dry. The water returns to the river channel when the earth rises.
 
@@ -86,7 +90,7 @@ Slot 6 is the **grapple gun**. Use it on foot and watch the target near the cros
 
 Switching weapons also releases the line. You can fire again in midair. Landing starts a five-second cooldown for both modes. The timer appears on slot 6.
 
-Slot 7 is the **Net Missle**. It selects the closest eligible airborne opponent. Tap the slot or press its key again to cycle through eligible players and check the name above the weapon bar. Flying Jetstream drivers and players swinging or ziplining can be targeted immediately. Other players must be off the ground for more than half a second. Fire once to launch a rocket that rises, turns toward the target and accelerates in pursuit. Follow its blue and cyan trail as it climbs over buildings. It flies faster than its target, who sees an incoming warning with the distance to the rocket. You can have one in flight at a time. Landing before impact breaks the lock.
+Slot 7 is the **Net Missle**. It selects the closest eligible airborne opponent. Tap the slot or press its key again to cycle through eligible players and check the name above the weapon bar. Flying Jetstream drivers and players swinging or ziplining can be targeted immediately. Other players must be off the ground for more than half a second. Fire once to launch a rocket that rises, turns toward the target and accelerates in pursuit. It banks at up to 150 degrees per second, so a well-timed dodge can make it overshoot. Follow its blue and cyan trail as it climbs over buildings. It flies faster than its target, who sees an incoming warning with the distance to the rocket. You can have one in flight at a time. Landing before impact breaks the lock.
 
 A hit pulls the player out of their vehicle or off their line without damaging them. They keep their momentum as they fall in the net. Once they land, they’re stuck in place for ten seconds. A countdown replaces their weapon bar until the net releases them.
 
@@ -94,7 +98,7 @@ Everyone spawns with all seven weapons and unlimited ammo. Death keeps your load
 
 ## Pedestrian power-ups
 
-Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and pedestrians hunting during Nightmare never drop tokens. All five tokens are equally likely. Tokens stay until collected. Walk over one to use it against the nearest living opponent. If there’s nobody to target, the token stays put. Only the collector sees the pickup notification.
+Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and pedestrians hunting during Nightmare never drop tokens. All five tokens are equally likely. Uncollected pedestrian and Laser Eyes tokens disappear after one minute. Walk over one to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. Only the collector sees the pickup notification.
 
 | Token | Effect |
 | --- | --- |
@@ -106,11 +110,11 @@ Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and
 
 Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same timed power against the same opponent restarts it. Timed powers end when either player leaves. Robots keep moving when players die or leave. They never respawn with a player.
 
-**Laser Eyes** drop when a robot dies. You can collect the token at any time, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Hold your aim to extend a tunnel in any direction. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
+**Laser Eyes** drop when a robot dies. You can collect the token within one minute, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Hold your aim to extend a tunnel in any direction. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
 
 ## Central Station
 
-**Rail and bridge damage.** Explosions, Laser Eyes and rolling gravity balls can destroy sections of track, road and rail bridges, and Central Station. Red marks on the map show broken crossings and rails. A red × replaces the station marker while the platform and stairs are gone. Trains skip a destroyed station. If the wheels reach a gap or a rail bridge collapses under the train, it derails. Grinders lose their grip at a break.
+**Rail and bridge damage.** Explosions, Laser Eyes and rolling gravity balls can destroy sections of track, road and rail bridges, and Central Station. Bridge decks, arches and ties break apart and fall into the river. The water stays open until the bridge is repaired. Red marks on the map show broken crossings and rails. A red × replaces the station marker while the platform and stairs are gone. Trains skip a destroyed station. If the wheels reach a gap or a rail bridge collapses under the train, it derails. Grinders lose their grip at a break.
 
 Repairs take one minute. If you dig out the ground supporting the tracks, those sections also need the next Earth Rise. Tunnels with intact earth over them leave the tracks in place.
 
@@ -175,7 +179,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
 | Excavation, flooding and tunnel surfaces | `src/shared/earth.ts`, `src/shared/slopes.ts`, `src/shared/water.ts`, `src/render/tunnels.ts`, `src/render/river.ts` |
 | Terrain, ramps, modular buildings and spatial index | `src/shared/map.ts` |
-| Streets, river, bridges and flooding | `src/shared/city.ts`, `src/shared/water.ts`, `src/render/river.ts`, `src/render/landscape.ts` |
+| Streets, districts, river, bridges and flooding | `src/shared/city.ts`, `src/shared/water.ts`, `src/render/districts.ts`, `src/render/bridges.ts`, `src/render/river.ts`, `src/render/landscape.ts` |
 | Rail alignment, grades and breakable transit infrastructure | `src/shared/railway.ts`, `src/shared/transit.ts` |
 | Spawn positions, road traffic and nuke pickup | `src/shared/spawn.ts`, `src/shared/traffic.ts`, `src/shared/nuke.ts` |
 | Car steering, wheel contacts, gravity, impulses, support and collision resolution | `src/shared/physics.ts` |
@@ -194,6 +198,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Pedestrian routes, starting locations and bat attacks | `src/shared/pedestrians.ts` |
 | Drone and net missile targeting, flight and collision | `src/shared/drones.ts`, `src/shared/net.ts` |
 | Network snapshots and interpolation | `src/shared/wire.ts`, `src/client/connection.ts` |
+| Player skins | `src/shared/skins.ts`, `src/ui/skin.ts`, `src/render/skinPreview.ts`, `src/render/people.ts` |
 | Cookie identity, SQLite totals and private table | `server/identity.ts`, `server/players.ts`, `server/admin.ts`, `src/shared/stats.ts`, `test/players.test.ts` |
 | WebSocket sessions and saving | `server/session.ts`, `server/worker.ts`, `server/dev.ts` |
 | World rendering, effects, materials and geometry | `src/render/world.ts`, `shapes.ts`, `architecture.ts`, `landscape.ts`, `clouds.ts`, `nuke.ts`, `traffic.ts` |

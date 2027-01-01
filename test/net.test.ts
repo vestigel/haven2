@@ -4,7 +4,7 @@ import test from 'node:test'
 import { strikeTime } from '../src/shared/fall.ts'
 import { buildingParts, buildings, storey } from '../src/shared/map.ts'
 import { dist, position } from '../src/shared/math.ts'
-import { activeNet, flyNet, netTarget } from '../src/shared/net.ts'
+import { activeNet, flyNet, netTarget, netTurnRate } from '../src/shared/net.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { idle, isNetRocket, JETSTREAM, NET_MISSILE, STEP, type SceneState } from '../src/shared/state.ts'
 import { shoot } from '../src/shared/weapons.ts'
@@ -97,7 +97,7 @@ test('a vertical launch clears a solid building and catches a grapple without cu
   const missile = activeNet(s, owner.id)!
   const roof = b.base + b.floors * storey + 0.34
   let cleared = false
-  for (let tick = 0; tick < 60 && s.bodies.has(missile.id); tick++) {
+  for (let tick = 0; tick < 120 && s.bodies.has(missile.id); tick++) {
     const before = { ...missile }
     flyNet(s, missile, STEP)
     if (!tick) assert.ok(missile.vy > 0 && missile.x === before.x && missile.z === before.z)
@@ -196,4 +196,23 @@ test('reselecting cycles through airborne opponents and an existing missile neve
   assert.equal(activeNet(s, owner.id)?.target, target.id)
   s.leave(owner.id)
   assert.equal(activeNet(s, owner.id), undefined)
+})
+
+test('a dodged net cannot snap around or catch a target behind it, even on a vertical reversal', () => {
+  for (const dt of [STEP, STEP / 2]) {
+    const { s, owner, target } = arena()
+    Object.assign(target, { x: 0, y: 100, z: 40, airTime: 1 })
+    shoot(s, owner, fire())
+    const b = activeNet(s, owner.id)!
+    Object.assign(b, { x: 0, y: 101, z: 40, vy: 76, cooldown: 0 })
+    for (let i = 0; i < 12; i++) {
+      const { vx, vy, vz } = b
+      flyNet(s, b, dt)
+      const dot =
+        (vx * b.vx + vy * b.vy + vz * b.vz) / (Math.hypot(vx, vy, vz) * Math.hypot(b.vx, b.vy, b.vz))
+      assert.ok(dot >= Math.cos(netTurnRate * dt) - 1e-10)
+      assert.equal(target.netUntil, undefined)
+      assert.ok(s.bodies.has(b.id))
+    }
+  }
 })

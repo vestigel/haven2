@@ -93,12 +93,14 @@ export function fireLasers(s: Simulation, robot: Body, aim: Point, owner: number
       if (!Number.isFinite(t)) return false
       const at = add(eye, beam, t)
       if (!hits.some((hit) => dist(hit, at) < 3.5)) hits.push(at)
-      return true
+      return at
     }
     const middle = add(eye, beam, 0.5)
     const reach = Math.max(Math.abs(beam.x), Math.abs(beam.z)) / 2
-    for (const hit of s.earth.transit.targets(middle.x, middle.z, reach))
-      if (strike(hit)) s.breakTransit(hit, owner)
+    for (const hit of s.earth.transit.targets(middle.x, middle.z, reach)) {
+      const impact = strike(hit)
+      if (impact) s.breakTransit(hit, owner, impact)
+    }
     for (const part of nearby(middle.x, middle.z, reach, middle.y, Math.abs(beam.y) / 2))
       if (!s.removed.has(part.id) && strike(part)) s.breakPart(part, 'blast', owner)
     for (const [id, drop] of s.falling)

@@ -1,3 +1,4 @@
+import { crossing } from './bridges.ts'
 import { north, west, type Earth } from '../shared/earth.ts'
 import { rim, waterRim, type Patch } from '../shared/slopes.ts'
 import * as T from 'three'
@@ -132,49 +133,7 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
     rising.visible = !!next.geometry.index!.count
     updatePools = next.update
   }
-  const crossings = bridges.map(({ x, z, w, d, rail, id }) => {
-    const spans = new Model()
-    const steel = rail ? '#24505c' : '#ce4935'
-    spans.box('#545e67', x, -0.36, z, w, 0.75, d)
-    spans.box(rail ? '#71685b' : '#505661', x, 0.023, z, w - 0.15, 0.02, d)
-    for (const j of [-8, 0, 8]) {
-      const height = (rail ? 7 : 11) * (1 - (j / 22) ** 2)
-      spans.box(steel, x, height, z + j, w - 0.36, 0.35, 0.46)
-      spans.box('#fff3b9', x, height - 0.19, z + j, rail ? 2 : 4, 0.07, 0.22)
-    }
-    for (const side of [-1, 1]) {
-      const u = x + side * (w / 2 - 0.25)
-      spans.box('#273e50', u, -0.48, z, 0.56, 0.96, d)
-      spans.box('#ffd58a', u, 0.98, z, 0.22, 0.18, d)
-      spans.box(steel, u, 0.52, z, 0.22, 0.12, d)
-      for (let j = -d / 2; j <= d / 2; j += 2) spans.box(steel, u, 0.5, z + j, 0.14, 1.1, 0.14)
-      if (!rail) {
-        spans.box('#d9c8b5', x + side * 9.7, 0.057, z, 3.4, 0.08, d)
-        spans.box('#ffc23a', x + side * 0.22, 0.042, z, 0.16, 0.015, d)
-        spans.box('#fff4d4', x + side * 5, 0.042, z, 0.13, 0.015, d)
-      }
-      // Paired tied arches with vertical hangers and masonry abutments.
-      const rise = rail ? 7 : 11
-      const arch = (j: number) => 0.14 + rise * (1 - (j / 22) ** 2)
-      for (let j = -22; j < 22; j += 2) {
-        const a = arch(j),
-          b = arch(j + 2)
-        spans.box(
-          steel,
-          u,
-          (a + b) / 2,
-          z + j + 1,
-          0.58,
-          0.68,
-          Math.hypot(2, b - a) + 0.12,
-          -Math.atan2(b - a, 2),
-        )
-        if (j % 4 === 0) spans.box('#354655', u, a / 2, z + j, 0.12, a, 0.12)
-      }
-      spans.box('#89949a', x, -3.4, z + side * 22, w + 0.8, 6.7, 1.7)
-    }
-    return { id, mesh: spans.mesh(scene) }
-  })
+  const crossings = bridges.map((bridge) => crossing(scene, bridge))
   const spans = new Model()
   // The playable island stands above the sea. Spill over the cliff faces.
   const stride = mapWidth / 2 + 1
@@ -207,7 +166,7 @@ export function river(scene: T.Scene, terrain: T.BufferGeometry) {
   return (earth: Earth, changed: boolean, night: boolean, winter: boolean) => {
     if (changed) rebuild(earth)
     else updatePools?.()
-    for (const { id, mesh } of crossings) mesh.visible = !earth.transit.broken.has(id)
+    for (const draw of crossings) draw(earth)
     material.color.setHex(night ? 0x204673 : winter ? 0xa1d9ea : 0x32c8ce)
     time.value = performance.now() / 1000
   }

@@ -24,10 +24,22 @@ export class PlayerStore {
     query(`CREATE TABLE IF NOT EXISTS players (
       id INTEGER PRIMARY KEY, browser TEXT UNIQUE NOT NULL,
       name TEXT NOT NULL, country TEXT NOT NULL, ip TEXT NOT NULL,
-      device TEXT NOT NULL, lastPlayed INTEGER NOT NULL,
+      device TEXT NOT NULL, lastPlayed INTEGER NOT NULL, skin INTEGER NOT NULL DEFAULT 0,
       ${counters.map((c) => `${c} ${c === 'meters' || c === 'depth' ? 'REAL' : 'INTEGER'} NOT NULL DEFAULT 0`).join(', ')}
     )`)
+    // Upgrade existing browser profiles in place. Counter checkpoints never
+    // rewrite the skin, even if another tab saved it during play.
+    const fields = query('PRAGMA table_info(players)') as { name: string }[]
+    if (!fields.some((field) => field.name === 'skin'))
+      query('ALTER TABLE players ADD COLUMN skin INTEGER NOT NULL DEFAULT 0')
     query('CREATE INDEX IF NOT EXISTS recent_players ON players(lastPlayed DESC, id DESC)')
+  }
+  skin(key: string) {
+    const [row] = this.query('SELECT skin FROM players WHERE browser = ?', key) as { skin: number }[]
+    return row?.skin ?? 0
+  }
+  setSkin(key: string, style: number) {
+    this.query('UPDATE players SET skin = ? WHERE browser = ?', style, key)
   }
   save(profile: Profile, totals: Totals, now: number) {
     const { key, name, country, ip, device } = profile

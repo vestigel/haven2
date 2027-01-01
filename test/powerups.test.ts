@@ -39,7 +39,7 @@ function arena() {
   Object.assign(owner, { x: 17, y: 0.94, z: 40, grounded: true, immune: 0 })
   Object.assign(target, { x: 0, y: 0.94, z: 40, grounded: true, immune: 0 })
   function collect(kind: PowerKind) {
-    s.drops.push({ ...position(owner), kind })
+    s.drops.push({ ...position(owner), until: s.now + 60_000, kind })
     updatePowers(s, STEP)
     const power = powerOn(s, target.id, kind)
     assert.ok(power)
@@ -81,8 +81,17 @@ test('each pedestrian rolls once, all five drops are reachable, and lone players
   assert.equal(scene.drops?.length, 5)
   for (let i = 0; i < 24; i++) kill(0, 0)
   assert.equal(s.drops.length, 29)
-  const reload = new Simulation(s.now + 600_000, s.save())
+  const saved = s.save()
+  const reload = new Simulation(s.now + 29_999, saved)
   assert.deepEqual(reload.drops, s.drops)
+  s.now += 30_000
+  s.restore()
+  assert.equal(sync().drops?.length, 24)
+  assert.equal(new Simulation(s.now + 30_000, saved).drops.length, 0)
+  s.now += 30_000
+  s.restore()
+  assert.deepEqual(sync().drops, [])
+  assert.equal(sync().drops, undefined)
 })
 
 test('the closest living opponent gets winter, keeps sliding, then regains normal grip', () => {
@@ -166,7 +175,7 @@ test('freezing a Jetstream driver ignores pre-boarding ground contact until they
   const { s, target, owner } = arena()
   const jet = s.create('car', target.x, 22, target.z, 2, 1.48, 4.45, JETSTREAM)
   target.ride = jet.id
-  s.drops.push({ ...position(owner), kind: 'freeze' })
+  s.drops.push({ ...position(owner), until: s.now + 60_000, kind: 'freeze' })
   s.step()
   const ice = powerOn(s, target.id, 'freeze')!
   assert.equal(target.ride, 0)
@@ -430,7 +439,7 @@ test('laser eyes pierce the city, replicate, excavate terrain and restore normal
 test('a lone player can use a robot drop without an opponent', () => {
   const { s, owner, target } = arena()
   s.leave(target.id)
-  s.drops.push({ ...position(owner), kind: 'eyes' })
+  s.drops.push({ ...position(owner), until: s.now + 60_000, kind: 'eyes' })
   updatePowers(s, STEP)
   assert.ok(powerOn(s, owner.id, 'eyes'))
   assert.equal(s.drops.length, 0)

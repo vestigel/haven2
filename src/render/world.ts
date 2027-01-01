@@ -48,6 +48,11 @@ function softwareRendering() {
   gl.getExtension('WEBGL_lose_context')?.loseContext()
   return software
 }
+export function aimView(view: T.PerspectiveCamera, yaw: number, pitch: number) {
+  // At a vertical aim the forward vector alone loses yaw. Keep the lateral
+  // axis tied to the controls through both poles, including on touch.
+  view.rotation.set(pitch, -yaw, 0, 'YXZ')
+}
 export class World {
   renderer: T.WebGLRenderer
   scene = new T.Scene()
@@ -275,7 +280,7 @@ export class World {
       this.view.near = 0.075 + pullback
       this.view.updateProjectionMatrix()
     }
-    this.view.lookAt(vec(eye).add(direction))
+    aimView(this.view, input.yaw, input.pitch)
     const night = !!powerOn(s, p.id, 'night')
     const winter = !!powerOn(s, p.id, 'winter')
     this.weather.draw(this.scene, this.sun, this.view.position, night, winter, dt)
@@ -295,7 +300,7 @@ export class World {
       shadowMap.needsUpdate = true
     }
     if (this.buildings(s, p)) shadowMap.needsUpdate = true
-    if (this.terrain(s.earth, p, night, winter, s.earthLift)) shadowMap.needsUpdate = true
+    if (this.terrain(s.earth, p, night, winter)) shadowMap.needsUpdate = true
     this.view.updateMatrixWorld()
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
@@ -327,7 +332,11 @@ export class World {
       }
       const key =
         (zombie ? 'zombie' : b.kind) +
-        (b.kind === 'player' ? b.weapon : isVehicle(b) ? [b.tires, b.hp < 55, b.hp <= 0].join() : b.source)
+        (b.kind === 'player'
+          ? b.weapon + '/' + b.style
+          : isVehicle(b)
+            ? [b.tires, b.hp < 55, b.hp <= 0].join()
+            : b.source)
       if (!a || a.key !== key) {
         if (a) this.remove(b.id, a)
         a = this.actor(b, key, zombie)

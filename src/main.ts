@@ -47,7 +47,7 @@ const controls = new Controls(
 )
 const world = new World(canvas, touch)
 const server = new Connection()
-const hud = new Hud(controls, server)
+const hud = new Hud(controls, server, world.renderer)
 // Build the map texture before starting the multiplayer connection timeout.
 server.watchVersion()
 if (nickname) server.start()

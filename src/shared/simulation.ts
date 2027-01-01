@@ -1,5 +1,5 @@
 import { stationId, undermined, type TransitHit } from './transit.ts'
-import { Earth, EARTH_RISE_MS, terrainHeight, underwater } from './earth.ts'
+import { Earth, EARTH_RISE_MS, terrainHeight, touchesLava, underwater } from './earth.ts'
 import { emptyTotals, type Totals } from './stats.ts'
 import { restoreTerrain } from './restoration.ts'
 import { hunt, marshal } from './boss.ts'
@@ -57,6 +57,7 @@ import {
 import {
   ballHolding,
   BREATH_MS,
+  DROP_LIFETIME,
   body,
   hitbox,
   GRAPPLE,
@@ -156,7 +157,7 @@ export type Save = {
   covers?: number[]
   earth?: number[]
   water?: number[]
-  transit?: [number, number][]
+  transit?: [number, number, { x: number; z: number }?][]
   earthRiseAt?: number
   riseStarts?: [number, { until: number; height: number }][]
   seq: number
@@ -218,10 +219,11 @@ export class Simulation implements SceneState {
     this.earthRiseAt = now + EARTH_RISE_MS
     if (save && [1, 2, 3, 4, 5, 6, 7, 8].includes(save.version)) {
       this.seq = save.seq
-      this.drops = save.drops?.map((d) => ({ ...d })) ?? []
+      // Legacy checkpoints have no drop time. Give those pickups one final minute.
+      this.drops = save.drops?.map((d) => ({ ...d, until: d.until ?? now + DROP_LIFETIME })) ?? []
       this.clouds = save.clouds?.slice() ?? []
       if (save.marshalDrop) {
-        this.marshalDrop = { ...save.marshalDrop }
+        this.marshalDrop = { ...save.marshalDrop, until: save.marshalDrop.until ?? now + DROP_LIFETIME }
         // Older saves don't carry the new terrain. Keep a buried token reachable.
         if (save.version < 8) {
           const drop = this.marshalDrop
@@ -255,7 +257,8 @@ export class Simulation implements SceneState {
           if (parts[id]?.building >= 0) this.removed.set(id, until - previousReset + BUILDING_RESET)
       }
       this.earth.apply(save.earth ?? [], save.water)
-      for (const [id, until] of save.transit ?? []) this.earth.transit.broken.set(id, { until, owner: 0 })
+      for (const [id, until, impact] of save.transit ?? [])
+        this.earth.transit.broken.set(id, { until, owner: 0, impact })
       this.earthRiseAt = save.earthRiseAt ?? this.earthRiseAt
       this.riseStarts = new Map(save.riseStarts)
       this.covers = save.covers?.filter((id) => buildings[id]) ?? []
@@ -503,7 +506,9 @@ export class Simulation implements SceneState {
       covers: this.covers.slice(),
       earth: this.earth.encode(undefined, water),
       water,
-      transit: [...this.earth.transit.broken].map(([id, { until }]) => [id, until]),
+      transit: [...this.earth.transit.broken].map(([id, { until, impact }]) =>
+        impact ? [id, until, impact] : [id, until],
+      ),
       earthRiseAt: this.earthRiseAt,
       riseStarts: [...this.riseStarts],
     }
@@ -517,9 +522,9 @@ export class Simulation implements SceneState {
     const totals = this.stats.get(owner)
     if (totals) totals[field] += amount
   }
-  join(name: string, totals = emptyTotals()) {
+  join(name: string, totals = emptyTotals(), style = 0) {
     const spawn = playerSpawn(this),
-      p = this.create('player', spawn.x, spawn.y, spawn.z, 0.72, 1.88, 0.72)
+      p = this.create('player', spawn.x, spawn.y, spawn.z, 0.72, 1.88, 0.72, style)
     p.name = name
     p.immune = 3
     this.stats.set(p.id, totals)
@@ -618,10 +623,12 @@ export class Simulation implements SceneState {
     b: Body,
     amount: number,
     owner: number,
-    cause: 'train' | 'blast' | 'crush' | 'earth' | 'drown' | 'ball' | 'normal' = 'normal',
+    cause: 'train' | 'blast' | 'crush' | 'earth' | 'lava' | 'drown' | 'ball' | 'normal' = 'normal',
     protectedBody = 0,
   ) {
     if (amount <= 0 || b.pieces) return
+    const hazard = cause === 'earth' || cause === 'lava' ? cause : undefined
+    if (hazard) owner = 0
     if (b.kind === 'block' && parts[b.source]?.building >= 0) {
       if (cause === 'normal') return
       amount = b.hp
@@ -632,7 +639,7 @@ export class Simulation implements SceneState {
       b.hp <= 0 ||
       b.kind === 'pad' ||
       (b.kind === 'player' &&
-        cause !== 'earth' &&
+        !hazard &&
         cause !== 'drown' &&
         cause !== 'ball' &&
         (owner === b.id || (cause !== 'train' && b.immune > 0)))
@@ -654,6 +661,7 @@ export class Simulation implements SceneState {
       return
     }
     if (b.kind === 'player') {
+      b.environmentDeath = hazard
       this.record(b.id, 'deaths')
       const killer = this.bodies.get(owner)
       if (killer?.kind === 'player' && killer !== b) {
@@ -681,6 +689,7 @@ export class Simulation implements SceneState {
       this.bodies.delete(b.id)
       this.bossReturnsAt = this.now + 600000
       this.marshalDrop = {
+        until: this.now + DROP_LIFETIME,
         x: b.x,
         y: surface(b.x, b.z, this.earth, b.y) + 1,
         z: b.z,
@@ -712,10 +721,11 @@ export class Simulation implements SceneState {
       this.explode(b, b.kind === 'drone' ? 6 : 8, owner, 1, protectedBody)
     else this.fx('debris', b)
   }
-  breakTransit(hit: TransitHit, owner: number) {
+  breakTransit(hit: TransitHit, owner: number, at: Point = hit) {
     const { transit } = this.earth
     if (transit.missing(hit.id)) return
-    transit.broken.set(hit.id, { until: this.now + BUILDING_RESET, owner })
+    const impact = hit.id < stationId ? { x: at.x, z: at.z } : undefined
+    transit.broken.set(hit.id, { until: this.now + BUILDING_RESET, owner, impact })
     transit.revision++
     if (hit.id === stationId) this.stationUntil = 0
     if (this.effects.length < 80)
@@ -747,7 +757,7 @@ export class Simulation implements SceneState {
     }
     if (radius >= 7) this.dig(at, radius * 0.62, owner)
     for (const hit of this.earth.transit.targets(at.x, at.z, radius))
-      if (boxDistanceSquared(at, hit) < (radius * 0.91) ** 2) this.breakTransit(hit, owner)
+      if (boxDistanceSquared(at, hit) < (radius * 0.91) ** 2) this.breakTransit(hit, owner, at)
     for (const { id } of nearby(at.x, at.z, radius)) {
       const p = parts[id]
       if (dist(at, p) < radius * 0.91) this.breakPart(p, 'blast', owner)
@@ -932,7 +942,10 @@ export class Simulation implements SceneState {
     p.immune -= dt
     p.cooldown -= dt
     if (p.grappleReadyAt && this.now >= p.grappleReadyAt) p.grappleReadyAt = 0
-    if (ice || p.netUntil !== undefined) return restrainedStep(this, p, i, dt, ice)
+    if (ice || p.netUntil !== undefined) {
+      restrainedStep(this, p, i, dt, ice)
+      return this.checkLava(p)
+    }
     const winter = !!powerOn(this, p.id, 'winter')
     p.weapon = i.weapon
     p.yaw = i.yaw
@@ -995,11 +1008,16 @@ export class Simulation implements SceneState {
       if (bounced) this.fx('bounce', p)
       if (p.grappleFlight) finishGrappleStep(p, this.now, wasGrounded, bounced, dt)
     }
-    updateWeapon(this, p, i, dt)
+    this.checkLava(p)
+    if (p.hp) updateWeapon(this, p, i, dt)
     i.use = i.jump = i.respawn = false
+  }
+  private checkLava(p: Body) {
+    if (p.hp && touchesLava(p)) this.hurt(p, p.hp, 0, 'lava')
   }
   step(dt = STEP, now = this.now + dt * 1000) {
     this.now = now
+    for (const p of this.players()) this.checkLava(p)
     this.restore()
     const starts = grindStarts(this)
     moveTrain(this, dt)
@@ -1240,6 +1258,7 @@ export class Simulation implements SceneState {
       const ride = this.bodies.get(p.ride)
       if (isVehicle(ride)) followRide(p, ride)
       p.airTime = airborne(this, p) ? p.airTime + dt : 0
+      this.checkLava(p)
       // Check the mouth after vehicle motion, restraints and collisions.
       // Only uninterrupted submersion counts against the breath limit.
       if (!p.hp) continue

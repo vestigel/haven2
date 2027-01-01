@@ -139,7 +139,7 @@ test('dust grows at impacts, keeps nearby labels visible and settles after ten s
   assert.ok(!obscured(scene.clouds, from, to, s.now))
 })
 
-test('the Marshal drops a persistent second token with the same countdown and damage', () => {
+test('the Marshal token expires after a minute unless its countdown has started', () => {
   const { s, player, sync, scene } = room()
   const p = player('Ace'),
     target = player('Fox')
@@ -151,7 +151,13 @@ test('the Marshal drops a persistent second token with the same countdown and da
   assert.equal(token.x, boss.x)
   assert.equal(token.z, boss.z)
   assert.equal(token.y, ground(boss.x, boss.z) + 1)
-  assert.deepEqual(new Simulation(s.now, s.save()).marshalNuke, token)
+  const saved = s.save()
+  assert.deepEqual(new Simulation(s.now + 59_999, saved).marshalNuke, token)
+  const expired = new Simulation(s.now + 60_000, saved)
+  assert.equal(expired.marshalNuke, undefined)
+  assert.equal(expired.marshalDrop, undefined)
+  assert.deepEqual(position(expired.nuke!), hidden)
+  s.now += 59_000
   Object.assign(p, position(token))
   Object.assign(target, { x: 17, z: 45, y: 0.94, immune: 0 })
   s.step()

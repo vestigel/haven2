@@ -492,6 +492,35 @@ h1 {
   margin: 5px 0;
   color: #d7dfe8;
 }
+#outfit {
+  position: relative;
+  text-align: center;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #202e40;
+}
+#outfit canvas {
+  display: block;
+  width: min(100%, 56dvh);
+  margin: auto;
+}
+#outfit b {
+  display: block;
+  color: var(--lime);
+  font: 700 18px 'Barlow Condensed', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  padding: 0 0 12px;
+}
+#roll {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+}
+#content button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
 dialog:has(#bindings) {
   width: min(820px, 94vw);
 }
@@ -577,7 +606,7 @@ dialog:has(#bindings) {
     grid-template-columns: 1fr;
   }
 }
-#content canvas {
+#content > canvas {
   width: min(100%, max(220px, 90dvh - 180px));
   justify-self: center;
 }

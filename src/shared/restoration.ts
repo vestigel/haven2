@@ -1,5 +1,5 @@
 import { bridgeBottom, stationId, undermined } from './transit.ts'
-import { EARTH_RISE_MS, Earth } from './earth.ts'
+import { EARTH_RISE_MS, Earth, earthLift } from './earth.ts'
 import { stick } from './bombs.ts'
 import {
   bridgeAt,
@@ -79,23 +79,31 @@ function liftOnto(sim: Simulation, box: Box) {
 }
 
 function riseEarth(sim: Simulation) {
-  if (sim.now < sim.earthRiseAt) return
-  // Keep the same phase after an empty room sleeps through multiple cycles.
-  sim.earthRiseAt += (1 + Math.floor((sim.now - sim.earthRiseAt) / EARTH_RISE_MS)) * EARTH_RISE_MS
   const old = sim.earth
-  if (!old.columns.size) return
-  // Check for actual soil overhead before closing any passage. Subway riders,
-  // players in open shafts and people under buildings or bridges are safe.
-  for (const b of sim.bodies.values())
-    if ((b.kind === 'player' || b.kind === 'npc' || b.kind === 'boss') && b.hp && old.covered(b))
-      sim.hurt(b, b.hp, 0, 'earth')
+  const closing = sim.now >= sim.earthRiseAt
+  if (closing) {
+    // Keep the same phase after an empty room sleeps through multiple cycles.
+    sim.earthRiseAt += (1 + Math.floor((sim.now - sim.earthRiseAt) / EARTH_RISE_MS)) * EARTH_RISE_MS
+    old.lift = 0
+    if (!old.columns.size) return
+    for (const b of sim.bodies.values())
+      if ((b.kind === 'player' || b.kind === 'npc' || b.kind === 'boss') && b.hp && old.covered(b))
+        sim.hurt(b, b.hp, 0, 'earth')
+    sim.earth = new Earth()
+    sim.earth.transit = old.transit
+  } else {
+    old.lift = earthLift(sim.now, sim.earthRiseAt)
+    if (!old.lift || !old.columns.size) return
+  }
 
-  sim.earth = new Earth()
-  sim.earth.transit = old.transit
+  // Lift stacks before integration so sleeping objects, passengers and wheels
+  // move with the same surface as walking players, including on a late join.
   const bodies: Body[] = []
   for (const b of sim.bodies.values()) {
     if (!independent(b)) continue
-    if (old.passage(b.x, b.z, b.y) || (isVehicle(b) && old.lowest(b.x, b.z, 3.2, 3.2, 0) < 0)) bodies.push(b)
+    const gap = old.passage(b.x, b.z, b.y)
+    if (gap && !closing && gap.ceiling !== Infinity) continue
+    if (gap || (isVehicle(b) && old.lowest(b.x, b.z, 3.2, 3.2, 0) < 0)) bodies.push(b)
   }
   lift(bodies, (b) => (isVehicle(b) ? wheelHeight(b, sim).height : surface(b.x, b.z, sim.earth, b.y)))
   liftPickups(sim, (p) => surface(p.x, p.z, sim.earth, p.y))

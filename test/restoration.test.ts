@@ -1,4 +1,4 @@
-import { Earth } from '../src/shared/earth.ts'
+import { Earth, EARTH_LIFT_MS } from '../src/shared/earth.ts'
 import { ladderNear } from '../src/shared/structures.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -146,10 +146,15 @@ test('one earth rise returns players, wheel contacts, sleeping props and bombs t
   stick(bomb, { ground: true })
   const bottom = ground(p.x, p.z, s.earth)
   sync(true)
-  s.now = until - 1
+  s.now = until - EARTH_LIFT_MS / 2
   s.restore()
   assert.equal(sync().earth, undefined)
-  assert.equal(ground(p.x, p.z, scene.earth), bottom)
+  assert.equal(ground(p.x, p.z, scene.earth), bottom / 2)
+  standing(p, bottom / 2)
+  standing(car, wheelHeight(car, s).height)
+  standing(pad, ground(pad.x, pad.z, s.earth))
+  const mid = new Simulation(s.now, s.save())
+  assert.equal(ground(p.x, p.z, mid.earth), bottom / 2)
   const resumed = new Simulation(until + 1, s.save())
   standing(resumed.bodies.get(pad.id)!, 0)
   s.step(STEP, until)

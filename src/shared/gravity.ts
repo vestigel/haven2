@@ -179,7 +179,7 @@ export function releaseBall(sim: Simulation, ball: Body, launch: boolean) {
 function impact(sim: Simulation, ball: Body, contacts?: readonly Body[]) {
   const r = ball.w / 2
   for (const hit of sim.earth.transit.targets(ball.x, ball.z, r))
-    if (touchesSphere(ball, hit)) sim.breakTransit(hit, ball.owner)
+    if (touchesSphere(ball, hit)) sim.breakTransit(hit, ball.owner, ball)
   for (const part of nearby(ball.x, ball.z, r, ball.y, r)) {
     if (sim.removed.has(part.id) || !touchesSphere(ball, part)) continue
     attach(ball, pullPart(sim, part, ball.owner))

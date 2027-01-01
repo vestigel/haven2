@@ -7,6 +7,7 @@ import { spawnRobot, updateRobot } from './robot.ts'
 import type { Simulation } from './simulation.ts'
 import { clear } from './spawn.ts'
 import {
+  DROP_LIFETIME,
   powerDuration,
   powerOn,
   restrained,
@@ -29,7 +30,7 @@ export function dropPower(s: Simulation, npc: Body) {
   const kind = robot ? 'eyes' : kinds[Math.floor(s.rng() * kinds.length)]
   const at = position(npc)
   if (robot) at.y = npc.y - npc.h / 2 + 1
-  s.drops.push({ ...at, kind })
+  s.drops.push({ ...at, kind, until: s.now + DROP_LIFETIME })
 }
 
 // Try several staggered rings so a wall or a cliff doesn't swallow half the crowd.
@@ -103,6 +104,10 @@ function endPower(s: Simulation, power: Power) {
 }
 
 export function expirePowers(s: Simulation) {
+  // Once picked up, the Marshal's strike finishes its own countdown.
+  if (!s.marshalNuke?.target && s.marshalDrop?.until !== undefined && s.now >= s.marshalDrop.until)
+    s.marshalDrop = s.marshalNuke = undefined
+  for (let i = s.drops.length - 1; i >= 0; i--) if (s.drops[i].until <= s.now) s.drops.splice(i, 1)
   for (let i = s.powers.length - 1; i >= 0; i--) {
     const power = s.powers[i]
     const target = s.bodies.get(power.target)

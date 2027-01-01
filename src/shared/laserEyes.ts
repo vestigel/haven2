@@ -44,7 +44,14 @@ export function fireEyes(s: Simulation, p: Body, power: Power, direction: Point)
   for (let t = 0; t < laserRange; t += 12) {
     const at = add(from, direction, t + 6)
     if (at.y < terrainBottom - 8 && direction.y < 0) break
-    for (const hit of s.earth.transit.targets(at.x, at.z, 6.2)) if (strikes(hit)) s.breakTransit(hit, p.id)
+    for (const hit of s.earth.transit.targets(at.x, at.z, 6.2))
+      for (const eye of eyes) {
+        const distance = rayBox(eye, direction, hit, laserRange)
+        if (distance <= laserRange) {
+          s.breakTransit(hit, p.id, add(eye, direction, distance))
+          break
+        }
+      }
     for (const part of nearby(at.x, at.z, 6.2, at.y, 6.2))
       if (!s.removed.has(part.id) && strikes(part)) s.breakPart(part, 'blast', p.id)
   }

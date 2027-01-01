@@ -1,3 +1,6 @@
+import { playerSkin, randomSkin, skinCount } from '../src/shared/skins.ts'
+import { Earth } from '../src/shared/earth.ts'
+import { decode } from '../src/shared/wire.ts'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
@@ -7,7 +10,7 @@ import { PAGE_SIZE, PlayerStore } from '../server/players.ts'
 import { Session, type Peer } from '../server/session.ts'
 import { buildingParts, ground } from '../src/shared/map.ts'
 import { Simulation } from '../src/shared/simulation.ts'
-import { BUILDING_RESET, idle, NUKE_BLAST } from '../src/shared/state.ts'
+import { BUILDING_RESET, idle, NUKE_BLAST, type SceneState } from '../src/shared/state.ts'
 import { emptyTotals } from '../src/shared/stats.ts'
 import { shoot } from '../src/shared/weapons.ts'
 
@@ -240,4 +243,62 @@ test('credit actual excavation and each leveled building once until it returns',
   s.restore()
   strike()
   assert.equal(stats.buildings, total * 2)
+})
+
+test('adding skins to existing profiles preserves their lifetime counters', () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec(
+    'CREATE TABLE players (id INTEGER PRIMARY KEY, browser TEXT UNIQUE, lastPlayed INTEGER, kills INTEGER)',
+  )
+  db.prepare('INSERT INTO players (browser, lastPlayed, kills) VALUES (?, ?, ?)').run(profile.key, 42, 9)
+  const store = new PlayerStore((sql, ...args) => db.prepare(sql).all(...args))
+  assert.equal(store.skin(profile.key), 0)
+  store.setSkin(profile.key, 42)
+  assert.equal(store.skin(profile.key), 42)
+  assert.equal(db.prepare('SELECT kills FROM players WHERE browser = ?').get(profile.key)?.kills, 9)
+})
+
+test('only a manual skin change updates the profile, live tabs and observers across respawns and visits', (t) => {
+  const store = database()
+  const session = new Session(store)
+  const url = new URL('https://haven.example/room/ocean?name=Kai')
+  const scene: SceneState = { earth: new Earth(), bodies: new Map(), removed: new Map() }
+  const observer = { send: (data: string) => decode(scene, JSON.parse(data)), close: () => assert.fail() }
+  const first = { send: () => {}, close: () => assert.fail() }
+  const tab = { ...first }
+  let now = 1000
+  t.mock.method(Date, 'now', () => now)
+  const equip = (style: number) => {
+    session.receive(first, JSON.stringify({ type: 'skin', style }))
+    session.broadcast(false)
+  }
+  try {
+    session.join(observer, url, { ...profile, key: 'other' })
+    session.join(first, url, profile)
+    session.join(tab, url, profile)
+    const player = session.sim.bodies.get(session.peers.get(first)!.id)!
+    assert.equal(player.style, 0)
+    for (const invalid of [-1, 0.5, skinCount]) equip(invalid)
+    assert.equal(store.skin(profile.key), 0)
+    const id = randomSkin(0)
+    assert.notEqual(id, 0)
+    assert.notDeepEqual(playerSkin(id), playerSkin(0))
+    equip(id)
+    assert.equal(store.skin(profile.key), id)
+    assert.equal(store.skin('other'), 0)
+    for (const socket of [first, tab])
+      assert.equal(scene.bodies.get(session.peers.get(socket)!.id)!.style, id)
+    session.sim.respawn(player, 5)
+    assert.equal(player.style, id)
+    session.leave(first)
+    session.leave(tab)
+    now += 10_000
+    url.searchParams.set('name', 'Renamed')
+    session.join(first, url, profile)
+    assert.equal(scene.bodies.get(session.peers.get(first)!.id)!.style, id)
+    equip(0)
+    assert.equal(store.skin(profile.key), 0)
+  } finally {
+    for (const peer of session.peers.keys()) session.leave(peer)
+  }
 })

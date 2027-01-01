@@ -187,6 +187,7 @@ export type Body = Box & {
   ziplineCoast?: boolean
   grappleReadyAt: number
   airTime: number
+  environmentDeath?: 'earth' | 'lava'
   drownAt: number
   // Undefined when free, zero while falling, then the release deadline.
   netUntil?: number
@@ -251,6 +252,7 @@ export function body(
     grappleFlight: false,
     grappleReadyAt: 0,
     airTime: 0,
+    environmentDeath: undefined,
     drownAt: 0,
     netUntil: undefined,
     target: 0,
@@ -266,7 +268,7 @@ export type Effect = Point & {
   from?: Point
   scale: number
 }
-export type Nuke = Point & { owner: number; target: number; remaining: number }
+export type Nuke = Point & { owner: number; target: number; remaining: number; until?: number }
 export const powerNames = {
   mob: 'Mob attack',
   freeze: 'Ice block',
@@ -284,7 +286,8 @@ export const powerDuration: Record<PowerKind, number> = {
   winter: 20_000,
   eyes: 30_000,
 }
-export type Drop = Point & { kind: PowerKind }
+export const DROP_LIFETIME = 60_000
+export type Drop = Point & { kind: PowerKind; until: number }
 export type Robot = { id: number; destination?: Point; aim?: Point; lock?: Point; pulse?: number }
 export type Power = {
   kind: PowerKind
@@ -320,7 +323,6 @@ export type SceneState = {
   removed: Map<number, number>
   earth: Earth
   earthRiseAt?: number
-  earthLift?: number
 }
 // Individual members ride inside one collision shape.
 export function ballHolding(scene: SceneState, b: Body) {

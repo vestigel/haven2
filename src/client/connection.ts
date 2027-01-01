@@ -1,10 +1,10 @@
-import { Earth } from '../shared/earth.ts'
+import { Earth, earthLift } from '../shared/earth.ts'
 import { checkForUpdate, clientVersion } from './version.ts'
 import { predictFalls } from './falling.ts'
 import { grind } from '../shared/grind.ts'
 import { loop } from '../shared/map.ts'
 import { contain } from '../shared/physics.ts'
-import { angle, clamp, dist, mix } from '../shared/math.ts'
+import { angle, dist, mix } from '../shared/math.ts'
 import { compatibleLayout, decode, type Packet } from '../shared/wire.ts'
 import {
   displayName,
@@ -37,7 +37,6 @@ export class Connection {
   effects: Effect[] = []
   eliminations: Elimination[] = []
   clockOffset = 0
-  private lift?: { start: number; heights: Map<number, number> }
   socket?: WebSocket
   id = 0
   derailed = false
@@ -112,7 +111,6 @@ export class Connection {
         this.lastInput = undefined
         this.target = empty()
         this.scene = empty()
-        this.lift = undefined
         this.status = 'Online'
       }
       decode(this.target, data)
@@ -147,6 +145,17 @@ export class Connection {
         e.code === 4001 ? 5000 : 1700,
       )
     }
+  }
+  async saveSkin(style: number) {
+    const ws = this.socket
+    if (ws?.readyState !== WebSocket.OPEN || this.status !== 'Online') return false
+    ws.send(JSON.stringify({ type: 'skin', style }))
+    // A new create row confirms the server stored the selection.
+    for (let i = 0; i < 40 && ws === this.socket; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      if (this.target.bodies.get(this.id)?.style === style) return true
+    }
+    return false
   }
   send(i: Input) {
     if (this.socket?.readyState !== WebSocket.OPEN || this.status !== 'Online') return
@@ -193,26 +202,8 @@ export class Connection {
     scene.clouds = src.clouds
     scene.removed = src.removed
     scene.covers = src.covers
-    // The server resolves the entire rise at the deadline. Animate the last
-    // open shafts and their passengers together, using that same room clock.
-    if (scene.earthRiseAt && scene.earthRiseAt !== src.earthRiseAt && scene.earth.columns.size) {
-      const heights = new Map<number, number>()
-      for (const [id, old] of scene.bodies) {
-        const next = src.bodies.get(id)
-        if (
-          next &&
-          next.y > old.y + 0.1 &&
-          old.y < 0 &&
-          scene.earth.passage(old.x, old.z, old.y)?.ceiling === Infinity
-        )
-          heights.set(id, old.y)
-      }
-      this.lift = { start: scene.earthRiseAt, heights }
-    }
-    // New digging always takes precedence over the visual transition.
-    if (this.lift && (src.earth.columns.size || now - this.lift.start >= 900)) this.lift = undefined
-    scene.earthLift = this.lift ? clamp((now - this.lift.start) / 900, 0, 1) : 0
-    if (!this.lift) scene.earth = src.earth
+    scene.earth = src.earth
+    scene.earth.lift = src.earthRiseAt ? earthLift(now, src.earthRiseAt) : 0
     scene.earth.now = now
     scene.earthRiseAt = src.earthRiseAt
     // Advance between fixed simulation ticks as well as between network packets.
@@ -234,11 +225,6 @@ export class Connection {
     }
     for (const [id, b] of src.bodies) {
       const old = scene.bodies.get(id)
-      const start = this.lift?.heights.get(id)
-      if (start !== undefined && old) {
-        Object.assign(old, b, { y: mix(start, b.y, scene.earthLift) })
-        continue
-      }
       if (!old || dist(b, old) > 7 + Math.hypot(b.vx, b.vz) * 0.07) {
         scene.bodies.set(id, { ...b })
         continue

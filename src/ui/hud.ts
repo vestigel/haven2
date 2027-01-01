@@ -1,3 +1,5 @@
+import { districts } from '../render/districts.ts'
+import { showSkin } from './skin.ts'
 import { underwater } from '../shared/earth.ts'
 import { sectionLength } from '../shared/transit.ts'
 import { entrance } from '../shared/subway.ts'
@@ -45,7 +47,7 @@ const score = (kills: number) => kills + (kills === 1 ? ' kill' : ' kills')
 const buttons = (labels: string[]) =>
   labels.map((l, i) => '<button id="option' + i + '">' + l + '</button>').join('')
 const privacy =
-  '<p>Haven uses a browser cookie to save your name and lifetime stats. Admins can also see your last visit, IP address, country and browser information.</p>'
+  '<p>Haven uses a browser cookie to save your name, skin and lifetime stats. Admins can also see your last visit, IP address, country and browser information.</p>'
 export class Hud {
   city = streetTexture(1024, true)
   get tab() {
@@ -53,13 +55,15 @@ export class Hud {
   }
   controls: Controls
   server: Connection
+  renderer: T.WebGLRenderer
   noticeUntil = 0
   ownedPowers = new Set<string>()
   nextMap = 0
   lastHeading = NaN
   lastHealth = 100
   lastWeapon = -1
-  constructor(controls: Controls, server: Connection) {
+  constructor(controls: Controls, server: Connection, renderer: T.WebGLRenderer) {
+    this.renderer = renderer
     this.controls = controls
     this.server = server
     controls.resolveTarget = (cycle) => {
@@ -160,6 +164,7 @@ export class Hud {
         room: 'Multiplayer',
         map: 'City map',
         settings: 'Settings',
+        skin: 'Player skin',
         pause: 'Haven 2',
       } as Record<string, string>
     )[tab]
@@ -175,8 +180,14 @@ export class Hud {
         if (e.key === 'Enter' && !e.isComposing) this.menu('')
       }
     } else if (tab === 'pause') {
-      body.innerHTML = buttons(['Settings'])
+      body.innerHTML = buttons(['Settings', 'Player skin'])
       option(0, () => this.menu('settings'))
+      option(1, () => this.menu('skin'))
+    } else if (tab === 'skin') {
+      showSkin(body, this.renderer, this.server, () => {
+        this.menu('')
+        this.notify('Skin saved')
+      })
     } else if (tab === 'settings') {
       showSettings(body, this.controls.settings, (settings) => {
         this.controls.settings = settings
@@ -189,11 +200,12 @@ export class Hud {
         '<article>Room <b>' +
         ROOM +
         '</b></article><div id="roster"></div><input id="link" readonly aria-label="Room link">' +
-        buttons(['Copy invite link']) +
+        buttons(['Copy invite link', 'Player skin']) +
         '<p>Display name</p><input id="name" maxlength="16" aria-label="Display name"><button id="rename">Save and rejoin</button>' +
         privacy
       const link = $<HTMLInputElement>('#link'),
         name = $<HTMLInputElement>('#name')
+      option(1, () => this.menu('skin'))
       name.value = nickname
       link.value = location.origin + '/'
       option(0, async () => {
@@ -236,6 +248,25 @@ export class Hud {
     ctx.fillStyle = '#275160'
     ctx.fillRect(bounds.west - mapDepth, bounds.north - mapDepth, mapWidth + 2 * mapDepth, 3 * mapDepth)
     ctx.drawImage(this.city, bounds.west, bounds.north, mapWidth, mapDepth)
+    if (full) {
+      ctx.save()
+      ctx.font = '700 24px "Barlow Condensed", sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 5
+      ctx.strokeStyle = '#101722'
+      for (const d of districts) {
+        const x = (d.west + d.east) / 2
+        // Leave the river and its crossings visible on the north side.
+        const z = d.north === bounds.north ? d.south - 86 : (d.north + d.south) / 2
+        const name = d.name.toUpperCase()
+        ctx.fillStyle = d.marker
+        ctx.strokeText(name, x, z)
+        ctx.fillText(name, x, z)
+      }
+      ctx.restore()
+    }
     const { transit } = s.earth
     if (transit.broken.size) {
       ctx.fillStyle = '#f44336'
@@ -402,9 +433,12 @@ export class Hud {
       const notice = document.createElement('div')
       notice.textContent =
         p.id === event.killer ? 'You killed ' + event.victimName : 'Killed by ' + event.killerName
+      if (p.id === event.victim) notice.className = 'killed-by'
       $('#eliminations').appendChild(notice)
       setTimeout(() => notice.remove(), 3600)
     }
+    // A prior kill notice can outlast the respawn timer.
+    if (p.environmentDeath) $('#eliminations').querySelector('.killed-by')?.remove()
     const nuke = s.marshalNuke?.target ? s.marshalNuke : s.nuke
     const raid = !!nuke?.target
     $('#raid').hidden = !raid

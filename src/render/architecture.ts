@@ -1,3 +1,4 @@
+import { districtStyle } from './districts.ts'
 import * as T from 'three'
 import { panelPose } from '../shared/fall.ts'
 import { ladderTop } from '../shared/structures.ts'
@@ -20,8 +21,15 @@ import type { SceneState } from '../shared/state.ts'
 import { random, type Point } from '../shared/math.ts'
 import { Model, instances, sign } from './shapes.ts'
 const pi = Math.PI
-const wallColors = ['#ffe6c6', '#f49776', '#75c8b8', '#fada75', '#eeeeeb', '#dc9e8f']
-const accents = ['#ff604c', '#fcede1', '#217585', '#f37954', '#44989c', '#f7ebc7']
+function facade(b: { x: number; z: number; style: number }) {
+  const theme = districtStyle(b)
+  const wall = theme.walls[b.style % theme.walls.length]
+  const trim =
+    theme.name === 'Ocean Drive'
+      ? ['#ff604c', '#fcede1', '#217585', '#f37954', '#44989c', '#f7ebc7'][b.style]
+      : theme.trim
+  return { ...theme, wall, trim }
+}
 const concrete = '#ddc6a2'
 
 // A quarter of a slab or a half-corner wall, in the same local frame as
@@ -43,15 +51,16 @@ function curvedPanel(p: Part, distant: boolean) {
     for (let i = 0; i < steps; i++)
       m.face(color, point(i, r, lo), point(i + 1, r, lo), point(i + 1, r, hi), point(i, r, hi))
   }
-  const color = slab ? (p.kind === 'roof' ? '#e6d8c8' : concrete) : wallColors[p.style]
+  const { wall, trim, glass, shine, roof } = facade(buildings[p.building])
+  const color = slab ? (p.kind === 'roof' ? roof : concrete) : wall
   const inner = slab ? 0 : 3.56
   const h = p.h / 2
   band(color, 4, -h, h)
   if (!slab) {
     band('#fff2d4', inner, -h, h)
-    band('#23627a', 4.025, -1.08, 1.08)
-    band('#50a0ad', 4.04, -0.26, 1.04)
-    band(accents[p.style], 4.08, 1.35, 1.7)
+    band(glass, 4.025, -1.08, 1.08)
+    band(shine, 4.04, -0.26, 1.04)
+    band(trim, 4.08, 1.35, 1.7)
     if (!distant) {
       band('#fbf2d9', 4.12, -1.17, -1.06)
       for (const i of [0, 2]) {
@@ -62,7 +71,7 @@ function curvedPanel(p: Part, distant: boolean) {
   }
   for (const y of [-h, h])
     for (let i = 0; i < steps; i++) {
-      const top = slab && y > 0 ? '#efe1c7' : color
+      const top = p.kind === 'floor' && y > 0 ? '#efe1c7' : color
       if (slab) m.face(top, point(i, 0, y), point(i, 4, y), point(i + 1, 4, y))
       else m.face(top, point(i, inner, y), point(i, 4, y), point(i + 1, 4, y), point(i + 1, inner, y))
     }
@@ -73,6 +82,7 @@ function curvedPanel(p: Part, distant: boolean) {
 
 function roundedSkyline(b: (typeof buildings)[number]) {
   const m = new Model()
+  const { wall, glass, roof } = facade(b)
   const h = b.floors * storey
   const rim: [number, number][] = []
   for (let k = 0; k < 4; k++)
@@ -89,12 +99,12 @@ function roundedSkyline(b: (typeof buildings)[number]) {
     band(concrete, b.bottom, 0)
     for (let i = 0; i < b.floors; i++) {
       const y = i * storey
-      band(wallColors[b.style], y, y + 0.74)
-      band('#367e91', y + 0.74, y + 2.88)
-      band(wallColors[b.style], y + 2.88, y + storey)
+      band(wall, y, y + 0.74)
+      band(glass, y + 0.74, y + 2.88)
+      band(wall, y + 2.88, y + storey)
     }
-    band('#f1e2ce', h, h + 0.34)
-    m.face('#f1e2ce', [0, h + 0.34, 0], [x, h + 0.34, z], [u, h + 0.34, v])
+    band(roof, h, h + 0.34)
+    m.face(roof, [0, h + 0.34, 0], [x, h + 0.34, z], [u, h + 0.34, v])
   }
   return m
 }
@@ -105,25 +115,26 @@ function skyline(id: number) {
   const b = buildings[id],
     m = new Model()
   if (b.radius) return roundedSkyline(b)
+  const { wall, glass, roof } = facade(b)
   const h = b.floors * storey
   const depth = b.base - b.bottom
   m.box(concrete, 0, -depth / 2, 0, b.w, depth, b.d)
-  m.box(wallColors[b.style], 0, h / 2, 0, b.w, h, b.d)
-  m.box('#f1e2ce', 0, h + 0.17, 0, b.w + 0.12, 0.34, b.d + 0.12)
+  m.box(wall, 0, h / 2, 0, b.w, h, b.d)
+  m.box(roof, 0, h + 0.17, 0, b.w + 0.12, 0.34, b.d + 0.12)
   for (let i = 0; i < b.floors; i++) {
     const y = (i + 0.5) * storey
     for (const side of [-1, 1]) {
       const z = (b.d / 2 + 0.07) * side,
         x = (b.w / 2 + 0.07) * side
       m.face(
-        '#37748a',
+        glass,
         [-b.w / 2 + 0.4, y - 1, z],
         [b.w / 2 - 0.4, y - 1, z],
         [b.w / 2 - 0.4, y + 0.85, z],
         [-b.w / 2 + 0.4, y + 0.85, z],
       )
       m.face(
-        '#37748a',
+        glass,
         [x, y - 1, -b.d / 2 + 0.45],
         [x, y - 1, b.d / 2 - 0.45],
         [x, y + 0.85, b.d / 2 - 0.45],
@@ -177,7 +188,8 @@ export function architecture(scene: T.Scene, low: boolean) {
   })
   const details: { mesh: T.InstancedMesh; full: T.BufferGeometry; simple: T.BufferGeometry }[] = []
   for (const p of installedParts) {
-    const area = p.building >= 0 ? p.building : Math.floor(p.x / 40) + ',' + Math.floor(p.z / 45)
+    const area =
+      p.building >= 0 ? p.building : districtStyle(p).name + Math.floor(p.x / 40) + ',' + Math.floor(p.z / 45)
     const key =
       area +
       '/' +
@@ -329,7 +341,7 @@ export function partModel(p: Part, distant = false) {
     )
   }
   if (p.kind === 'entry') {
-    m.box(wallColors[s], 0, 0, 0, 4, p.h, 0.44)
+    m.box(facade(buildings[p.building]).wall, 0, 0, 0, 4, p.h, 0.44)
     m.box('#184554', 0, -0.08, 0.28, 4, 0.49, 0.2)
     m.box('#f5c13b', 0, -0.35, 0.26, 4, 0.09, 0.25)
     for (const k of [-1, 1]) {
@@ -366,13 +378,17 @@ export function partModel(p: Part, distant = false) {
     m.box('#ffab35', 0, 0.96, z, Math.hypot(p.w, p.h), 0.09, 0.1, 0, 0, Math.atan2(p.h, p.w))
   }
   if (p.kind === 'roof') {
-    m.box('#e6d8c8', 0, 0, 0, p.w, 0.34, p.d)
-    if (!distant) m.box('#c4b9b0', 0, 0.176, 0, p.w - 0.04, 0.02, p.d - 0.04)
+    const theme = districtStyle(buildings[p.building])
+    m.box(theme.roof, 0, 0, 0, p.w, 0.34, p.d)
+    if (!distant) {
+      m.box(theme.name === 'Ocean Drive' ? '#c4b9b0' : theme.roof, 0, 0.176, 0, p.w - 0.04, 0.02, p.d - 0.04)
+      if (theme.name === 'Garden Market')
+        for (let i = -4; i <= 4; i++) m.box('#eb8953', i * 0.44, 0.194, 0, 0.06, 0.036, p.d - 0.04)
+    }
   }
   if (p.kind === 'wall') {
-    const trim = accents[s],
-      glass = ['#277083', '#254d63', '#226778', '#345679', '#306785', '#29425f'][s]
-    m.box(wallColors[s], 0, 0, 0, 4, 3.6, 0.44)
+    const { name, trim, wall, glass, shine } = facade(buildings[p.building])
+    m.box(wall, 0, 0, 0, 4, 3.6, 0.44)
     if (!distant) {
       const panel = (color: string, half: number, bottom: number, top: number, z: number) =>
         m.face(color, [half, bottom, z], [-half, bottom, z], [-half, top, z], [half, top, z])
@@ -387,6 +403,33 @@ export function partModel(p: Part, distant = false) {
       m.box(trim, 0, 1.52, 0.24, 4, 0.23, 0.06)
       return m
     }
+    if (name === 'Glass Quay') {
+      // Floor-to-ceiling glazing with a continuous silver mullion.
+      m.box(glass, 0, 0, 0.24, 4, 3.44, 0.05)
+      m.face(shine, [-2, -0.3, 0.27], [2, -0.75, 0.27], [2, 1.67, 0.27], [-2, 1.67, 0.27])
+      m.box('#def6ff', -1.88, 0, 0.34, 0.18, 3.6, 0.26)
+      if (!distant) {
+        m.box('#a9ddf2', 0, 0, 0.31, 0.055, 3.48, 0.1)
+        m.box(trim, 0, 1.68, 0.31, 4, 0.062, 0.07)
+        m.box('#2a516d', 0, -1.68, 0.31, 4, 0.15, 0.11)
+      }
+      return m
+    }
+    if (name === 'Foundry') {
+      // Recessed factory windows, iron columns and an amber lintel.
+      m.box(glass, 0, 0.04, 0.24, 2.95, 2.38, 0.08)
+      m.face(shine, [-1.36, 0, 0.29], [1.36, 0, 0.29], [1.36, 1.14, 0.29], [-1.36, 1.14, 0.29])
+      m.box('#383e47', 0, -1.54, 0.29, 4, 0.32, 0.24)
+      m.box(trim, 0, 1.28, 0.3, 3.18, 0.12, 0.25)
+      if (!distant) {
+        m.box('#414552', -1.9, 0, 0.32, 0.19, 3.6, 0.29)
+        for (let i = -1; i <= 1; i++) {
+          m.box('#172938', i * 0.7, 0, 0.32, 0.075, 2.32, 0.065)
+          m.box('#172938', 0, 0.04 + i * 0.58, 0.32, 2.94, 0.07, 0.065)
+        }
+      }
+      return m
+    }
     if (distant) {
       // At street-block distances use flat windows and trim in place of individual rails and awnings.
       const panel = (color: string, x: number, bottom: number, top: number, z: number) =>
@@ -394,7 +437,7 @@ export function partModel(p: Part, distant = false) {
       panel(trim, 2, 1.38, 1.72, 0.35)
       panel('#fff4e1', 2, 1.72, 1.81, 0.49)
       panel(p.level ? glass : '#215060', 1.55, p.level ? -0.9 : -1.6, 1.04, 0.31)
-      panel('#4894a5', 1.5, -0.28, 0.96, 0.35)
+      panel(shine, 1.5, -0.28, 0.96, 0.35)
       panel('#fbe7c4', 0.05, -0.9, 1.04, 0.4)
       return m
     }
@@ -405,25 +448,59 @@ export function partModel(p: Part, distant = false) {
       m.box('#327483', 0, 0.15, 0.29, 3.34, 1.64, 0.03)
       m.box('#fffcdf', 0, -0.28, 0.31, 0.07, 2.75, 0.07)
       m.box('#dbd4bc', 0, -1.64, 0.34, 4, 0.32, 0.18)
-      if (s === 0 || s === 3) {
+      if (name === 'Garden Market' || s === 0 || s === 3) {
         for (let i = 0; i < 8; i++)
-          m.box(i % 2 ? '#ff6044' : '#fff1d7', -1.75 + i * 0.5, 1.12, 0.84, 0.501, 0.14, 1.42, 0.24)
+          m.box(i % 2 ? trim : '#fff1d7', -1.75 + i * 0.5, 1.12, 0.84, 0.501, 0.14, 1.42, 0.24)
         m.box(trim, 0, 0.91, 1.51, 4, 0.24, 0.09)
       }
     } else {
       m.box('#fff6db', 0, 0.08, 0.235, 3.25, 2.1, 0.1)
       m.box(glass, 0, 0.08, 0.295, 3.04, 1.92, 0.05)
-      m.box('#4894a5', 0, 0.34, 0.327, 2.98, 1.23, 0.02)
+      m.box(shine, 0, 0.34, 0.327, 2.98, 1.23, 0.02)
       m.box('#fbe7c4', 0, 0.08, 0.35, 0.08, 2, 0.09)
       m.box('#fff9e6', 0, -0.99, 0.38, 3.33, 0.11, 0.43)
-      if (s === 0 || s === 2 || s === 5) {
+      if (name === 'Garden Market') {
+        for (const k of [-1, 1]) {
+          m.box(trim, k * 1.56, 0.06, 0.42, 0.59, 2.18, 0.16)
+          m.box('#a94a2b', k * 0.8, -0.94, 0.54, 1.3, 0.35, 0.44)
+          for (const u of [-0.4, 0, 0.4])
+            m.cyl(u ? '#439555' : '#f56488', k * 0.8 + u, -0.71, 0.56, 0.23, 0.31, 0, 0, 6, 0.69)
+        }
+      } else if (s === 0 || s === 2 || s === 5) {
         m.box('#faf4e6', 0, -1.56, 0.72, 4, 0.22, 1.3)
         m.box(trim, 0, -0.65, 1.29, 4, 0.09, 0.09)
         for (let i = -4; i <= 4; i++) m.box('#fff0d4', i * 0.46, -1.06, 1.29, 0.044, 0.84, 0.045)
       }
     }
   }
-  if (p.kind === 'palm') palm(m, s, distant)
+  if (p.kind === 'palm') {
+    const area = districtStyle(p).name
+    if (area === 'Ocean Drive') palm(m, s, distant)
+    else {
+      // Keep the same destructible trunk and vary the canopy by neighborhood.
+      m.cyl('#765440', 0, -0.5, 0, 0.31, 5.8, 0, 0, 7, 0.68)
+      if (area === 'Glass Quay') {
+        m.cyl('#176963', 0, 2.3, 0, 1.4, 5.2, 0, 0, 8, 0.24)
+        m.cyl('#41a076', 0, 4.5, 0, 0.91, 2.85, 0, 0, 8, 0.04)
+      } else {
+        const colors =
+          area === 'Foundry' ? ['#b9492c', '#ec842f', '#ffb442'] : ['#318552', '#79be4c', '#bdd94b']
+        for (let i = 0; i < (distant ? 2 : 4); i++)
+          m.cyl(
+            colors[i % 3],
+            Math.sin(i * 3) * 0.8,
+            1.2 + i * 0.72,
+            Math.cos(i * 3) * 0.6,
+            2.54 - i * 0.3,
+            2.4,
+            0,
+            0,
+            7,
+            0.62,
+          )
+      }
+    }
+  }
   if (p.kind === 'pine') {
     const scale = p.h / 4
     m.cyl('#815841', 0, 0, 0, 0.39 * scale, p.h)

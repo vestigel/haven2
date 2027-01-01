@@ -1,3 +1,4 @@
+import { earthLift } from './earth.ts'
 import { cloudPart } from './sky.ts'
 import {
   ballHolding,
@@ -44,6 +45,8 @@ const ZIPLINE = -2
 const AIRBORNE = -3
 const NETTED = -4
 const BREATH = -6
+const EARTH = -7
+const LAVA = -8
 type Row = ReturnType<typeof row>
 function row(b: Body) {
   const values = [b.id, ...fields.map((k) => round(Number(b[k])))]
@@ -52,7 +55,8 @@ function row(b: Body) {
     if (b.drownAt) values.push(BREATH, b.drownAt)
     const h = b.hook,
       g = b.grind
-    if (g) values.push(RAIL, round(g.distance), g.direction, g.side)
+    if (b.environmentDeath) values.push(b.environmentDeath === 'earth' ? EARTH : LAVA)
+    else if (g) values.push(RAIL, round(g.distance), g.direction, g.side)
     else if (h)
       values.push(h.kind === 'edge' ? h.part : ZIPLINE, round(h.x), round(h.y), round(h.z), round(h.length))
     else if (b.netUntil !== undefined) values.push(NETTED, b.netUntil)
@@ -117,12 +121,14 @@ export type Packet = {
   earth?: number[]
   water?: number[]
   transit?: number[]
+  bridges?: [id: number, until: number, x: number, z: number][]
   earthRiseAt: number
   derailed: boolean
 }
 
 export class Encoder {
-  cache = new Map<number, string>()
+  private cache = new Map<number, string>()
+  private skins = new Map<number, number>()
   removed = new Set<number>()
   cloudKey = ''
   drops = ''
@@ -189,8 +195,12 @@ export class Encoder {
       }
       const r = row(b)
       const key = r.join('/')
-      if (full || !this.cache.has(b.id))
+      // A skin change only needs a new create row. Keep the cached motion
+      // row so a concurrent disconnect still sends the player's removal.
+      if (full || !this.cache.has(b.id) || (b.kind === 'player' && this.skins.get(b.id) !== b.style)) {
         packet.create.push([b.id, b.kind, b.w, b.h, b.d, b.style, b.source, b.name])
+        if (b.kind === 'player') this.skins.set(b.id, b.style)
+      }
       if (full || this.cache.get(b.id) !== key) packet.update.push(r)
       this.cache.set(b.id, key)
     }
@@ -198,6 +208,7 @@ export class Encoder {
       if (!sim.bodies.has(id)) {
         packet.gone.push(id)
         this.cache.delete(id)
+        this.skins.delete(id)
       }
     // A ball can break panels every tick. Send just the changes between
     // full snapshots, including repairs even when the total stays constant.
@@ -219,6 +230,10 @@ export class Encoder {
     const { transit } = sim.earth
     if (full || this.transitRevision !== transit.revision) {
       packet.transit = [...transit.broken.keys()]
+      // The impact and deadline let late joiners replay a collapse at its
+      // current phase without streaming every fragment on every frame.
+      for (const [id, { until, impact }] of transit.broken)
+        if (impact) (packet.bridges ??= []).push([id, until, round(impact.x), round(impact.z)])
       this.transitRevision = transit.revision
     }
     if (full || sim.earth.changed.size) {
@@ -232,7 +247,9 @@ export class Encoder {
 export function decode(s: SceneState, packet: Packet) {
   for (const [id, kind, w, h, d, style, source, name] of packet.create) {
     if (kind === 'block' && !parts[source]) continue
-    if (!s.bodies.has(id)) s.bodies.set(id, { ...body(id, kind, 0, 0, 0, w, h, d, style), source, name })
+    const existing = s.bodies.get(id)
+    if (existing && kind === 'player') existing.style = style
+    if (!existing) s.bodies.set(id, { ...body(id, kind, 0, 0, 0, w, h, d, style), source, name })
   }
   for (const row of packet.update) {
     const b = s.bodies.get(row[0])
@@ -247,6 +264,7 @@ export function decode(s: SceneState, packet: Packet) {
         const breathing = row[extra + 3] === BREATH
         b.drownAt = breathing ? row[extra + 4] : 0
         const [part, ...attachment] = row.slice(extra + (breathing ? 5 : 3))
+        b.environmentDeath = part === EARTH ? 'earth' : part === LAVA ? 'lava' : undefined
         b.kills = kills
         b.grappleReadyAt = readyAt ?? 0
         b.grappleFlight = !!flight
@@ -306,9 +324,12 @@ export function decode(s: SceneState, packet: Packet) {
     const { transit } = s.earth
     transit.broken.clear()
     for (const id of packet.transit) transit.broken.set(id, { until: Infinity, owner: 0 })
+    for (const [id, until, x, z] of packet.bridges ?? [])
+      transit.broken.set(id, { until, owner: 0, impact: { x, z } })
     transit.revision++
   }
   s.earthRiseAt = packet.earthRiseAt
   s.earth.now = packet.now
+  s.earth.lift = earthLift(packet.now, packet.earthRiseAt)
   if (packet.earth) s.earth.apply(packet.earth, packet.water)
 }

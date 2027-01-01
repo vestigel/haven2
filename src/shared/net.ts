@@ -3,7 +3,7 @@ import { droneTarget } from './drones.ts'
 import { panelPose, strikeTime, sweptBox } from './fall.ts'
 import { landGrapple } from './grapple.ts'
 import { nearby, nearScenery, parts, surface } from './map.ts'
-import { add, clamp, dist, facing, forward, mix, type Point } from './math.ts'
+import { add, clamp, dist, facing, forward, type Point } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import {
   isNetRocket,
@@ -85,6 +85,27 @@ function capture(s: Simulation, b: Body, target: Body) {
   s.fx('grab', target, 1, b)
 }
 
+// Limit the turn in 3D, including launch and obstacle avoidance. Independent
+// yaw/pitch clamps still allow a snap across the vertical or a sharp diagonal.
+export const netTurnRate = (150 * Math.PI) / 180
+function steer(direction: Point, goal: Point, limit: number) {
+  const dot = clamp(direction.x * goal.x + direction.y * goal.y + direction.z * goal.z, -1, 1)
+  if (Math.acos(dot) <= limit) return goal
+  let tangent = add(goal, direction, -dot)
+  let length = Math.hypot(tangent.x, tangent.y, tangent.z)
+  if (length < 1e-8) {
+    // An exact reversal has no preferred turn plane.
+    tangent =
+      Math.abs(direction.y) < 0.9
+        ? { x: -direction.z, y: 0, z: direction.x }
+        : { x: 0, y: -direction.z, z: direction.y }
+    length = Math.hypot(tangent.x, tangent.y, tangent.z)
+  }
+  const scale = Math.cos(limit)
+  const along = { x: direction.x * scale, y: direction.y * scale, z: direction.z * scale }
+  return add(along, tangent, Math.sin(limit) / length)
+}
+
 export function flyNet(s: Simulation, b: Body, dt: number) {
   const target = s.bodies.get(b.target)
   if (!target || !airborne(s, target) || b.until <= s.now || !s.inputs.has(b.owner)) {
@@ -92,53 +113,41 @@ export function flyNet(s: Simulation, b: Body, dt: number) {
     return
   }
   if (dt <= 0) return
-  // Give the launch time to read even at close range. Accelerate into the
-  // chase, keeping a speed advantage over a boosting car or swinging player.
-  const targetSpeed = Math.hypot(target.vx, target.vy, target.vz)
+  const distance = dist(b, target)
+  const toward = add(target, b, -1)
+  const horizontal = Math.hypot(toward.x, toward.z)
+  const up = { x: 0, y: 1, z: 0 }
   const previous = Math.hypot(b.vx, b.vy, b.vz)
-  const speed = Math.max(targetSpeed + 24, clamp(previous + 18 * dt, 24, 82))
-  const step = speed * dt
-  let end: Point | undefined
-  if (b.cooldown > 0) {
-    // Rise first, then bend toward the moving target. Test the entire arc
-    // one step at a time, falling back to vertical beside a facade.
-    const turn = clamp(1 - b.cooldown / 0.4, 0, 1)
-    const span = Math.hypot(target.x - b.x, target.z - b.z)
-    const pitch = mix(Math.PI / 2, Math.atan2(target.y - b.y, span), turn)
-    if (turn > 0 && span > 0.01) {
-      const arc = add(b, forward(facing(b, target), pitch), step)
-      if (!blocked(s, b, arc)) end = arc
-    }
-    b.cooldown = Math.max(0, b.cooldown - dt)
-  } else {
-    const distance = dist(b, target)
-    const toward = add(target, b, -1)
-    const look = Math.min(1, Math.max(step + 0.75, 10) / Math.max(distance, 0.001))
-    if (!blocked(s, b, add(b, toward, look))) {
-      if (distance <= step + 0.75) return capture(s, b, target)
-      end = add(b, toward, step / distance)
-    } else {
-      // Level out above roofs. If a wall is ahead, start climbing before
-      // reaching it instead of flying straight into the facade.
-      const span = Math.hypot(toward.x, toward.z)
-      if (span > 0.01) {
-        const flat = { ...toward, y: 0 }
-        const ahead = add(b, flat, Math.min(1, Math.max(10, step) / span))
-        if (!blocked(s, b, ahead)) end = add(b, flat, Math.min(1, step / span))
-        else {
-          const climb = add(b, forward(facing(b, target), Math.PI / 3), step)
-          if (!blocked(s, b, climb)) end = climb
-        }
-      }
+  const direction = previous ? { x: b.vx / previous, y: b.vy / previous, z: b.vz / previous } : up
+  const targetSpeed = Math.hypot(target.vx, target.vy, target.vz)
+  // A slower initial climb gives the rocket room to bank at close range.
+  const speed = Math.max(targetSpeed + 6, clamp(previous + 18 * dt, 12, 82))
+  let goal = up
+  if (b.cooldown <= 0.4 && distance > 0) {
+    const direct = { x: toward.x / distance, y: toward.y / distance, z: toward.z / distance }
+    const ahead = Math.min(distance, Math.max(10, speed * dt, speed / netTurnRate))
+    if (!blocked(s, b, add(b, direct, ahead))) goal = direct
+    else if (horizontal > 0.01) {
+      // Hold altitude over a roof. Beside a facade climb until there's room to turn.
+      const flat = forward(facing(b, target))
+      if (!blocked(s, b, add(b, flat, Math.min(ahead, horizontal)))) goal = flat
     }
   }
-  if (!end) {
-    // Vertical launch and facade avoidance. Fizzle under a solid ceiling.
-    end = { x: b.x, y: b.y + step, z: b.z }
-    if (blocked(s, b, end)) {
-      s.bodies.delete(b.id)
-      return
-    }
+  b.cooldown = Math.max(0, b.cooldown - dt)
+  const course = steer(direction, goal, netTurnRate * dt)
+  // Ease off the throttle while banking. Accelerating through a continuous
+  // turn grows the radius so quickly that even stationary targets escape.
+  const banking = dist(direction, goal) > 0.18
+  const step = (banking ? Math.max(targetSpeed + 3, previous - 30 * dt, 12) : speed) * dt
+  const end = add(b, course, step)
+  // Only catch along the path actually flown. A target behind a turning
+  // missile can be within a tick's travel and still be well outside the net.
+  const along = clamp(toward.x * course.x + toward.y * course.y + toward.z * course.z, 0, step)
+  if (!b.cooldown && dist(add(b, course, along), target) <= 0.75 && !blocked(s, b, target))
+    return capture(s, b, target)
+  if (blocked(s, b, end)) {
+    s.bodies.delete(b.id)
+    return
   }
   b.vx = (end.x - b.x) / dt
   b.vy = (end.y - b.y) / dt

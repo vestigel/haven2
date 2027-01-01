@@ -1,3 +1,4 @@
+import { districts, districtStyle } from './districts.ts'
 import { sectionCount, type Transit } from '../shared/transit.ts'
 import { column, north, stride, west, type Earth } from '../shared/earth.ts'
 import { soilMaterial, tunnelGeometry } from './tunnels.ts'
@@ -41,7 +42,18 @@ export function streetTexture(size: number, map = false) {
     ctx.fillStyle = c
     ctx.fillRect(x, z, w, d)
   }
-  rect(map ? '#36565a' : '#92bf65', bounds.west, bounds.north, mapWidth, mapDepth)
+  if (map) {
+    for (const d of districts) rect(d.map, d.west, d.north, d.east - d.west, d.south - d.north)
+  } else {
+    // Interpolate grass across district boundaries, including the river banks.
+    const grass = canvas(48, 48)
+    for (const [i, d] of districts.entries()) {
+      grass.fillStyle = d.grass
+      grass.fillRect((i % 2) * 24, Math.floor(i / 2) * 24, 24, 24)
+    }
+    const span = 16 * grass.canvas.width
+    ctx.drawImage(grass.canvas, districts[0].east - span / 2, districts[0].south - span / 2, span, span)
+  }
   for (let z = bounds.north; z < bounds.south; z += 0.25)
     rect(map ? '#807361' : '#f3d694', 32 + Math.sin(z * 0.08) * 1.4, z, 66, 0.29)
 
@@ -70,11 +82,31 @@ export function streetTexture(size: number, map = false) {
     ctx.setLineDash(dash)
     ctx.stroke()
   }
+  // The pavement is painted onto the land. Mask out both types of crossing
+  // so the freestanding deck is all that spans the sandy riverbed.
+  ctx.save()
+  if (!map) {
+    ctx.beginPath()
+    ctx.rect(bounds.west, bounds.north, mapWidth, mapDepth)
+    for (const b of bridges) {
+      const width = b.rail ? b.w : 24.4
+      ctx.rect(b.x - width / 2, b.z - b.d / 2, width, b.d)
+    }
+    ctx.clip('evenodd')
+  }
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
-  for (const road of roads) stroke(road, map ? '#6a7f82' : '#cccac0', 24)
+  for (const d of districts) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(d.west, d.north, d.east - d.west, d.south - d.north)
+    ctx.clip()
+    for (const road of roads) stroke(road, map ? '#748188' : d.paving, 24)
+    ctx.restore()
+  }
   for (const b of buildings) {
-    ctx.fillStyle = map ? (b.floors >= 10 ? '#93a8ac' : '#596e78') : '#c3bdad'
+    const style = districtStyle(b)
+    ctx.fillStyle = map ? (b.floors >= 10 ? style.marker : style.marker + '80') : style.paving
     ctx.beginPath()
     const pad = map ? 0 : 1
     ctx.roundRect(b.x - b.w / 2 - pad, b.z - b.d / 2 - pad, b.w + 2 * pad, b.d + 2 * pad, b.radius + pad)
@@ -131,6 +163,7 @@ export function streetTexture(size: number, map = false) {
     rect(map ? '#f7b54a' : '#7f7565', map ? -1 : -2.28, -0.57, map ? 2 : 4.56, 1.19)
     ctx.restore()
   }
+  ctx.restore()
   if (!map) {
     for (let i = 0; i < 46000; i++) {
       const x = rng() * (width + 80) + city.west - 40,
@@ -417,7 +450,7 @@ export function landscape(scene: T.Scene, low: boolean) {
   let transitRevision = -1
   const clouds = scenery(scene)
   let previous: Earth | undefined
-  return (earth: Earth, player: Point, night = false, winter = false, lift = 0) => {
+  return (earth: Earth, player: Point, night = false, winter = false) => {
     ice.value = winter
     clouds.visible = !night
     ocean.color.setHex(night ? 0x101537 : winter ? 0x92c7e3 : 0x28c4cf)
@@ -450,7 +483,7 @@ export function landscape(scene: T.Scene, low: boolean) {
       earth.changed.clear()
       previous = earth
     }
-    for (const level of levels) level.draw(player, lift)
+    for (const level of levels) level.draw(player, earth.lift)
     updateRiver(earth, changed, night, winter)
     return changed || transitChanged
   }

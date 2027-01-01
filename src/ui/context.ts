@@ -15,6 +15,8 @@ import { ladderNear } from '../shared/structures.ts'
 import { grindTarget } from '../shared/grind.ts'
 
 export function contextPrompt(s: SceneState, p: Body): { prompt: string } {
+  if (p.environmentDeath === 'earth') return { prompt: 'Crushed by rising earth · Respawning…' }
+  if (p.environmentDeath === 'lava') return { prompt: 'Fell into lava · Respawning…' }
   if (!p.hp) return { prompt: p.drownAt ? 'You drowned · Respawning…' : 'Respawning…' }
   if (p.ladder || restrained(s, p)) return { prompt: '' }
   if (ladderNear(s, p)) return { prompt: 'Climb ladder' }

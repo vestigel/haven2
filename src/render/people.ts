@@ -1,3 +1,4 @@
+import { playerSkin } from '../shared/skins.ts'
 import * as T from 'three'
 import { underwater } from '../shared/earth.ts'
 import { GRAPPLE, NET_MISSILE, skinTones, type Body } from '../shared/state.ts'
@@ -179,19 +180,17 @@ export function person(parent: T.Group, b: Body, zombie = false) {
   const boss = b.kind === 'boss'
   const player = b.kind === 'player' || boss
   if (boss) parent.scale.setScalar(b.h / 1.88)
+  const look = b.kind === 'player' ? playerSkin(b.style) : undefined
+  const stripe = look?.stripe ?? white
   const skin = zombie
     ? ['#9ecb77', '#81bda2', '#b6c877'][b.id % 3]
-    : b.kind === 'player'
-      ? skinTones[0]
-      : skinTones[(boss ? b.style : b.id * 5) % skinTones.length]
-  const hair = ['#332636', '#824831', '#d89e56', '#472d26', '#c0b1a1'][b.id % 5]
+    : (look?.skin ?? skinTones[(boss ? b.style : b.id * 5) % skinTones.length])
+  const hair = look?.hair ?? ['#332636', '#824831', '#d89e56', '#472d26', '#c0b1a1'][b.id % 5]
   const shirt = zombie
     ? ['#64516c', '#69544c', '#45556a', '#546348'][b.id % 4]
     : boss
       ? '#213652'
-      : player
-        ? '#ff5128'
-        : shirts[b.style]
+      : (look?.jacket ?? shirts[b.style])
   const segments: T.Group[] = []
   const joints = (x: number, y: number, z: number) => {
     const group = new T.Group()
@@ -207,14 +206,20 @@ export function person(parent: T.Group, b: Body, zombie = false) {
   m.box(shirt, 0, 0.33, 0, 0.55, 0.553, 0.395)
   m.box(shirt, 0, 0.545, 0, 0.61, 0.17, 0.38)
   if (player) {
-    m.box('#ad271c', 0, 0.095, 0, 0.56, 0.082, 0.409)
-    m.box(white, 0, 0.129, 0, 0.57, 0.026, 0.417)
-    m.box('#d8361b', 0, 0.565, 0.144, 0.452, 0.182, 0.257, -0.36)
-    m.box('#ff6830', 0, 0.6, 0.146, 0.48, 0.137, 0.286, -0.22)
+    m.box(look?.cuff ?? '#ad271c', 0, 0.095, 0, 0.56, 0.082, 0.409)
+    m.box(stripe, 0, 0.129, 0, 0.57, 0.026, 0.417)
+    m.box(look?.cuff ?? '#d8361b', 0, 0.565, 0.144, 0.452, 0.182, 0.257, -0.36)
+    m.box(look?.jacket ?? '#ff6830', 0, 0.6, 0.146, 0.48, 0.137, 0.286, -0.22)
     m.box(ink, 0, 0.334, -0.201, 0.043, 0.55, 0.03)
     // Lightning patch on the back of the jacket.
-    m.face(white, [-0.036, 0.48, 0.205], [0.105, 0.48, 0.205], [-0.018, 0.324, 0.205], [-0.136, 0.324, 0.205])
-    m.face(white, [0.13, 0.373, 0.206], [-0.026, 0.367, 0.206], [-0.112, 0.16, 0.206])
+    m.face(
+      stripe,
+      [-0.036, 0.48, 0.205],
+      [0.105, 0.48, 0.205],
+      [-0.018, 0.324, 0.205],
+      [-0.136, 0.324, 0.205],
+    )
+    m.face(stripe, [0.13, 0.373, 0.206], [-0.026, 0.367, 0.206], [-0.112, 0.16, 0.206])
     m.box(ink, -0.068, 0.345, 0.217, 0.057, 0.655, 0.038, 0, 0, -0.64)
     m.box('#343447', -0.18, 0.133, 0.24, 0.213, 0.15, 0.078, 0, 0, -0.23)
   }
@@ -248,12 +253,16 @@ export function person(parent: T.Group, b: Body, zombie = false) {
     m.cyl(ink, 0, 0.37, 0, 0.37, 0.05, 0, 0, 12)
     m.cyl('#213652', 0, 0.46, 0, 0.225, 0.2, 0, 0, 12, 0.86)
     m.cyl('#ffbd37', 0, 0.423, 0, 0.224, 0.04, 0, 0, 12)
-  } else if ((player && b.id % 3 === 0) || (!player && b.style % 3 === 0)) {
+  } else if (look?.cut === 'cap' || (!player && b.style % 3 === 0)) {
     m.cyl(ink, 0, 0.371, 0.011, 0.247, 0.175, 0, 0, 10, 0.86)
     m.cyl('#252a39', 0, 0.46, 0, 0.214, 0.078, 0, 0, 10, 0.64)
     m.box('#141b29', 0, 0.306, player ? 0.22 : -0.217, 0.388, 0.048, 0.275, -0.083)
-    m.box('#f15a25', 0, 0.387, 0.24, 0.11, 0.047, 0.028)
-  } else if (!player && b.style % 2 === 1) m.box(hair, 0, 0.18, 0.175, 0.396, 0.433, 0.194)
+    m.box(look?.stripe ?? '#f15a25', 0, 0.387, 0.24, 0.11, 0.047, 0.028)
+  } else if (look?.cut === 'crest') {
+    for (let i = -2; i <= 2; i++)
+      m.box(stripe, 0, 0.43 - i * i * 0.014, i * 0.075, 0.1, 0.16, 0.088, -0.2 * i)
+  } else if (look?.cut === 'long' || (!player && b.style % 2 === 1))
+    m.box(hair, 0, 0.18, 0.175, 0.396, 0.433, 0.194)
   m.mesh(head)
   for (const k of [-1, 1]) {
     const arm = joints(k * 0.342, 0.364, 0)
@@ -261,15 +270,15 @@ export function person(parent: T.Group, b: Body, zombie = false) {
     m.box(shirt, 0, -0.122, 0, 0.192, 0.337, 0.28)
     m.box(player ? shirt : skin, 0, -0.376, 0, 0.162, 0.26, 0.201)
     if (player) {
-      m.box(white, 0, -0.14, 0, 0.197, 0.055, 0.285)
-      m.box(white, 0, -0.212, 0, 0.197, 0.027, 0.285)
-      m.box('#a82720', 0, -0.5, 0, 0.17, 0.071, 0.209)
+      m.box(stripe, 0, -0.14, 0, 0.197, 0.055, 0.285)
+      m.box(stripe, 0, -0.212, 0, 0.197, 0.027, 0.285)
+      m.box(look?.cuff ?? '#a82720', 0, -0.5, 0, 0.17, 0.071, 0.209)
     }
     m.box(skin, 0, -0.57, 0, 0.153, 0.158, 0.172)
     m.mesh(arm)
     const leg = joints(k * 0.157, -0.117, 0)
     m = new Model()
-    m.box('#27304a', 0, -0.216, 0, 0.245, 0.44, 0.331)
+    m.box(look?.pants ?? '#27304a', 0, -0.216, 0, 0.245, 0.44, 0.331)
     m.box('#1c2336', 0, -0.545, 0, 0.223, 0.34, 0.276)
     if (player) m.box('#323950', k * 0.088, -0.3, 0, 0.117, 0.178, 0.27)
     m.box(white, 0, -0.726, -0.049, 0.231, 0.155, 0.394)
@@ -279,8 +288,9 @@ export function person(parent: T.Group, b: Body, zombie = false) {
   }
   const weapon = new T.Group()
   parent.add(weapon)
-  if (player) gun(weapon, b.weapon)
-  else if (!zombie) {
+  if (player) {
+    if (b.weapon) gun(weapon, b.weapon)
+  } else if (!zombie) {
     // Pivot the bat at the right hand, with a wrapped grip and a flared barrel.
     segments[4].add(weapon)
     weapon.position.set(0, -0.57, 0)

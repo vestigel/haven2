@@ -7,7 +7,20 @@ import { fillTime, floodCuts, waterHeight, type Passage } from './water.ts'
 export type { Passage } from './water.ts'
 
 export const EARTH_RISE_MS = 600_000
+export const EARTH_LIFT_MS = 6000
 export const terrainBottom = -80
+export const lavaLevel = terrainBottom + 0.125
+
+export function touchesLava(p: Point & { h: number }) {
+  return p.y - p.h / 2 <= lavaLevel
+}
+
+// Use the room clock on both sides. Open cuts rise over the final six
+// seconds. Covered tunnels remain escapable until the countdown hits zero.
+export function earthLift(now: number, deadline: number) {
+  return clamp(1 - (deadline - now) / EARTH_LIFT_MS, 0, 1)
+}
+
 const smooth = (x: number) => {
   const t = clamp(x, 0, 1)
   return t * t * (3 - 2 * t)
@@ -63,6 +76,7 @@ export class Earth {
   columns = new Map<number, Passage[]>()
   changed = new Set<number>()
   now = 0
+  lift = 0
   private surfaces = new Map<number, Patch[]>()
 
   private invalidate(id: number) {
@@ -88,7 +102,8 @@ export class Earth {
 
   openFloor(id: number) {
     const top = this.columns.get(id)?.at(-1)
-    if (top?.ceiling === Infinity) return top.floor
+    if (top?.ceiling === Infinity)
+      return this.lift ? mix(top.floor, terrainHeight(west(id) + 1, north(id) + 1), this.lift) : top.floor
   }
 
   // Also return the next supporting floor when the sample is just inside
@@ -101,7 +116,9 @@ export class Earth {
       dz = z - north(id) - 1
     for (const face of this.patches(id)) {
       const gap = sample(face, dx, dz, this.now)
-      if (y < gap.ceiling) return gap
+      if (y >= gap.ceiling) continue
+      if (this.lift && gap.ceiling === Infinity) gap.floor = mix(gap.floor, terrainHeight(x, z), this.lift)
+      return gap
     }
   }
 

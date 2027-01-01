@@ -1,3 +1,4 @@
+import { validSkin } from '../src/shared/skins.ts'
 import { Simulation, type Save } from '../src/shared/simulation.ts'
 import { dist, position, type Point } from '../src/shared/math.ts'
 import { emptyTotals, type Totals } from '../src/shared/stats.ts'
@@ -9,7 +10,7 @@ export interface Peer {
   send(value: string): void
   close(code: number, reason: string): void
 }
-type Play = { profile: Profile; totals: Totals; since: number; tabs: number }
+type Play = { lastSkinChange?: number; profile: Profile; totals: Totals; since: number; tabs: number }
 type Player = { id: number; last: number; count: number; play: Play; previous: Point; ride: number }
 
 export class Session {
@@ -60,9 +61,16 @@ export class Session {
       socket.close(1013, 'Player database unavailable')
       return
     }
+    let style: number
+    try {
+      style = this.store.skin(browser.key)
+    } catch {
+      socket.close(1013, 'Player database unavailable')
+      return
+    }
     play.tabs++
     this.plays.set(browser.key, play)
-    const id = this.sim.join(name, play.totals)
+    const id = this.sim.join(name, play.totals, style)
     const previous = position(this.sim.bodies.get(id)!)
     this.peers.set(socket, { id, last: now, count: 0, play, previous, ride: 0 })
     this.sim.now = now
@@ -115,7 +123,20 @@ export class Session {
     const p = this.peers.get(socket)
     if (!p || ++p.count > 55 || text.length > 512) return
     try {
-      const input = parseInput(JSON.parse(text))
+      const message = JSON.parse(text)
+      if (message?.type === 'skin') {
+        const { play } = p
+        const now = Date.now()
+        if (!validSkin(message.style) || now - (play.lastSkinChange ?? -Infinity) < 500) return
+        play.lastSkinChange = now
+        this.store.setSkin(play.profile.key, message.style)
+        for (const peer of this.peers.values()) {
+          if (peer.play !== play) continue
+          this.sim.bodies.get(peer.id)!.style = message.style
+        }
+        return
+      }
+      const input = parseInput(message)
       if (input) {
         p.last = Date.now()
         this.sim.input(p.id, input)

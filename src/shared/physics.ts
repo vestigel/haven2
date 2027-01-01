@@ -1,4 +1,4 @@
-import { waterLevel, type Earth } from './earth.ts'
+import { touchesLava, waterLevel, type Earth } from './earth.ts'
 import { followBomb, stick, stickFace } from './bombs.ts'
 import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { inTunnel, onStairs, onTrack, tunnel } from './subway.ts'
@@ -283,6 +283,7 @@ export function integrate(
   const count = clamp(Math.ceil(travel / maxTravel), 1, 12)
   for (let i = 0; i < count; i++) {
     if (integrateSlice(b, s, dt / count, onImpact, contacts)) return true
+    if (b.kind === 'player' && touchesLava(b)) break
     if (b.netUntil === 0 && b.grounded) break
     if (b.kind === 'bomb' && followBomb(b, s)) break
   }

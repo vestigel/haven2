@@ -126,7 +126,7 @@ try {
 
   const settings = async () => {
     await page.locator('#menu').click()
-    assert.deepEqual(await page.locator('#content button').allTextContents(), ['Settings'])
+    assert.deepEqual(await page.locator('#content button').allTextContents(), ['Settings', 'Player skin'])
     await page.getByRole('button', { name: 'Settings' }).click()
   }
   await settings()

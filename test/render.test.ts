@@ -1,5 +1,8 @@
+import { districts, districtStyle } from '../src/render/districts.ts'
+import { crossing } from '../src/render/bridges.ts'
+import { forward } from '../src/shared/math.ts'
 import { pools, river } from '../src/render/river.ts'
-import { mapDepth, mapWidth, riverCenter } from '../src/shared/city.ts'
+import { bridges, mapDepth, mapWidth, riverCenter } from '../src/shared/city.ts'
 import { tunnelGeometry } from '../src/render/tunnels.ts'
 import { Earth, waterLevel } from '../src/shared/earth.ts'
 import test from 'node:test'
@@ -9,6 +12,8 @@ import {
   Frustum,
   Group,
   Mesh,
+  PerspectiveCamera,
+  Points,
   PlaneGeometry,
   Scene,
   InstancedMesh,
@@ -17,7 +22,7 @@ import {
   type Object3D,
 } from 'three'
 import { NetTrail } from '../src/render/netTrail.ts'
-import { World } from '../src/render/world.ts'
+import { aimView, World } from '../src/render/world.ts'
 import { PowerModels } from '../src/render/powerups.ts'
 import { Weather } from '../src/render/weather.ts'
 import { person } from '../src/render/people.ts'
@@ -132,10 +137,20 @@ test('tunnel faces point into the opening and shared walls disappear', () => {
   assert.equal(hit(new Vector3(0, 1, 0)), 3)
   assert.equal(hit(new Vector3(0, -1, 0)), 3)
   assert.equal(hit(new Vector3(1, 0, 0)), 7)
-  // The same tile returns to street level as the earth rises.
+  // A covered passage retains its clearance until the countdown ends.
   mesh.morphTargetInfluences![0] = 0.5
+  assert.equal(hit(new Vector3(0, 1, 0)), 3)
+  assert.equal(hit(new Vector3(0, -1, 0)), 3)
+  // Opening the roof lets the same floor rise in sync with the server.
+  earth.dig({ x: 1, y: -5, z: 41 }, 6)
+  earth.lift = 0.5
+  const shaft = new Mesh(tunnelGeometry(earth, earth.columns.keys()))
+  shaft.morphTargetInfluences![0] = earth.lift
   const above = new Raycaster(new Vector3(1, -6, 41), new Vector3(0, -1, 0))
-  assert.equal(above.intersectObject(mesh)[0].distance, 1.5)
+  assert.equal(above.intersectObject(shaft)[0].distance, 1.5)
+  assert.equal(ground(1, 41, earth), -7.5)
+  const across = new Raycaster(new Vector3(7, -12, 41), new Vector3(-1, 0, 0))
+  assert.equal(across.intersectObject(shaft)[0].point.x, 4)
 })
 
 test('distant terrain keeps all edge vertices and covers the whole tile with fewer triangles', () => {
@@ -457,5 +472,73 @@ test('the river and rising pools share a translucent surface that leaves underwa
     assert.ok(surface instanceof Mesh && surface.visible)
     const { transparent, opacity, depthWrite } = surface.material
     assert.ok(transparent && opacity > 0 && opacity < 1 && !depthWrite)
+  }
+})
+
+test('aim remains level at either vertical limit for every heading', () => {
+  const view = new PerspectiveCamera()
+  for (const yaw of [0, 1.2, -2.84, Math.PI]) {
+    const right = new Vector3().copy(forward(yaw + Math.PI / 2))
+    for (const sign of [-1, 1])
+      for (const margin of [0.001, 1e-12, 0]) {
+        const pitch = sign * (Math.PI / 2 - margin)
+        aimView(view, yaw, pitch)
+        assert.ok(new Vector3(1, 0, 0).applyQuaternion(view.quaternion).distanceTo(right) < 1e-8)
+        assert.ok(view.getWorldDirection(new Vector3()).distanceTo(forward(yaw, pitch)) < 1e-8)
+      }
+  }
+})
+
+test('road and rail decks split, tumble, hit the riverbed and clear before repair', () => {
+  for (const b of [bridges[0], bridges[3]]) {
+    const sim = new Simulation(1000)
+    const encoder = new Encoder()
+    const client = { bodies: new Map(), removed: new Map(), earth: new Earth() }
+    const scene = new Scene()
+    const draw = crossing(scene, b)
+    const deck = scene.children[0]
+    decode(client, encoder.snapshot(sim, true))
+    const count = scene.children.length
+    sim.explode({ x: b.x, y: b.rail ? 7 : 11, z: b.z }, 2, 0)
+    decode(client, JSON.parse(JSON.stringify(encoder.snapshot(sim, false))))
+    const earth = client.earth
+    draw(earth)
+    assert.ok(!deck.visible && ground(b.x, b.z, earth) < -4)
+    const pieces = scene.children.slice(count).filter((m) => m instanceof Mesh)
+    const spray = scene.children.find((m) => m instanceof Points)!
+    assert.ok(pieces.length > 10)
+    const initial = pieces.map((p) => p.position.clone())
+    earth.now += 800
+    draw(earth)
+    assert.ok(spray.visible && spray.geometry.drawRange.count > 0)
+    assert.ok(pieces.some((p, i) => p.position.y < initial[i].y - 1 && p.quaternion.w < 0.9999))
+    assert.ok(pieces.some((p, i) => p.position.y > initial[i].y - 1))
+    earth.now += 2700
+    draw(earth)
+    assert.ok(pieces.some((p) => p.position.y < -3))
+    assert.ok(pieces.every((p) => p.position.y > -7 && p.position.y < 5))
+    earth.now += 2000
+    draw(earth)
+    assert.equal(scene.children.length, count)
+    assert.ok(!deck.visible)
+    sim.now += 60_000
+    sim.restore()
+    decode(client, encoder.snapshot(sim, false))
+    draw(client.earth)
+    assert.ok(deck.visible)
+  }
+})
+
+test('the four map areas have distinct nearby and distant building models and street trees', () => {
+  assert.equal(districts.length, 4)
+  for (const kind of ['wall', 'palm']) {
+    const samples = districts.map((theme) =>
+      parts.find((p) => p.kind === kind && !p.curve && districtStyle(buildings[p.building] ?? p) === theme)!,
+    )
+    for (const distant of [true, false]) {
+      const models = samples.map((p) => partModel(p, distant))
+      assert.equal(new Set(models.map((m) => m.rgb.join())).size, 4)
+      assert.ok(new Set(models.map((m) => m.xyz.join())).size >= 3)
+    }
   }
 })
