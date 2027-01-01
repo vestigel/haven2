@@ -59,6 +59,14 @@ export class Hud {
   constructor(controls: Controls, server: Connection) {
     this.controls = controls
     this.server = server
+    controls.resolveTarget = (cycle) => {
+      const p = server.scene.bodies.get(server.id)
+      const i = controls.state
+      if (!p) return 0
+      if (i.weapon === NET_MISSILE) return netTarget(server.scene, p, i, cycle)?.id ?? 0
+      if (i.weapon === 5) return droneTarget(server.scene, p, i.targetId, cycle)?.id ?? 0
+      return 0
+    }
     document.body.classList.toggle('touch', touch)
     document
       .querySelectorAll<HTMLElement>('[data-icon]')
@@ -68,9 +76,7 @@ export class Hud {
       .join('')
     this.updateShortcuts()
     document.querySelectorAll<HTMLButtonElement>('#slots button').forEach((b, i) => {
-      const select = () => {
-        if (!controls.weaponsLocked && !controls.paused) controls.state.weapon = i + 1
-      }
+      const select = () => controls.selectWeapon(i + 1)
       // A second touch on a slot won't generate a click while the stick is captured.
       b.onpointerdown = (e) => {
         if (e.button === 0) select()
@@ -464,19 +470,20 @@ export class Hud {
       const charge = ready ? pieces + ' · Release to roll' : pieces + '/' + LAUNCH_PIECES + ' · Hold fire'
       label('#weapon span', pieces ? charge : 'Gravity gun')
     }
+    this.controls.updateTarget()
     let lock: Body | undefined
     if (weapon === NET_MISSILE && weapon > this.server.weaponCount) {
       label('#weapon span', 'Net Missle · Room updating')
     } else if (weapon === NET_MISSILE) {
       const missile = activeNet(s, p.id)
-      lock = missile ? s.bodies.get(missile.target) : netTarget(s, p, i)
+      lock = s.bodies.get(missile?.target ?? i.targetId)
       let status = 'Net Missle · No air target'
       if (p.held) status = 'Launch object'
       else if (lock) status = (missile ? 'Tracking · ' : 'Target · ') + lock.name
       label('#weapon span', status)
     }
     if (weapon === 5) {
-      lock = droneTarget(s, p, i.yaw, i.pitch)
+      lock = s.bodies.get(i.targetId)
       const active = [...s.bodies.values()].some((b) => b.kind === 'drone' && b.owner === p.id)
       label(
         '#weapon span',

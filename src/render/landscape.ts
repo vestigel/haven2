@@ -1,3 +1,4 @@
+import { cloudSides, cloudTop, skyClouds } from '../shared/sky.ts'
 import * as T from 'three'
 import { subway } from './subway.ts'
 import { opening } from '../shared/subway.ts'
@@ -589,24 +590,8 @@ function scenery(scene: T.Scene) {
   }
   instances(scene, b, bushes)
   const clouds = new Model()
-  for (let i = 0; i < 30; i++) {
-    const x = Math.sin(i * 2.36) * 340,
-      z = Math.cos(i * 2.36) * 340,
-      y = 62 + rng() * 86
-    for (let j = 0; j < 5; j++)
-      clouds.cyl(
-        '#fffafa',
-        x + rng() * 56,
-        y + rng() * 7,
-        z + rng() * 27,
-        11 + rng() * 21,
-        3 + rng() * 12,
-        0,
-        0,
-        7,
-        0.49,
-      )
-  }
+  for (const { x, y, z, r, h } of skyClouds)
+    clouds.cyl('#fffafa', x, y, z, r, h, 0, 0, cloudSides, cloudTop)
   const cloudMesh: T.Mesh = clouds.mesh(scene, false)
   cloudMesh.material = new T.MeshBasicMaterial({ color: '#fffdf6', fog: false })
   return cloudMesh

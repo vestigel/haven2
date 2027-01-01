@@ -1,3 +1,4 @@
+import { droneTarget } from '../src/shared/drones.ts'
 import { integrate, wheelHeight } from '../src/shared/physics.ts'
 import { overlap } from '../src/shared/math.ts'
 import { armedBombs, hold, release, shoot } from '../src/shared/weapons.ts'
@@ -349,12 +350,17 @@ test('drone aims toward the selected opponent, never persists and despawns on di
     r = s.bodies.get(s.join('South'))!
   Object.assign(q, { x: p.x, y: p.y, z: -10 })
   Object.assign(r, { x: p.x, y: p.y, z: 24 })
-  s.input(p.id, { ...idle(), weapon: 5, yaw: Math.PI, fire: true })
+  assert.equal(droneTarget(s, p, 0), r)
+  assert.equal(droneTarget(s, p, p.id), r)
+  const next = droneTarget(s, p, 0, true)!
+  assert.equal(next, q)
+  assert.equal(droneTarget(s, p, next.id, true), r)
+  s.input(p.id, parseInput({ ...idle(), weapon: 5, targetId: next.id, yaw: Math.PI, fire: true })!)
   ticks(1)
   const d = [...s.bodies.values()].find((b) => b.kind === 'drone')!
-  assert.equal(d.target, r.id)
+  assert.equal(d.target, q.id)
   assert.ok(!s.save().bodies.some((b) => b.kind === 'drone'))
-  s.leave(r.id)
+  s.leave(q.id)
   ticks(1)
   assert.equal(s.bodies.has(d.id), false)
 })

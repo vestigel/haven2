@@ -177,6 +177,7 @@ export class Connection {
       i.brake !== last.brake ||
       i.sprint !== last.sprint ||
       i.fire !== last.fire ||
+      i.targetId !== last.targetId ||
       i.weapon !== last.weapon
     if (performance.now() - this.lastSend >= (steering ? STEP * 1000 : 60)) this.send(i)
     const scene = this.scene,

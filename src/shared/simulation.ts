@@ -161,6 +161,7 @@ export type Save = {
   usedNukeHideouts?: number[]
   pickup?: Nuke
   marshalDrop?: Nuke
+  drops?: Drop[]
   clouds?: Cloud[]
   stationUntil?: number
   derailed: number
@@ -207,6 +208,7 @@ export class Simulation implements SceneState {
     this.now = now
     if (save && [1, 2, 3, 4, 5, 6, 7].includes(save.version)) {
       this.seq = save.seq
+      this.drops = save.drops?.map((d) => ({ ...d })) ?? []
       this.clouds = save.clouds?.slice() ?? []
       if (save.marshalDrop) {
         this.marshalDrop = save.marshalDrop
@@ -466,6 +468,7 @@ export class Simulation implements SceneState {
       bodies,
       replacements,
       version: 7,
+      drops: this.drops.map((d) => ({ ...d })),
       clouds: this.clouds.slice(),
       marshalDrop: this.marshalDrop,
       thrownTrain: this.thrownTrain,
@@ -690,7 +693,8 @@ export class Simulation implements SceneState {
       this.craters.pop()
       return false
     }
-    if (this.craters.length > 48) this.craters.shift()
+    // Leave room for the 63 overlapping laser cuts needed to reach bedrock.
+    if (this.craters.length > 96) this.craters.shift()
     this.record(owner, 'depth', depth)
     return true
   }

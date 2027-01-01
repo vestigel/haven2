@@ -18,6 +18,25 @@ export class Controls {
   firstFire = false
   weaponsLocked = false
   stick = { x: 0, y: 0 }
+  private manualTarget = false
+  resolveTarget: (cycle: boolean) => number = () => 0
+  updateTarget(cycle = false) {
+    // Send the displayed ID even in automatic mode, so movement between
+    // snapshots cannot change a valid lock at launch.
+    const i = this.state
+    if (!cycle && !this.manualTarget) i.targetId = 0
+    const id = this.resolveTarget(cycle)
+    this.manualTarget = id !== 0 && (cycle || (this.manualTarget && id === i.targetId))
+    i.targetId = id
+  }
+  selectWeapon(slot: number) {
+    if (this.weaponsLocked || this.paused) return
+    const i = this.state
+    const cycle = i.weapon === slot
+    if (!cycle) this.manualTarget = false
+    i.weapon = slot
+    this.updateTarget(cycle)
+  }
   constructor(canvas: HTMLCanvasElement, menu: (tab: string) => void, sound: () => void) {
     this.canvas = canvas
     const i = this.state
@@ -31,7 +50,7 @@ export class Controls {
       if (action === 'use') i.use = true
       if (action === 'detonate') i.detonate = true
       const slot = weaponBindings.findIndex(([id]) => id === action)
-      if (!this.weaponsLocked && slot >= 0) i.weapon = slot + 1
+      if (slot >= 0) this.selectWeapon(slot + 1)
     }
     const aim = (dx: number, dy: number, scale: number) => {
       i.yaw += dx * 0.0021 * scale
@@ -45,7 +64,7 @@ export class Controls {
       p.x = e.clientX
       p.y = e.clientY
     }
-    const cycle = (n: number) => (i.weapon = 1 + ((i.weapon - 1 + n + weapons.length) % weapons.length))
+    const cycle = (n: number) => this.selectWeapon(1 + ((i.weapon - 1 + n + weapons.length) % weapons.length))
     document.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && document.pointerLockElement === canvas) {
         document.exitPointerLock()
@@ -190,8 +209,8 @@ export class Controls {
   reset() {
     this.canvas.classList.remove('moving')
     this.canvas.classList.add('released')
-    const { yaw, pitch, weapon } = this.state
-    Object.assign(this.state, idle(), { yaw, pitch, weapon })
+    const { yaw, pitch, weapon, targetId } = this.state
+    Object.assign(this.state, idle(), { yaw, pitch, weapon, targetId })
     this.keys.clear()
     this.firstFire = false
     this.stick = { x: 0, y: 0 }

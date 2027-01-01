@@ -86,6 +86,7 @@ export type Input = {
   yaw: number
   pitch: number
   weapon: number
+  targetId: number
   fire: boolean
   detonate: boolean
   jump: boolean
@@ -100,6 +101,7 @@ export const idle = (): Input => ({
   yaw: 0,
   pitch: -0.157,
   weapon: 1,
+  targetId: 0,
   fire: false,
   detonate: false,
   jump: false,
@@ -118,6 +120,7 @@ export function parseInput(data: unknown): Input | null {
     yaw: n(i.yaw, 1e5),
     pitch: clamp(n(i.pitch, 1.45), -1.45, 1.35),
     weapon: clamp(Math.floor(n(i.weapon, weapons.length)), 1, weapons.length),
+    targetId: Number.isSafeInteger(i.targetId) && i.targetId > 0 ? i.targetId : 0,
     // An unknown slot must never fire the last supported weapon.
     fire: !!i.fire && Number.isInteger(i.weapon) && i.weapon >= 1 && i.weapon <= weapons.length,
     detonate: i.detonate === true,
@@ -278,7 +281,7 @@ export const powerDuration: Record<PowerKind, number> = {
   winter: 20_000,
   eyes: 30_000,
 }
-export type Drop = Point & { kind: PowerKind; until: number }
+export type Drop = Point & { kind: PowerKind }
 export type Robot = { id: number; destination?: Point; aim?: Point; lock?: Point; pulse?: number }
 export type Power = {
   kind: PowerKind

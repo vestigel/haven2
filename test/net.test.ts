@@ -168,13 +168,21 @@ test('a missile overtakes a flying Jetstream and nets only the driver at the cur
   assert.equal(target.netUntil, undefined)
 })
 
-test('aim selects among airborne opponents and an existing missile never switches targets', () => {
+test('reselecting cycles through airborne opponents and an existing missile never switches targets', () => {
   const { s, owner, target } = arena()
   const other = s.bodies.get(s.join('Second'))!
   Object.assign(other, { x: owner.x, y: 10, z: owner.z - 20, airTime: 1 })
   target.airTime = 1
   const west = { ...fire(), yaw: -Math.PI / 2 }
+  assert.equal(netTarget(s, owner, west), other)
+  const next = netTarget(s, owner, west, true)!
+  assert.equal(next, target)
+  west.targetId = next.id
   assert.equal(netTarget(s, owner, west), target)
+  assert.equal(netTarget(s, owner, west, true), other)
+  target.grounded = true
+  assert.equal(netTarget(s, owner, west), other)
+  target.grounded = false
   shoot(s, owner, fire())
   const missile = activeNet(s, owner.id)!
   assert.equal(missile.target, other.id)

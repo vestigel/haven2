@@ -19,20 +19,17 @@ import { detachHeld, release } from './weapons.ts'
 
 const kinds = ['mob', 'freeze', 'night', 'robot', 'winter'] as const
 const dropChance = 0.15
-const maxDrops = 24
 
 export function dropPower(s: Simulation, npc: Body) {
   const robot = npc.kind === 'robot'
-  if (!robot && (npc.summonedFor || s.rng() >= dropChance)) return
-  const kind = robot ? 'eyes' : kinds[Math.floor(s.rng() * kinds.length)]
-  if (s.drops.length >= maxDrops) {
-    const oldest = s.drops.findIndex((d) => d.kind !== 'eyes')
-    if (oldest < 0 && !robot) return
-    s.drops.splice(Math.max(0, oldest), 1)
+  if (!robot) {
+    if (npc.summonedFor || s.powers.some((power) => power.kind === 'night')) return
+    if (s.rng() >= dropChance) return
   }
+  const kind = robot ? 'eyes' : kinds[Math.floor(s.rng() * kinds.length)]
   const at = position(npc)
   if (robot) at.y = npc.y - npc.h / 2 + 1
-  s.drops.push({ ...at, kind, until: s.now + 30_000 })
+  s.drops.push({ ...at, kind })
 }
 
 // Try several staggered rings so a wall or a cliff doesn't swallow half the crowd.
@@ -125,7 +122,6 @@ export function expirePowers(s: Simulation) {
     }
     if ((power.until && power.until <= s.now) || (power.kind === 'freeze' && !target.hp)) endPower(s, power)
   }
-  for (let i = s.drops.length - 1; i >= 0; i--) if (s.drops[i].until <= s.now) s.drops.splice(i, 1)
 }
 
 function activate(s: Simulation, kind: PowerKind, owner: Body, target: Body) {

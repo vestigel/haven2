@@ -41,7 +41,7 @@ Haven uses a first-party browser cookie to keep lifetime statistics across visit
 | City map | M or click radar | Tap radar |
 | Settings | Esc or menu button | Menu button |
 
-Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
+Drive a parked car or take over a passing one. There are 56 cars driving seven routes around town. Blocked drivers check both sides, back up when there is room and try to pass. Gunfire makes them swerve and accelerate for a few seconds. You can shoot and change weapons in ordinary cars. In one of these cars, aim the launcher down at the road beneath you and fire to rocket jump without damaging yourself or the car. Cars have 150 health and can collide with one another without taking damage. They take 90% less damage from bullets, but you can still aim low to puncture tires. One flat disables steering until the car respawns. Explosions can ignite nearby cars. Wrecks disappear after 30 seconds and the vehicles return elsewhere. Repeated blasts can dig down to 80 meters below street level outside protected subway areas. Craters expose dirt and gravel for 15 minutes. During the last five seconds, the ground rises in place and carries anything in the crater back to the original surface.
 
 Three diamonds on the map track special cars. The lime **Comet** starts on the southern straight of the outer circuit. It has a black wing and can exceed 360 km/h. One cyan **Jetstream** starts on southern Ocean Drive and the other in the northwest, in the North Hills district. Each has a rear rocket booster. Hold Space or Boost to launch. While boosting, push forward to climb, pull back to dive or center the controls to level out. Release boost to coast back down. Exit the Jetstream to fire weapons or detonate pipe bombs.
 
@@ -69,16 +69,16 @@ Slot 4 is the gravity gun. Tap once to grab a vehicle, person or part of a build
 
 A rolling ball tears through buildings, wrecks vehicles, derails the train and kills any player it touches, including the shooter. Each piece it collects while charging or rolling makes it bigger, with no size limit. The ball keeps its cargo even when hit by gunfire or explosions. It ricochets off the island edges at full speed and lasts up to one minute from the moment it forms, including charging time. When the ball expires or is destroyed, it and all remaining pieces vanish in a single cloud of dust. Listen for a stone rumble that gets louder as it approaches.
 
-Slot 5 deploys an attack drone. Face another player to select them and check the target name above the weapon bar. Press fire once to launch. Each player can have one drone in flight. A direct hit deals 50 damage, half a player’s full health. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones require another player to target.
+Slot 5 deploys an attack drone. The closest living opponent is selected by default. Tap the slot or press its key again to cycle through opponents. Check the name above the weapon bar before firing. Press fire once to launch. Each player can have one drone in flight. A direct hit deals 50 damage, half a player’s full health. It can hit obstacles or be shot down, and it disappears when either player leaves. Drones require another player to target.
 
 Slot 6 is the **grapple gun**. Use it on foot and watch the target near the crosshair.
 
-- **Green diamond** — Aim close to a roofline or building corner to lock onto the edge. Hold fire to swing and steer with WASD or the left stick. Release on the upswing to carry your speed into the air.
+- **Green diamond** — Aim close to a roofline, building corner or cloud rim within 60 meters to lock onto the edge. Hold fire to swing and steer with WASD or the left stick. Release on the upswing to carry your speed into the air.
 - **Cyan ring** — Aim away from edges and hold fire to zip toward the ring. Aim up to gain height or down over a roof edge to descend. Release fire to let go early or ride to the end. You keep your horizontal speed and gradually slow as you fall. Steer slightly with WASD or the left stick.
 
 Switching weapons also releases the line. You can fire again in midair. Landing starts a five-second cooldown for both modes. The timer appears on slot 6.
 
-Slot 7 is the **Net Missle**. Face an airborne opponent and check the target name above the weapon bar. Flying Jetstream drivers and players swinging or ziplining can be targeted immediately. Other players must be off the ground for more than half a second. Fire once to launch a rocket that rises, turns toward the target and accelerates in pursuit. Follow its blue and cyan trail as it climbs over buildings. It flies faster than its target, who sees an incoming warning with the distance to the rocket. You can have one in flight at a time. Landing before impact breaks the lock.
+Slot 7 is the **Net Missle**. It selects the closest eligible airborne opponent. Tap the slot or press its key again to cycle through eligible players and check the name above the weapon bar. Flying Jetstream drivers and players swinging or ziplining can be targeted immediately. Other players must be off the ground for more than half a second. Fire once to launch a rocket that rises, turns toward the target and accelerates in pursuit. Follow its blue and cyan trail as it climbs over buildings. It flies faster than its target, who sees an incoming warning with the distance to the rocket. You can have one in flight at a time. Landing before impact breaks the lock.
 
 A hit pulls the player out of their vehicle or off their line without damaging them. They keep their momentum as they fall in the net. Once they land, they’re stuck in place for ten seconds. A countdown replaces their weapon bar until the net releases them.
 
@@ -86,7 +86,7 @@ Everyone spawns with all seven weapons and unlimited ammo. Death keeps your load
 
 ## Pedestrian power-ups
 
-Each defeated street pedestrian has a 15% chance to drop a token. All five tokens are equally likely. Walk over one within 30 seconds to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. Only the collector sees the pickup notification.
+Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and pedestrians hunting during Nightmare never drop tokens. All five tokens are equally likely. Tokens stay until collected. Walk over one to use it against the nearest living opponent. If there’s nobody to target, the token stays put. Only the collector sees the pickup notification.
 
 | Token | Effect |
 | --- | --- |
@@ -98,7 +98,7 @@ Each defeated street pedestrian has a 15% chance to drop a token. All five token
 
 Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same timed power against the same opponent restarts it. Timed powers end when either player leaves. Robots keep moving when players die or leave. They never respawn with a player.
 
-**Laser Eyes** drop when a robot dies. Walk over the token within 30 seconds, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Aim down to dig into the ground. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
+**Laser Eyes** drop when a robot dies. You can collect the token at any time, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Aim down to dig into the ground. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
 
 ## Central Station
 

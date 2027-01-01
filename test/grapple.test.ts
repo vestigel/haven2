@@ -1,3 +1,4 @@
+import { cloudPart, cloudTop, skyClouds } from '../src/shared/sky.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { grappleTarget } from '../src/shared/grapple.ts'
@@ -225,4 +226,25 @@ test('snapshots follow attachment, loss of the supporting panel and landing', ()
   assert.equal(remote.grappleFlight, false)
   ticks(1, { ...idle(), respawn: true })
   assert.equal(sync().grappleReadyAt, 0)
+})
+
+test('a cloud rim supports a replicated swing within 60 meters and leaves longer shots as ziplines', () => {
+  const { s, p, ticks } = street()
+  const cloud = skyClouds
+    .filter((c) => c.x > -410 && c.x < 0 && c.z > -350 && c.z < 110)
+    .reduce((a, b) => (a.y + a.h / 2 > b.y + b.h / 2 ? a : b))
+  const top = cloud.y + cloud.h / 2
+  const z = cloud.z + cloud.r * cloudTop
+  Object.assign(p, { x: cloud.x - 1.05, y: top + 61, z: z + 30, grounded: false })
+  const pitch = -Math.atan2(62.59, 30)
+  assert.equal(grappleTarget(s, p, 0, pitch)?.kind, 'zipline')
+  p.y = top + 48
+  ticks(3, { ...cast, yaw: 0, pitch: -Math.atan2(49.59, 30) })
+  const hook = edge(p.hook)
+  assert.equal(hook.part, cloudPart)
+  assert.ok(Math.abs(hook.y - top) < 0.01)
+  assert.ok(hook.length <= 60 && Number.isFinite(p.vy))
+  const scene: SceneState = { bodies: new Map(), craters: [], removed: new Map() }
+  decode(scene, new Encoder().snapshot(s, true))
+  assert.equal(edge(scene.bodies.get(p.id)?.hook).part, cloudPart)
 })

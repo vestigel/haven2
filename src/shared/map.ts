@@ -58,7 +58,7 @@ export const ramps = [
   { x: -238, z: -45, w: 7, d: 9, h: 3 },
 ]
 export const RESTORE_MS = 5000
-export const terrainBottom = -8
+export const terrainBottom = -80
 export type Crater = Point & { radius: number; until: number; depthScale?: number }
 
 // Keep the radius fixed. Only the depth changes, independently for each blast.

@@ -98,7 +98,21 @@ try {
   const third = await load(false, true)
   await Promise.all([first, second, third].map((page) => page.getByText('3 Online').waitFor()))
   await first.waitForFunction(() => document.querySelector('#roster').textContent.split('\n').length === 3)
+  const drone = second.locator('#slots button:nth-child(5)')
+  await drone.tap()
+  const target = second.locator('#weapon span')
+  await second.waitForFunction(() => document.querySelector('#weapon span').textContent.startsWith('Target · '))
+  const initial = await target.textContent()
+  assert.ok(['Target · Kai', 'Target · Alex'].includes(initial))
+  await drone.tap()
+  await second.waitForFunction(
+    (name) => document.querySelector('#weapon span').textContent === name,
+    initial === 'Target · Kai' ? 'Target · Alex' : 'Target · Kai',
+  )
+  await drone.tap()
+  await second.waitForFunction((name) => document.querySelector('#weapon span').textContent === name, initial)
   await third.close()
+  await second.waitForFunction(() => document.querySelector('#weapon span').textContent === 'Target · Kai')
   await first.waitForFunction(() => document.querySelector('#roster').textContent.split('\n').length === 2)
   await first.locator('#close').click()
   log('third browser rejoined after an initial connection failure, live roster verified')

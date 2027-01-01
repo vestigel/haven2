@@ -235,7 +235,7 @@ test('a crater at the terrain depth limit starts lifting immediately', () => {
   const { s, p } = room()
   const x = -365,
     z = 80
-  s.craters.push({ x, y: 0, z, radius: 32, until: s.now + RESTORE_MS })
+  for (let i = 0; i < 8; i++) s.craters.push({ x, y: 0, z, radius: 32, until: s.now + RESTORE_MS })
   const bottom = ground(x, z, s.craters)
   Object.assign(p, { x, z, y: bottom + p.h / 2 })
   s.step()

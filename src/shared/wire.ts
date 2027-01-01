@@ -1,3 +1,4 @@
+import { cloudPart } from './sky.ts'
 import {
   ballHolding,
   body,
@@ -239,7 +240,7 @@ export function decode(s: SceneState, packet: Packet) {
         if (part === RAIL) {
           const [distance, direction, side] = attachment
           b.grind = { distance, direction, side }
-        } else if (part === ZIPLINE || part >= 0) {
+        } else if (part === ZIPLINE || part === cloudPart || part >= 0) {
           const [x, y, z, length] = attachment
           b.hook =
             part === ZIPLINE ? { kind: 'zipline', x, y, z, length } : { kind: 'edge', part, x, y, z, length }

@@ -1,10 +1,12 @@
+import { cloudPart, cloudSides, cloudTop, skyClouds } from './sky.ts'
 import { bounds, buildingParts, buildings, parts, storey, surface } from './map.ts'
 import { add, clamp, dist, forward, rayBox, type Point } from './math.ts'
 import { GRAVITY } from './physics.ts'
-import { camera, type Body, type Hook, type Input, type SceneState } from './state.ts'
+import { camera, powerOn, type Body, type Hook, type Input, type SceneState } from './state.ts'
 import { trace } from './weapons.ts'
 
-const range = 80
+const edgeRange = 60
+const zipRange = 80
 const reelSpeed = 29
 const zipSpeed = 42
 const zipDrag = 0.35
@@ -13,14 +15,35 @@ const blocks = buildings.map((b) => {
   return { ...b, h, y: b.base + h / 2 }
 })
 const aimCone = Math.cos((10 * Math.PI) / 180)
-type Edge = { point: Point; axis: keyof Point; end: number; part: number }
+type Edge = { point: Point; direction: Point; span: number; part: number }
+function edge(point: Point, end: Point, part: number): Edge {
+  const span = dist(point, end)
+  const direction = add(end, point, -1)
+  direction.x /= span
+  direction.y /= span
+  direction.z /= span
+  return { point, direction, span, part }
+}
+
+const cloudEdges = skyClouds.map(({ x, y, z, r, h }) => {
+  const result: Edge[] = []
+  for (const sign of [-1, 1]) {
+    const radius = sign < 0 ? r : r * cloudTop
+    const vertex = (i: number) => {
+      const angle = (2 * Math.PI * i) / cloudSides
+      return { x: x + Math.sin(angle) * radius, y: y + sign * h / 2, z: z + Math.cos(angle) * radius }
+    }
+    for (let i = 0; i < cloudSides; i++) result.push(edge(vertex(i), vertex(i + 1), cloudPart))
+  }
+  return result
+})
 
 // Only exterior roof rims and vertical corners. Keep each segment tied to
 // its actual tile so a missing panel leaves a gap in the aim assist.
 const edges = buildings.map((b, id) => {
   const result: Edge[] = []
   function segment(part: number, axis: keyof Point, x: number, y: number, z: number, end: number) {
-    result.push({ part, axis, point: { x, y, z }, end })
+    result.push(edge({ x, y, z }, { x, y, z, [axis]: end }, part))
   }
   for (const tile of buildingParts[id]) {
     if (tile.kind !== 'roof' && tile.kind !== 'wall') continue
@@ -50,32 +73,46 @@ const edges = buildings.map((b, id) => {
 export function grappleTarget(s: SceneState, p: Body, yaw: number, pitch: number): Hook | undefined {
   if (!p.hp || p.ladder || p.ride || p.grind || p.held) return
   const { eye, front } = camera(s, p, yaw, pitch)
-  const candidates = []
+  const candidates: { anchor: Point; part: number; score: number; length: number }[] = []
   const obstacles: number[] = []
+  function consider({ point, direction, span, part }: Edge) {
+    // Maximize cosine to the aim ray along the segment, including diagonal rims.
+    const dx = point.x - eye.x,
+      dy = point.y - eye.y,
+      dz = point.z - eye.z
+    const a = dx * direction.x + dy * direction.y + dz * direction.z
+    const u = front.x * direction.x + front.y * direction.y + front.z * direction.z
+    const dot = dx * front.x + dy * front.y + dz * front.z - a * u
+    const r2 = dx * dx + dy * dy + dz * dz - a * a
+    const t = clamp(dot > 0 ? (u * r2) / dot : u > 0 ? Infinity : -Infinity, a, a + span)
+    const score = (dot + t * u) / Math.sqrt(r2 + t * t)
+    if (!(score >= aimCone)) return
+    const anchor = add(point, direction, t - a)
+    if (
+      part === cloudPart &&
+      (anchor.x < bounds.west || anchor.x > bounds.east || anchor.z < bounds.north || anchor.z > bounds.south)
+    )
+      return
+    const length = dist(p, anchor)
+    if (length >= 4 && length <= edgeRange) candidates.push({ anchor, part, score, length })
+  }
   for (const [id, building] of buildings.entries()) {
     if (
-      Math.abs(p.x - building.x) > range + building.w / 2 ||
-      Math.abs(p.z - building.z) > range + building.d / 2
+      Math.abs(p.x - building.x) > edgeRange + building.w / 2 ||
+      Math.abs(p.z - building.z) > edgeRange + building.d / 2
     )
       continue
     obstacles.push(id)
-    for (const { point, axis, end, part } of edges[id]) {
-      if (s.removed.has(part)) continue
-      // Maximize the cosine to the aim ray along the segment. This picks
-      // the closest point on screen, even on a long, foreshortened edge.
-      const dx = point.x - eye.x,
-        dy = point.y - eye.y,
-        dz = point.z - eye.z
-      const a = point[axis] - eye[axis],
-        u = front[axis]
-      const dot = dx * front.x + dy * front.y + dz * front.z - a * u
-      const r2 = dx * dx + dy * dy + dz * dz - a * a
-      const t = clamp(dot > 0 ? (u * r2) / dot : u > 0 ? Infinity : -Infinity, a, end - eye[axis])
-      const score = (dot + t * u) / Math.sqrt(r2 + t * t)
-      if (!(score >= aimCone)) continue
-      const anchor = { ...point, [axis]: eye[axis] + t }
-      const length = dist(p, anchor)
-      if (length >= 4 && length <= range) candidates.push({ anchor, part, score, length })
+    for (const segment of edges[id]) if (!s.removed.has(segment.part)) consider(segment)
+  }
+  if (!powerOn(s, p.id, 'night')) {
+    for (const [id, cloud] of skyClouds.entries()) {
+      if (
+        Math.abs(p.y - cloud.y) > edgeRange + cloud.h / 2 ||
+        dist(p, cloud) > edgeRange + cloud.r + cloud.h / 2
+      )
+        continue
+      for (const segment of cloudEdges[id]) consider(segment)
     }
   }
   function clear(from: Point, to: Point) {
@@ -102,7 +139,7 @@ export function grappleTarget(s: SceneState, p: Body, yaw: number, pitch: number
 
   // Keep the free end on the crosshair ray, short of the first obstruction
   // or the island boundary. Leave room for the player's feet on a descent.
-  let limit = range
+  let limit = zipRange
   if (front.x > 0) limit = Math.min(limit, (bounds.east - eye.x) / front.x)
   if (front.x < 0) limit = Math.min(limit, (bounds.west - eye.x) / front.x)
   if (front.z > 0) limit = Math.min(limit, (bounds.south - eye.z) / front.z)
@@ -127,7 +164,7 @@ export function attach(p: Body, hook: Hook, i: Input) {
   // Start a standing swing along the facade, so even a head-on shot has
   // tangential speed. Prefer existing motion and the player's steering.
   if (!p.grappleFlight) {
-    const b = buildings[parts[hook.part].building]
+    const b = hook.part === cloudPart ? { ...hook, w: 0, d: 0 } : buildings[parts[hook.part].building]
     const dx = Math.abs(p.x - b.x) - b.w / 2
     const dz = Math.abs(p.z - b.z) - b.d / 2
     const alongZ = dx > 0 && (dz <= 0 || dx < dz)
@@ -197,11 +234,11 @@ export function moveGrapple(p: Body, i: Input, dt: number) {
     p.vy -= y * tension
     p.vz -= z * tension
   }
-  const b = blocks[parts[h.part].building]
+  const b = h.part === cloudPart ? undefined : blocks[parts[h.part].building]
   // Redirect a head-on approach up the face rather than lose the normal
   // speed on impact. Leave ordinary corner passes and roof landings alone.
-  if (p.y - p.h / 2 < b.h) {
-    function deflect(axis: 'x' | 'z', width: number, velocity: 'vx' | 'vz') {
+  if (b && p.y - p.h / 2 < b.h) {
+    const deflect = (axis: 'x' | 'z', width: number, velocity: 'vx' | 'vz') => {
       const sign = Math.sign(p[axis] - b[axis])
       const gap = Math.abs(p[axis] - b[axis]) - width / 2
       const approach = -p[velocity] * sign

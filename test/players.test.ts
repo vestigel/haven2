@@ -222,8 +222,9 @@ test('credit actual excavation and each leveled building once until it returns',
   const id = s.join('Pilot')
   const stats = s.stats.get(id)!
   s.bodies.clear()
-  for (let n = 0; n < 8; n++) s.explode({ x: 0, y: ground(0, 30, s.craters), z: 30 }, 8, id)
-  assert.equal(stats.depth, 8)
+  for (let n = 0; n < 52; n++) s.explode({ x: 0, y: ground(0, 30, s.craters), z: 30 }, 8, id)
+  assert.equal(ground(0, 30, s.craters), -80)
+  assert.equal(stats.depth, 80)
   assert.equal(stats.buildings, 0)
   const walls = buildingParts[0].filter((p) => p.kind === 'wall' && !p.level)
   for (const wall of walls) s.breakPart(wall, 'blast', id)

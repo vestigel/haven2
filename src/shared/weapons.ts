@@ -335,7 +335,7 @@ export function shoot(sim: Simulation, p: Body, i: Input) {
     return
   }
   if (weapon === 5) {
-    deployDrone(sim, p)
+    deployDrone(sim, p, i.targetId)
     return
   }
   const { point, object, part } = focus(sim, p, i, weapon === 4 ? GRAB_RANGE : 130)

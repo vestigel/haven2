@@ -38,7 +38,7 @@ function arena() {
   Object.assign(owner, { x: 17, y: 0.94, z: 40, grounded: true, immune: 0 })
   Object.assign(target, { x: 0, y: 0.94, z: 40, grounded: true, immune: 0 })
   function collect(kind: PowerKind) {
-    s.drops.push({ ...position(owner), kind, until: s.now + 30000 })
+    s.drops.push({ ...position(owner), kind })
     updatePowers(s, STEP)
     const power = powerOn(s, target.id, kind)
     assert.ok(power)
@@ -77,7 +77,11 @@ test('each pedestrian rolls once, all five drops are reachable, and lone players
   s.now += 30000
   s.restore()
   sync()
-  assert.deepEqual(scene.drops, [])
+  assert.equal(scene.drops?.length, 5)
+  for (let i = 0; i < 24; i++) kill(0, 0)
+  assert.equal(s.drops.length, 29)
+  const reload = new Simulation(s.now + 600_000, s.save())
+  assert.deepEqual(reload.drops, s.drops)
 })
 
 test('the closest living opponent gets winter, keeps sliding, then regains normal grip', () => {
@@ -161,7 +165,7 @@ test('freezing a Jetstream driver ignores pre-boarding ground contact until they
   const { s, target, owner } = arena()
   const jet = s.create('car', target.x, 22, target.z, 2, 1.48, 4.45, JETSTREAM)
   target.ride = jet.id
-  s.drops.push({ ...position(owner), kind: 'freeze', until: s.now + 30000 })
+  s.drops.push({ ...position(owner), kind: 'freeze' })
   s.step()
   const ice = powerOn(s, target.id, 'freeze')!
   assert.equal(target.ride, 0)
@@ -218,6 +222,9 @@ test('night overrides witnesses at every distance and restores normal routes at 
   sync(true)
   assert.ok(powerOn(scene, target.id, 'night') && !powerOn(scene, owner.id, 'night'))
   for (const n of [near, far]) assert.equal(scene.bodies.get(n.id)?.aggressor, target.id)
+  s.rng = () => 0
+  s.hurt(s.create('npc', 0, 0.87, 30, 0.68, 1.74, 0.68), 1, owner.id)
+  assert.equal(s.drops.length, 0)
   assert.equal(night.until, s.now + 20000)
   s.now = night.until
   s.restore()
@@ -422,7 +429,7 @@ test('laser eyes pierce the city, replicate, excavate terrain and restore normal
 test('a lone player can use a robot drop without an opponent', () => {
   const { s, owner, target } = arena()
   s.leave(target.id)
-  s.drops.push({ ...position(owner), kind: 'eyes', until: s.now + 30000 })
+  s.drops.push({ ...position(owner), kind: 'eyes' })
   updatePowers(s, STEP)
   assert.ok(powerOn(s, owner.id, 'eyes'))
   assert.equal(s.drops.length, 0)

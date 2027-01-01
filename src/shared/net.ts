@@ -23,12 +23,12 @@ export function airborne(s: SceneState, p: Body) {
   return ride ? isVehicle(ride) && !ride.grounded : !p.grounded
 }
 
-export function netTarget(s: SceneState, p: Body, i: Input) {
+export function netTarget(s: SceneState, p: Body, i: Input, cycle = false) {
   return droneTarget(
     s,
     p,
-    i.yaw,
-    i.pitch,
+    i.targetId,
+    cycle,
     (t) =>
       airborne(s, t) && (t.airTime > 0.5 || t.grappleFlight || !!t.hook || isRocketCar(s.bodies.get(t.ride))),
   )

@@ -1,34 +1,32 @@
-import { dist, facing, forward, overlap, touchesSphere } from './math.ts'
+import { dist, facing, overlap, touchesSphere } from './math.ts'
 import { nearScenery, nearby, surface } from './map.ts'
 import { ballHolding, hitbox, type Body, type SceneState } from './state.ts'
 import type { Simulation } from './simulation.ts'
 
-// Identical selection on the HUD and server. The client cannot submit a victim ID.
+// Use stable room order for cycling, even as players cross paths.
+// Both the HUD and the server validate the requested player against this list.
 export function droneTarget(
   state: SceneState,
   shooter: Body,
-  yaw: number,
-  pitch: number,
+  targetId: number,
+  cycle = false,
   eligible?: (p: Body) => boolean,
 ) {
-  const f = forward(yaw, pitch)
-  let best = -Infinity,
-    target: Body | undefined
+  const players: Body[] = []
   for (const p of state.bodies.values()) {
-    if (p.kind !== 'player' || p.id === shooter.id || p.hp <= 0 || (eligible && !eligible(p))) continue
-    const d = Math.max(0.01, dist(shooter, p))
-    const align = ((p.x - shooter.x) * f.x + (p.y - shooter.y) * f.y + (p.z - shooter.z) * f.z) / d
-    const score = align - d * 0.001
-    if (score > best) {
-      best = score
-      target = p
-    }
+    if (p.kind === 'player' && p.id !== shooter.id && p.hp > 0 && (!eligible || eligible(p)))
+      players.push(p)
   }
-  return target
+  if (!players.length) return
+  players.sort((a, b) => a.id - b.id)
+  const current =
+    players.find((p) => p.id === targetId) ??
+    players.reduce((a, b) => (dist(shooter, a) <= dist(shooter, b) ? a : b))
+  return cycle ? players[(players.indexOf(current) + 1) % players.length] : current
 }
 
-export function deployDrone(sim: Simulation, p: Body) {
-  const target = droneTarget(sim, p, p.yaw, p.pitch)
+export function deployDrone(sim: Simulation, p: Body, targetId: number) {
+  const target = droneTarget(sim, p, targetId)
   if (!target || [...sim.bodies.values()].some((b) => b.kind === 'drone' && b.owner === p.id)) return
   const d = sim.create('drone', p.x, p.y + 2.2, p.z, 1.55, 0.76, 1.55)
   d.owner = p.id
