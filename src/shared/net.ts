@@ -43,15 +43,18 @@ export function launchNet(s: Simulation, p: Body, i: Input) {
   const target = netTarget(s, p, i)
   if (!target || activeNet(s, p.id)) return
   const rocket = s.create('rocket', p.x, p.y + 0.55, p.z, 0.32, 0.32, 0.32, NET_ROCKET)
+  // Keep the launch in view even when aiming down at the street.
+  rocket.yaw = i.yaw
+  rocket.pitch = clamp(i.pitch, 0.18, 1.2)
   // Launch from the right shoulder unless the barrel would pierce a wall.
-  const muzzle = add(add(rocket, forward(i.yaw + Math.PI / 2), 0.37), forward(i.yaw, i.pitch), 0.9)
+  const shoulder = add(rocket, forward(i.yaw + Math.PI / 2), 0.37)
+  const muzzle = add(shoulder, forward(rocket.yaw, rocket.pitch), 0.9)
   if (!blocked(s, rocket, muzzle)) Object.assign(rocket, muzzle)
   rocket.owner = p.id
   rocket.target = target.id
   rocket.until = s.now + 20_000
   rocket.cooldown = 0.5
   p.cooldown = 0.88
-  rocket.pitch = Math.PI / 2
   s.record(p.id, 'launcherShots')
   s.fx('launch', rocket)
 }
@@ -118,12 +121,16 @@ export function flyNet(s: Simulation, b: Body, dt: number) {
   const horizontal = Math.hypot(toward.x, toward.z)
   const up = { x: 0, y: 1, z: 0 }
   const previous = Math.hypot(b.vx, b.vy, b.vz)
-  const direction = previous ? { x: b.vx / previous, y: b.vy / previous, z: b.vz / previous } : up
+  const direction = previous
+    ? { x: b.vx / previous, y: b.vy / previous, z: b.vz / previous }
+    : forward(b.yaw, b.pitch)
   const targetSpeed = Math.hypot(target.vx, target.vy, target.vz)
-  // A slower initial climb gives the rocket room to bank at close range.
+  // A slower launch gives the rocket room to bank at close range.
   const speed = Math.max(targetSpeed + 6, clamp(previous + 18 * dt, 12, 82))
-  let goal = up
-  if (b.cooldown <= 0.4 && distance > 0) {
+  // Fly straight for the first 0.2 seconds of the half-second arming delay.
+  let goal = direction
+  if (b.cooldown <= 0.3 + 1e-8 && distance > 0) {
+    goal = up
     const direct = { x: toward.x / distance, y: toward.y / distance, z: toward.z / distance }
     const ahead = Math.min(distance, Math.max(10, speed * dt, speed / netTurnRate))
     if (!blocked(s, b, add(b, direct, ahead))) goal = direct

@@ -55,6 +55,21 @@ test('ordinary airtime must exceed half a second continuously on both server and
   assert.equal(netTarget(s, owner, fire()), undefined)
 })
 
+test('the net leaves the shoulder along the firing yaw before banking toward a target behind', () => {
+  const { s, owner, target } = arena()
+  owner.y = 85
+  Object.assign(target, { y: 95, airTime: 1 })
+  shoot(s, owner, { ...fire(), yaw: Math.PI / 2 })
+  const missile = activeNet(s, owner.id)!
+  assert.ok(missile.x > owner.x)
+  const start = position(missile)
+  for (let tick = 0; tick < 6; tick++) flyNet(s, missile, STEP)
+  assert.ok(missile.x > start.x + 2)
+  assert.equal(missile.z, start.z)
+  for (let tick = 0; tick < 24; tick++) flyNet(s, missile, STEP)
+  assert.ok(missile.vx < 0)
+})
+
 test('a nearby target sees a real launch, turn and chase before the net opens on contact', () => {
   const { s, owner, target, scene, sync } = arena()
   Object.assign(owner, { x: 0, y: 85 })
@@ -62,12 +77,14 @@ test('a nearby target sees a real launch, turn and chase before the net opens on
   shoot(s, owner, fire())
   const rocket = activeNet(s, owner.id)!
   const start = position(rocket)
-  for (let tick = 0; tick < 15; tick++) {
+  assert.ok(start.z < owner.z)
+  for (let tick = 0; tick < 36; tick++) {
     flyNet(s, rocket, STEP)
     assert.equal(sync().netUntil, undefined)
     assert.equal(activeNet(scene, owner.id)?.target, target.id)
-    if (tick === 2) {
-      assert.ok(rocket.y > start.y && rocket.y < start.y + 4)
+    if (tick === 5) {
+      assert.ok(rocket.z < start.z - 2)
+      assert.ok(rocket.y > start.y && rocket.y < start.y + 1)
       assert.equal(rocket.x, start.x)
     }
   }
@@ -86,7 +103,7 @@ test('a nearby target sees a real launch, turn and chase before the net opens on
   assert.equal(activeNet(scene, owner.id), undefined)
 })
 
-test('a vertical launch clears a solid building and catches a grapple without cutting momentum', () => {
+test('a forward launch banks over a solid building and catches a grapple without cutting momentum', () => {
   const { s, owner, target } = arena()
   const b = buildings[0]
   Object.assign(owner, { x: b.x + b.w / 2 + 5, y: b.base + 1, z: b.z })
@@ -100,7 +117,7 @@ test('a vertical launch clears a solid building and catches a grapple without cu
   for (let tick = 0; tick < 120 && s.bodies.has(missile.id); tick++) {
     const before = { ...missile }
     flyNet(s, missile, STEP)
-    if (!tick) assert.ok(missile.vy > 0 && missile.x === before.x && missile.z === before.z)
+    if (!tick) assert.ok(missile.z < before.z && missile.vy > 0)
     if (Math.abs(missile.x - b.x) < b.w / 2 && missile.y > roof) cleared = true
     for (const panel of buildingParts[0]) assert.ok(strikeTime(before, missile, panel) > 1)
   }
@@ -158,7 +175,8 @@ test('a missile overtakes a flying Jetstream and nets only the driver at the cur
   s.input(owner.id, fire())
   s.step()
   const missile = activeNet(s, owner.id)!
-  assert.ok(missile.vy > Math.hypot(jet.vx, jet.vy, jet.vz))
+  assert.ok(missile.vz < 0)
+  assert.ok(Math.hypot(missile.vx, missile.vy, missile.vz) > Math.hypot(jet.vx, jet.vy, jet.vz))
   for (let tick = 0; tick < 90 && s.bodies.has(missile.id); tick++) s.step()
   assert.equal(target.ride, 0)
   assert.equal(target.netUntil, 0)
