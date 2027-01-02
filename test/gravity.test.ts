@@ -68,6 +68,7 @@ test('the hand action cancels a charge until fire is released', () => {
   assert.ok(!s.bodies.has(ball.id))
   for (const id of ids) assert.ok(!s.bodies.has(id))
   assert.equal(s.clouds.length, 1)
+  assert.equal(s.clouds[0].breakup, undefined)
 })
 
 test('partial charges follow aim, ignore occupied and distant cars and can be topped up', () => {
@@ -257,7 +258,7 @@ test('disconnects and room checkpoints never strand objects in a gravity ball', 
   assert.equal(s.clouds.length, 1)
 })
 
-test('a large ball expires one minute from formation with no loose cargo on reload or clients', () => {
+test('a large ball sends one breakup pose at expiry and no loose cargo on reload or clients', () => {
   const { s, fire, charge } = setup()
   const ball = charge()
   const deadline = ball.until
@@ -287,8 +288,13 @@ test('a large ball expires one minute from formation with no loose cargo on relo
     assert.ok(!state.bodies.has(ball.id))
     for (const id of ids) assert.ok(!state.bodies.has(id))
     assert.equal(state.clouds!.length, 1)
-    assert.equal(state.clouds![0].x, ball.x)
+    const cloud = state.clouds![0]
+    assert.equal(cloud.x, ball.x)
+    assert.equal(cloud.z, ball.z)
+    const { y, w, pitch, yaw, vx, vy, vz } = ball
+    assert.deepEqual(cloud.breakup, { y, w, pitch, yaw, vx, vy, vz })
   }
+  assert.equal(encoder.snapshot(s, false).clouds, undefined)
 })
 
 test('a blast leaves a partial charge intact', () => {
@@ -429,6 +435,7 @@ test('a sustained sweep gathers a car, pedestrian, palm and wall into the same s
   s.now = ball.until
   s.restore()
   assert.equal(p.held, 0)
+  assert.equal(s.clouds.find((c) => c.breakup)?.breakup?.y, ball.y)
   for (const piece of [...blocks, car, npc]) assert.ok(!s.bodies.has(piece.id))
   s.now += 31_000
   s.restore()

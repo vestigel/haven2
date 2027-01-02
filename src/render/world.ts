@@ -306,7 +306,7 @@ export class World {
       this.projection.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse),
     )
     this.nuclear.draw(dt, s.nuke, s.marshalNuke)
-    this.clouds.draw(this.scene, s.clouds, eye, now, this.frustum)
+    this.clouds.draw(this.scene, s.clouds, eye, now, this.frustum, s.earth)
     this.netTrail.draw(s, eye, dt)
     this.traffic.mesh.count = 0
     let shadows = 0

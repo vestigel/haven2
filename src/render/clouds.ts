@@ -1,6 +1,8 @@
 import * as T from 'three'
+import type { Earth } from '../shared/map.ts'
 import { clamp, dist, type Point } from '../shared/math.ts'
 import { cloudKey, COLLAPSE_DUST_MS, NUKE_DUST_MS, type Cloud } from '../shared/state.ts'
+import { breakApart } from './gravity.ts'
 
 const puff = new T.IcosahedronGeometry(1, 1)
 const pose = new T.Object3D()
@@ -127,12 +129,12 @@ export function obscured(clouds: Cloud[] | undefined, eye: Point, target: Point,
 
 export class Clouds {
   private bounds = new T.Sphere()
-  private layers = new Map<string, { dust: Layer; plume?: Layer }>()
+  private layers = new Map<string, { dust: Layer; plume?: Layer; debris?: ReturnType<typeof breakApart> }>()
   private veil: { hidden: boolean; style: { opacity: string } }
   constructor(veil: Clouds['veil'] = document.querySelector<HTMLElement>('#dust')!) {
     this.veil = veil
   }
-  draw(scene: T.Scene, clouds: Cloud[] = [], eye: Point, now: number, frustum?: T.Frustum) {
+  draw(scene: T.Scene, clouds: Cloud[] = [], eye: Point, now: number, frustum?: T.Frustum, earth?: Earth) {
     if (!clouds.length && !this.layers.size) return
     const old = new Set(this.layers.keys())
     let opacity = 0
@@ -143,7 +145,8 @@ export class Clouds {
       let entry = this.layers.get(key)
       // One sweep through town can leave hundreds of overlapping clouds.
       // Bound their full expansion so turning back restores the correct age.
-      if (frustum && !nuke) {
+      // Ball fragments can fall or roll outside the original dust bounds.
+      if (frustum && !nuke && !c.breakup) {
         this.bounds.center.copy(c)
         this.bounds.radius = Math.hypot(c.radius * 1.3, c.height * 1.2)
         if (!frustum.intersectsSphere(this.bounds) && dist(c, eye) > this.bounds.radius) {
@@ -153,6 +156,10 @@ export class Clouds {
       }
       if (!entry) {
         entry = { dust: layer(nuke ? 23 : 10, nuke), plume: nuke ? layer(88, true) : undefined }
+        if (c.breakup && earth) {
+          entry.debris = breakApart(c, c.breakup)
+          scene.add(entry.debris.mesh)
+        }
         this.layers.set(key, entry)
         for (const mesh of [entry.dust, entry.plume]) {
           if (!mesh) continue
@@ -161,6 +168,7 @@ export class Clouds {
         }
       }
       const age = Math.max(0, now - c.start)
+      if (earth) entry.debris?.draw(age / 1000, earth)
       if (entry.plume) mushroom(entry.plume, age / 1000)
       opacity = Math.max(opacity, dust(entry.dust, c, age, eye))
     }
@@ -173,6 +181,10 @@ export class Clouds {
         scene.remove(mesh)
         mesh.material.dispose()
         mesh.dispose()
+      }
+      if (entry.debris) {
+        scene.remove(entry.debris.mesh)
+        entry.debris.mesh.dispose()
       }
       this.layers.delete(key)
     }

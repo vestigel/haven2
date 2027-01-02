@@ -306,7 +306,13 @@ export function restrained(s: SceneState, p: Body) {
   return p.netUntil !== undefined || !!powerOn(s, p.id, 'freeze')
 }
 export type Elimination = { killer: number; victim: number; killerName: string; victimName: string }
-export type Cloud = Point & { building: number; radius: number; height: number; start: number }
+export type Cloud = Point & {
+  building: number
+  radius: number
+  height: number
+  start: number
+  breakup?: Pick<Body, 'y' | 'w' | 'pitch' | 'yaw' | 'vx' | 'vy' | 'vz'>
+}
 export function cloudKey(c: Cloud) {
   return [c.building, c.start, c.x, c.y, c.z].join('/')
 }

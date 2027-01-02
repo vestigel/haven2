@@ -830,7 +830,7 @@ export class Simulation implements SceneState {
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
       if (b.pieces && b.until <= this.now) {
-        destroyBall(this, b)
+        destroyBall(this, b, 'expired')
         continue
       }
       if (b.kind === 'block') {

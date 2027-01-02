@@ -143,7 +143,7 @@ function removeBall(sim: Simulation, ball: Body) {
 
 // Remove cargo directly. Ejecting each member creates a pile of overlapping
 // colliders and repeatedly searches and resizes the same shrinking array.
-export function destroyBall(sim: Simulation, ball: Body) {
+export function destroyBall(sim: Simulation, ball: Body, reason: 'destroyed' | 'expired' = 'destroyed') {
   if (!removeBall(sim, ball)) return
   for (const id of ball.pieces!) {
     const piece = sim.bodies.get(id)
@@ -153,7 +153,11 @@ export function destroyBall(sim: Simulation, ball: Body) {
     sim.queueReplacement(piece)
   }
   ball.pieces!.length = 0
+  // Send the final pose once. Clients can drop the visible scraps without
+  // turning an unbounded amount of cargo into loose physics bodies.
+  const { y, w, pitch, yaw, vx, vy, vz } = ball
   sim.clouds.push({
+    breakup: reason === 'expired' ? { y, w, pitch, yaw, vx, vy, vz } : undefined,
     ...position(ball),
     y: ball.y - ball.h / 2,
     radius: ball.w / 2 + 1,

@@ -9,6 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DirectionalLight,
+  Matrix4,
   Frustum,
   Group,
   Mesh,
@@ -228,6 +229,40 @@ test('the net rocket stays visible beyond 95 m and leaves a fading path around t
   s.bodies.clear()
   trail.draw(s, eye, 0.6)
   assert.equal(trail.mesh.count, 0)
+})
+
+test('an expired gravity ball sheds its shell, falls to the street and clears the debris', () => {
+  const scene = new Scene()
+  const clouds = new Clouds({ hidden: true, style: { opacity: '' } })
+  const earth = new Earth()
+  const breakup = { y: 9, w: 4, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0 }
+  const cloud = { building: 9999, x: -424, y: 7, z: -154, radius: 3, height: 5, start: 1000, breakup }
+  const eye = { x: -424, y: 2, z: -144 }
+  const draw = (ms: number) => clouds.draw(scene, [cloud], eye, cloud.start + ms, undefined, earth)
+  draw(0)
+  const debris = scene.children.find((m) => m instanceof InstancedMesh && !m.material.transparent)
+  assert.ok(debris instanceof InstancedMesh && debris.count > 1)
+  const matrix = new Matrix4()
+  const position = (i: number) => {
+    debris.getMatrixAt(i, matrix)
+    return new Vector3().setFromMatrixPosition(matrix)
+  }
+  const start = position(0)
+  const center = new Vector3(cloud.x, breakup.y, cloud.z)
+  assert.ok(start.distanceTo(center) < breakup.w / 2)
+  draw(800)
+  assert.ok(position(0).y < start.y)
+  const scattered = Array.from({ length: debris.count }, (_, i) => position(i))
+  assert.ok(scattered.some((p) => Math.hypot(p.x - cloud.x, p.z - cloud.z) > breakup.w / 2))
+  draw(2200)
+  const landed = position(0)
+  debris.geometry.computeBoundingBox()
+  const box = debris.geometry.boundingBox!.clone().applyMatrix4(matrix)
+  assert.ok(Math.abs(box.min.y - ground(landed.x, landed.z, earth)) < 0.001)
+  draw(5000)
+  assert.equal(debris.count, 0)
+  clouds.draw(scene, [], eye, 13000, undefined, earth)
+  assert.equal(scene.children.length, 0)
 })
 
 test('a gravity ball replaces collected actors with one mesh regardless of load', async (t) => {
