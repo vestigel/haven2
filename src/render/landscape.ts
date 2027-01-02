@@ -675,7 +675,7 @@ export function scenery(scene: T.Scene) {
       7,
       0.52,
     )
-  const bushes = []
+  const bushes: (Point & { scale: number })[] = []
   for (let i = 0; i < 98; i++) {
     const z = rng() * 210 - 100,
       x = 14 + rng() * 8
