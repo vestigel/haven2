@@ -2,6 +2,7 @@ import { landGrapple } from './grapple.ts'
 import { bounds, nearby, surface, wadingFloor } from './map.ts'
 import { add, dist, forward, position } from './math.ts'
 import { nearestOpponent } from './nuke.ts'
+import { erupt } from './eruption.ts'
 import { integrate } from './physics.ts'
 import { spawnRobot, updateRobot } from './robot.ts'
 import type { Simulation } from './simulation.ts'
@@ -18,7 +19,7 @@ import {
 } from './state.ts'
 import { detachHeld, release } from './weapons.ts'
 
-const kinds = ['mob', 'freeze', 'night', 'robot', 'winter'] as const
+const kinds = ['mob', 'freeze', 'night', 'robot', 'winter', 'volcano'] as const
 const dropChance = 0.15
 
 export function dropPower(s: Simulation, npc: Body) {
@@ -135,6 +136,12 @@ function activate(s: Simulation, kind: PowerKind, owner: Body, target: Body) {
   if (kind === 'freeze') freeze(s, target, power)
   if (kind === 'mob') summon(s, target)
   if (kind === 'robot') power.robot = spawnRobot(s, target)
+  if (kind === 'volcano') erupt(s, power, target)
+}
+
+function randomOpponent(s: Simulation, owner: Body) {
+  const opponents = [...s.players()].filter((p) => p !== owner && p.hp > 0)
+  if (opponents.length) return opponents[Math.floor(s.rng() * opponents.length)]
 }
 
 export function updatePowers(s: Simulation, dt: number) {
@@ -154,7 +161,12 @@ export function updatePowers(s: Simulation, dt: number) {
     drop.y = floor + 1
     for (const owner of s.players()) {
       if (!owner.hp || restrained(s, owner) || dist(owner, drop) > 1.65) continue
-      const target = drop.kind === 'eyes' ? owner : nearestOpponent(s, owner)
+      const target =
+        drop.kind === 'eyes'
+          ? owner
+          : drop.kind === 'volcano'
+            ? randomOpponent(s, owner)
+            : nearestOpponent(s, owner)
       if (!target) break
       s.drops.splice(i, 1)
       activate(s, drop.kind, owner, target)

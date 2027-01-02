@@ -4,6 +4,7 @@ import { clamp, mix, forward, overlap, type Box } from './math.ts'
 import { inTunnel, onStairs, onTrack, tunnel } from './subway.ts'
 import {
   bridgeBottom,
+  buriedRamp,
   intactBridge,
   wadingFloor,
   nearScenery,
@@ -185,6 +186,7 @@ export function contain(b: Body) {
 // The shallow end is open. The downhill side can also be cleared from above.
 function rampFaces(
   b: Body,
+  earth: Earth,
   prev: { x: number; y: number; z: number },
   impact: (id: number, speed: number) => boolean,
 ) {
@@ -197,6 +199,7 @@ function rampFaces(
   }
   for (const r of wedges) {
     if (Math.abs(b.x - r.x) * 2 > r.w + w || b.z + d / 2 < r.back || b.z - d / 2 > r.front) continue
+    if (buriedRamp(earth, r)) continue
     // The ramp's sides and back end at its base, above the subway.
     if (prev.y + b.h / 2 <= r.base) continue
     if (prev.z < r.back && b.z > prev.z && floor < r.top(r.back) - 0.16) {
@@ -347,7 +350,7 @@ function integrateSlice(
     stick(b)
     return false
   }
-  rampFaces(b, previous, onImpact)
+  rampFaces(b, s.earth, previous, onImpact)
   if (projectile && followBomb(b, s)) return false
   const space = tunnelContact(b, s, previous, was)
   if (projectile && followBomb(b, s)) return false

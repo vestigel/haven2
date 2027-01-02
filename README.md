@@ -98,7 +98,7 @@ Everyone spawns with all seven weapons and unlimited ammo. Death keeps your load
 
 ## Pedestrian power-ups
 
-Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and pedestrians hunting during Nightmare never drop tokens. All five tokens are equally likely. Uncollected pedestrian and Laser Eyes tokens disappear after one minute. Walk over one to use it against the nearest living opponent. If there’s nobody to target, the token stays put until it expires. Only the collector sees the pickup notification.
+Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and pedestrians hunting during Nightmare never drop tokens. All six pedestrian tokens are equally likely. Walk over one to use it against the nearest living opponent. Volcano picks a random living opponent instead. If there’s nobody to target, the token stays put. Uncollected tokens disappear after one minute. Only the collector sees the pickup notification.
 
 | Token | Effect |
 | --- | --- |
@@ -107,8 +107,11 @@ Defeated street pedestrians have a 15% chance to drop a token. Summoned mobs and
 | Nightmare | For 20 seconds, the target sees pedestrians as hunched, glowing-eyed zombies and hears nearby growls over the wind. Pedestrians and the Marshal hunt them until daylight returns. |
 | Laser robot | A 43-meter robot lands at a random location away from the initial target, sometimes on a roof. It walks straight through buildings toward the nearest living player, including the collector. Within 78 meters it sweeps the area with lasers. It has 2,400 HP and stays in the city until destroyed. |
 | Black ice | The target sees snowfall and icy streets for 20 seconds. They slide on foot and lose traction when driving. |
+| Volcano | The target’s screen shakes as a 52-meter volcano rises under their position. It crushes everything in its path, spills deadly lava onto the streets and launches lava balls at irregular intervals. Direct hits can destroy even a tank. |
 
-Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same timed power against the same opponent restarts it. Timed powers end when either player leaves. Robots keep moving when players die or leave. They never respawn with a player.
+**Volcano** stays where it erupted, even if either player leaves. Everyone can get caught in the eruption, including the collector. One minute after pickup, the lava stops flowing and the volcano stops firing. Balls already in flight still land. The cooled mountain is solid. It sinks during the last six seconds of Earth Rise, then buildings underneath can rebuild. If the eruption is still active when those six seconds begin, the mountain waits for the next Earth Rise.
+
+Night and winter change only the target’s view. Everyone shares the crowd, ice block, robot and building damage. Picking up the same timed effect on a player restarts it. These effects end when either player leaves. Robots keep moving when players die or leave. They never respawn with a player.
 
 **Laser Eyes** drop when a robot dies. You can collect the token within one minute, even if you’re alone. For the next 30 seconds, hold fire to shoot twin beams across the map. They pierce players, vehicles and buildings, shred falling panels and derail trains. Hold your aim to extend a tunnel in any direction. The countdown appears in the weapon bar. Tanks and Jetstreams keep their usual controls.
 
@@ -178,6 +181,7 @@ The controls check verifies pointer capture, camera motion, firing and audio pla
 | Frame loop, sound, touch and desktop controls | `src/main.ts`, `src/client/input.ts`, `src/client/audio.ts` |
 | HUD, minimap, menus, invites, weapon silhouettes | `index.html`, `src/ui/` |
 | Excavation, flooding and tunnel surfaces | `src/shared/earth.ts`, `src/shared/slopes.ts`, `src/shared/water.ts`, `src/render/tunnels.ts`, `src/render/river.ts` |
+| Volcano terrain, lava and impacts | `src/shared/volcano.ts`, `src/shared/eruption.ts`, `src/render/volcano.ts` |
 | Terrain, ramps, modular buildings and spatial index | `src/shared/map.ts` |
 | Streets, districts, river, bridges and flooding | `src/shared/city.ts`, `src/shared/water.ts`, `src/render/districts.ts`, `src/render/bridges.ts`, `src/render/river.ts`, `src/render/landscape.ts` |
 | Rail alignment, grades and breakable transit infrastructure | `src/shared/railway.ts`, `src/shared/transit.ts` |

@@ -2,6 +2,7 @@ import { city, nearScenery, sidewalks, ground, nearby, wedges } from './map.ts'
 import { dist, type Point } from './math.ts'
 import { nearRail } from './railway.ts'
 import { opening } from './subway.ts'
+import { footprint } from './volcano.ts'
 import type { SceneState } from './state.ts'
 
 export function clearSite(p: Point, radius: number) {
@@ -19,6 +20,7 @@ export function clearSite(p: Point, radius: number) {
 }
 
 export function clear(s: SceneState, p: Point, radius: number) {
+  if (s.earth.volcanoes.some((v) => footprint(v, { ...p, w: 2 * radius, d: 2 * radius }))) return false
   if (!clearSite(p, radius) || ground(p.x, p.z, s.earth) < 0) return false
   if (s.earth.lowest(p.x, p.z, 2 * radius, 2 * radius, 0) < 0) return false
   for (const b of s.bodies.values()) {

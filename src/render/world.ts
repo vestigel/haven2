@@ -23,6 +23,7 @@ import { NuclearEffects } from './nuke.ts'
 import { tank, car, train, prop } from './vehicles.ts'
 import { Weather } from './weather.ts'
 import { PowerModels } from './powerups.ts'
+import { VolcanoModels } from './volcano.ts'
 import { person } from './people.ts'
 import { canvas, texture } from './shapes.ts'
 import { drawDistance, Traffic } from './traffic.ts'
@@ -71,6 +72,7 @@ export class World {
   waterFog = new T.FogExp2(0x1c939c, 0.115)
   weather: Weather
   powers = new PowerModels()
+  volcanoes = new VolcanoModels()
   shadows: T.InstancedMesh
   sparks: T.InstancedMesh
   effects: { pos: T.Vector3; v: T.Vector3; color: T.Color; size: number; life: number; smoke: boolean }[] = []
@@ -286,6 +288,7 @@ export class World {
     this.weather.draw(this.scene, this.sun, this.view.position, night, winter, dt)
     this.scene.fog = underwater(s.earth, eye) ? this.waterFog : this.weather.fog
     this.powers.draw(this.scene, s, eye, dt, now)
+    this.shake = Math.max(this.shake, this.volcanoes.draw(this.scene, s.earth, p.id))
     this.view.rotateZ((Math.random() - 0.5) * this.shake * 0.36)
     this.shake = Math.max(0, this.shake - dt * 0.9)
     const center = this.sun.target.position

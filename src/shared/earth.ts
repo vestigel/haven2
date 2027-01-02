@@ -1,4 +1,5 @@
 import { Transit } from './transit.ts'
+import type { Volcano } from './volcano.ts'
 import { bounds, mapWidth, riverDepth, riverLevel } from './city.ts'
 import { clamp, mix, type Point } from './math.ts'
 import { inTunnel, nearSubway, opening, tunnel } from './subway.ts'
@@ -73,6 +74,7 @@ export function terrainHeight(x: number, z: number, earth?: Earth) {
 
 export class Earth {
   transit = new Transit()
+  volcanoes: Volcano[] = []
   columns = new Map<number, Passage[]>()
   changed = new Set<number>()
   now = 0

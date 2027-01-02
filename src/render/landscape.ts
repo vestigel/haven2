@@ -7,6 +7,7 @@ import * as T from 'three'
 import { subway } from './subway.ts'
 import { opening } from '../shared/subway.ts'
 import { nearRail, underground } from '../shared/railway.ts'
+import { footprint } from '../shared/volcano.ts'
 import { river } from './river.ts'
 import {
   touchesRoad,
@@ -26,6 +27,7 @@ import {
   loop,
   railAt,
   wedges,
+  buriedRamp,
   bounds,
 } from '../shared/map.ts'
 import { random, type Point } from '../shared/math.ts'
@@ -414,8 +416,8 @@ export function landscape(scene: T.Scene, low: boolean) {
     )
   }
   waves.mesh(scene, false)
-  const m = new Model()
-  for (const { x, z, w, height: h, d, base: y } of wedges) {
+  const ramps = wedges.map(({ x, z, w, height: h, d, base: y }) => {
+    const m = new Model()
     const s = Math.atan2(h, d),
       length = Math.hypot(d, h)
     m.box('#313944', x, y + h * 0.5 - 0.09, z, w, 0.2, length, s)
@@ -443,13 +445,14 @@ export function landscape(scene: T.Scene, low: boolean) {
         )
       }
     }
-  }
+    return m.mesh(scene, false)
+  })
   const updateStation = subway(scene)
-  m.mesh(scene, false)
   const updateRail = rail(scene)
   let transitRevision = -1
   const { clouds, updateBushes } = scenery(scene)
   let previous: Earth | undefined
+  let volcanoes: Earth['volcanoes'] | undefined
   return (earth: Earth, player: Point, night = false, winter = false) => {
     ice.value = winter
     clouds.visible = !night
@@ -460,9 +463,14 @@ export function landscape(scene: T.Scene, low: boolean) {
       updateStation(earth.transit.stationOpen)
       updateRail(earth.transit)
     }
+    const mountainsChanged = volcanoes !== earth.volcanoes
+    if (mountainsChanged) {
+      volcanoes = earth.volcanoes
+      for (const [i, ramp] of ramps.entries()) ramp.visible = !buriedRamp(earth, wedges[i])
+    }
     const changed = previous !== earth || !!earth.changed.size
+    if (changed || mountainsChanged) updateBushes(earth)
     if (changed) {
-      updateBushes(earth)
       const dirty = new Set<number>()
       function mark(id: number) {
         dirty.add(
@@ -683,6 +691,7 @@ export function scenery(scene: T.Scene) {
     shrubs.count = 0
     for (const [i, id] of roots.entries()) {
       if (earth.openFloor(id) !== undefined) continue
+      if (earth.volcanoes.some((v) => v.cleared && footprint(v, { ...bushes[i], w: 1, d: 1 }))) continue
       shrubs.instanceMatrix.array.set(intact.subarray(i * 16, i * 16 + 16), shrubs.count++ * 16)
     }
     shrubs.instanceMatrix.needsUpdate = true

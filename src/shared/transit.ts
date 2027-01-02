@@ -125,14 +125,18 @@ export class Transit {
       if (damage) return damage
     }
   }
-  targets(x: number, z: number, r: number) {
+  targets(x: number, z: number, r: number, includeBroken = false) {
     const result = new Set<TransitHit>()
     for (let i = Math.floor((x - r) / 16); i <= Math.floor((x + r) / 16); i++)
       for (let j = Math.floor((z - r) / 16); j <= Math.floor((z + r) / 16); j++) {
         const group = grid.get(i * 1000 + j)
         if (group)
           for (const b of group)
-            if (Math.abs(x - b.x) <= r + b.w / 2 && Math.abs(z - b.z) <= r + b.d / 2 && !this.missing(b.id))
+            if (
+              Math.abs(x - b.x) <= r + b.w / 2 &&
+              Math.abs(z - b.z) <= r + b.d / 2 &&
+              (includeBroken || !this.missing(b.id))
+            )
               result.add(b)
       }
     return result

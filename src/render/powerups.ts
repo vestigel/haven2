@@ -11,6 +11,7 @@ const colors = {
   night: '#bc84ff',
   robot: '#ff4944',
   winter: '#b4dcff',
+  volcano: '#ff6824',
   eyes: '#ff296b',
 }
 const ink = '#0c1a34'
@@ -35,6 +36,10 @@ function emblem(kind: PowerKind) {
       disc(c, k * 0.25, 0.13, 0.09, 0.103)
       m.box(c, k * 0.25, -0.11, 0.09, 0.19, k ? 0.2 : 0.32, 0.05)
     }
+  } else if (kind === 'volcano') {
+    m.face(color, [-0.4, -0.26, 0.1], [0.4, -0.26, 0.1], [0.14, 0.1, 0.1], [-0.14, 0.1, 0.1])
+    m.face('#ffed89', [-0.12, 0.1, 0.12], [0, -0.13, 0.12], [0.12, 0.1, 0.12])
+    for (const k of [-1, 0, 1]) disc('#ffed89', k * 0.18, k ? 0.23 : 0.34, 0.1, 0.058)
   } else if (kind === 'eyes') {
     for (const k of [-1, 1]) {
       m.box('#ffffff', k * 0.2, 0.1, 0.1, 0.28, 0.12, 0.03, 0, 0, k * 0.35)

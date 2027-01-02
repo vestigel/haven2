@@ -1,10 +1,8 @@
 import { panelPose } from './fall.ts'
-import { destroyBall } from './gravity.ts'
 import { bounds, terrainHeight, mapDepth, mapWidth, nearby, parts, terrainBottom } from './map.ts'
 import { add, forward, rayBox, type Box, type Point } from './math.ts'
 import type { Simulation } from './simulation.ts'
 import { ballHolding, hitbox, type Body, type Power } from './state.ts'
-import { derail } from './train.ts'
 
 export const laserRange = Math.hypot(mapWidth, mapDepth)
 
@@ -62,17 +60,6 @@ export function fireEyes(s: Simulation, p: Body, power: Power, direction: Point)
   const hits = [...s.bodies.values()].filter(
     (b) => b !== p && b.id !== p.ride && !ballHolding(s, b) && strikes(hitbox(b)),
   )
-  for (const b of hits) {
-    if (!s.bodies.has(b.id)) continue
-    if (b.kind === 'train') derail(s, b, p.id)
-    else if (b.pieces) destroyBall(s, b)
-    else if (b.kind === 'bomb' || b.kind === 'pad') {
-      const holder = s.bodies.get(b.holder)
-      if (holder) holder.held = 0
-      s.bodies.delete(b.id)
-      s.queueReplacement(b)
-      s.fx('debris', b)
-    } else s.hurt(b, b.hp, p.id, 'blast')
-  }
+  for (const b of hits) s.destroyBody(b, p.id, 'blast')
   dig(s, from, direction, p.id)
 }

@@ -82,6 +82,8 @@ function riseEarth(sim: Simulation) {
   const old = sim.earth
   const closing = sim.now >= sim.earthRiseAt
   if (closing) {
+    // Eruptions still in progress at this reset belong to the next cycle.
+    old.volcanoes = old.volcanoes.filter((v) => v.resetAt > sim.now)
     // Keep the same phase after an empty room sleeps through multiple cycles.
     sim.earthRiseAt += (1 + Math.floor((sim.now - sim.earthRiseAt) / EARTH_RISE_MS)) * EARTH_RISE_MS
     old.lift = 0
@@ -91,6 +93,7 @@ function riseEarth(sim: Simulation) {
         sim.hurt(b, b.hp, 0, 'earth')
     sim.earth = new Earth()
     sim.earth.transit = old.transit
+    sim.earth.volcanoes = old.volcanoes
   } else {
     old.lift = earthLift(sim.now, sim.earthRiseAt)
     if (!old.lift || !old.columns.size) return

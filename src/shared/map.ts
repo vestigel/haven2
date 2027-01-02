@@ -18,6 +18,7 @@ export { terrainBottom, terrainHeight, createTerrain, wadingFloor, Earth } from 
 import { barriers, bridgeBottom, platform } from './transit.ts'
 export { bridgeBottom } from './transit.ts'
 import { nearRail } from './railway.ts'
+import { footprint, mountainFloor } from './volcano.ts'
 import {
   riverCenter,
   sidewalks,
@@ -65,6 +66,10 @@ export function intactBridge(x: number, z: number, earth?: Earth) {
   return b && !earth?.transit.broken.has(b.id)
 }
 export function ground(x: number, z: number, earth?: Earth, inside = false) {
+  if (!inside && earth?.volcanoes.length) {
+    const mountain = mountainFloor(earth, x, z)
+    if (mountain > -Infinity) return mountain
+  }
   if (intactBridge(x, z, earth)) return 0
   if (onStairs(x, z)) return earth?.transit.stationOpen === false ? line.bed : stairHeight(x)
   if (inside && inStation(x, z) && z >= station.edge && earth?.transit.stationOpen !== false)
@@ -90,13 +95,14 @@ export function nearScenery(x: number, z: number, r: number, earth?: Earth) {
 }
 
 // Both the mesh and contact solver use the same endpoints, including on hills.
-export const wedges = ramps.map((r) => {
+export const wedges = ramps.map((r, id) => {
   const back = r.z - r.d / 2,
     front = r.z + r.d / 2,
     base = ground(r.x, front)
   const height = r.h + Math.max(0, ground(r.x, back) - base)
   return {
     ...r,
+    id,
     back,
     front,
     base,
@@ -104,18 +110,26 @@ export const wedges = ramps.map((r) => {
     top: (z: number) => base + height * clamp((front - z) / r.d, 0, 1),
   }
 })
+export function buriedRamp(earth: Earth, ramp: (typeof wedges)[number]) {
+  return earth.volcanoes.some((v) => v.cleared && (footprint(v, ramp) || v.brokenRamps.includes(ramp.id)))
+}
 export function surface(x: number, z: number, earth: Earth, y: number) {
   // Select the opening at this height. A shaft and a separate tunnel can
   // occupy the same column. Only surface traffic rides the bridge or ramp.
   if (y < tunnel.ceiling && inTunnel(x, z)) return ground(x, z, earth, true)
   if (y < 0) {
     const gap = earth.passage(x, z, y)
+    if (earth.volcanoes.length && (!gap || gap.ceiling === Infinity)) {
+      const mountain = mountainFloor(earth, x, z)
+      if (mountain > -Infinity) return mountain
+    }
     if (intactBridge(x, z, earth)) return y < bridgeBottom ? (gap?.floor ?? terrainHeight(x, z)) : 0
     if (gap) return gap.floor
   }
   let h = ground(x, z, earth)
   for (const r of wedges)
-    if (Math.abs(x - r.x) <= r.w / 2 && z >= r.back && z <= r.front) h = Math.max(h, r.top(z))
+    if (Math.abs(x - r.x) <= r.w / 2 && z >= r.back && z <= r.front && !buriedRamp(earth, r))
+      h = Math.max(h, r.top(z))
   return h
 }
 export function district(p: Point) {

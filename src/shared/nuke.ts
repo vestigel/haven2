@@ -90,19 +90,17 @@ function updateToken(s: Simulation, dropped: boolean) {
 
 // Test the full footprint, including corners clipped by the edge of the blast.
 // Taking every panel at once avoids thousands of fall updates per strike.
-export function levelBuildings(s: Simulation, at: Point, owner: number) {
-  s.clouds.push({
-    ...position(at),
-    y: ground(at.x, at.z),
-    radius: NUKE_BLAST,
-    height: 19,
-    building: -1,
-    start: s.now,
-  })
+export function levelBuildings(
+  s: Simulation,
+  at: Point,
+  owner: number,
+  radius: number,
+  repairAt = s.now + BUILDING_RESET,
+) {
   for (const [id, b] of buildings.entries()) {
     const dx = Math.max(0, Math.abs(at.x - b.x) - b.w / 2)
     const dz = Math.max(0, Math.abs(at.z - b.z) - b.d / 2)
-    if (Math.hypot(dx, dz) > NUKE_BLAST) continue
+    if (Math.hypot(dx, dz) > radius) continue
     s.rising.delete(id)
     const panels = buildingParts[id]
     if (panels.some((p) => !s.removed.has(p.id))) {
@@ -118,7 +116,7 @@ export function levelBuildings(s: Simulation, at: Point, owner: number) {
       })
     }
     for (const p of panels) {
-      s.removed.set(p.id, s.now + BUILDING_RESET)
+      s.removed.set(p.id, Math.max(repairAt, s.removed.get(p.id) ?? 0))
       s.stopFall(p.id)
     }
     s.recordDestruction(id, owner)

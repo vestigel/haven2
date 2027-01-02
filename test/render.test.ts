@@ -25,6 +25,8 @@ import {
 import { NetTrail } from '../src/render/netTrail.ts'
 import { aimView, World } from '../src/render/world.ts'
 import { PowerModels } from '../src/render/powerups.ts'
+import { VolcanoModels } from '../src/render/volcano.ts'
+import { erupt } from '../src/shared/eruption.ts'
 import { Weather } from '../src/render/weather.ts'
 import { person } from '../src/render/people.ts'
 import { Clouds } from '../src/render/clouds.ts'
@@ -389,6 +391,33 @@ test('both robot eyes converge on the replicated impact even when facing sideway
   s.powers = []
   models.draw(scene, s, aim, 0.03, s.now)
   assert.ok(!scene.children[0].visible)
+})
+
+test('Volcano renders the shared slope, hides cooled lava and releases the model at reset', () => {
+  const scene = new Scene()
+  const models = new VolcanoModels()
+  const s = new Simulation(1000)
+  const target = s.bodies.get(s.join('Rival'))!
+  erupt(s, { kind: 'volcano', target: target.id, owner: 0, until: s.now + 60_000 }, target)
+  const earth = s.earth
+  assert.ok(models.draw(scene, earth, target.id) > 0)
+  const root = scene.children[0]
+  assert.ok(!root.visible)
+  earth.now = s.now + 12_000
+  assert.equal(models.draw(scene, earth, target.id), 0)
+  const [cone, streams, vent, spray] = root.children
+  assert.ok(spray instanceof InstancedMesh)
+  assert.ok(root.visible && streams.visible && vent.visible && spray.count)
+  scene.updateMatrixWorld()
+  const x = target.x + 15
+  const ray = new Raycaster(new Vector3(x, 100, target.z), new Vector3(0, -1, 0))
+  assert.ok(Math.abs(ray.intersectObject(cone)[0].point.y - ground(x, target.z, earth)) < 0.5)
+  earth.now = s.now + 60_000
+  models.draw(scene, earth, target.id)
+  assert.ok(cone.visible && !streams.visible && !vent.visible && !spray.count)
+  earth.volcanoes = []
+  models.draw(scene, earth, target.id)
+  assert.equal(scene.children.length, 0)
 })
 
 test('collapse shake falls off with player distance and concurrent panels cannot stack it', () => {

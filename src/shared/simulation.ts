@@ -2,6 +2,8 @@ import { stationId, undermined, type TransitHit } from './transit.ts'
 import { Earth, EARTH_RISE_MS, terrainHeight, touchesLava, underwater } from './earth.ts'
 import { emptyTotals, type Totals } from './stats.ts'
 import { restoreTerrain } from './restoration.ts'
+import { updateVolcanoes } from './eruption.ts'
+import type { Volcano } from './volcano.ts'
 import { hunt, marshal } from './boss.ts'
 import { clear, playerSpawn } from './spawn.ts'
 import { circuits, trafficCar, cruise, scareTraffic, resetDriver } from './traffic.ts'
@@ -15,7 +17,7 @@ import { panelPose, strikeTime, type Topple } from './fall.ts'
 import { alertWitnesses, walk, routes, pedestrianCount, pedestrianSpawn } from './pedestrians.ts'
 import { airborne, flyNet } from './net.ts'
 import { flyDrone } from './drones.ts'
-import { bounceOntoRoof, moveTrain, carSpacing } from './train.ts'
+import { bounceOntoRoof, moveTrain, carSpacing, derail } from './train.ts'
 import { destroyBall, rollBalls } from './gravity.ts'
 import { finishGrappleStep, landGrapple, moveGrapple, releaseGrapple } from './grapple.ts'
 import { grind, grindStarts, grindTarget, resolveGrinds } from './grind.ts'
@@ -159,6 +161,7 @@ export type Save = {
   water?: number[]
   transit?: [number, number, { x: number; z: number }?][]
   earthRiseAt?: number
+  volcanoes?: Volcano[]
   riseStarts?: [number, { until: number; height: number }][]
   seq: number
   distance: number
@@ -260,6 +263,7 @@ export class Simulation implements SceneState {
       for (const [id, until, impact] of save.transit ?? [])
         this.earth.transit.broken.set(id, { until, owner: 0, impact })
       this.earthRiseAt = save.earthRiseAt ?? this.earthRiseAt
+      this.earth.volcanoes = structuredClone(save.volcanoes ?? [])
       this.riseStarts = new Map(save.riseStarts)
       this.covers = save.covers?.filter((id) => buildings[id]) ?? []
       this.replacements = save.replacements?.slice() ?? []
@@ -510,6 +514,7 @@ export class Simulation implements SceneState {
         impact ? [id, until, impact] : [id, until],
       ),
       earthRiseAt: this.earthRiseAt,
+      volcanoes: structuredClone(this.earth.volcanoes),
       riseStarts: [...this.riseStarts],
     }
   }
@@ -619,11 +624,34 @@ export class Simulation implements SceneState {
     this.breakPart(part, 'crush', b.owner)
     return true
   }
+  // Direct hits from destructive powers also break objects immune to ordinary blasts.
+  destroyBody(b: Body, owner: number, cause: 'blast' | 'volcano') {
+    if (!this.bodies.has(b.id) || ballHolding(this, b)) return
+    if (b.kind === 'train') {
+      if (cause === 'volcano' && b.holder) detachHeld(this, b)
+      derail(this, b, owner)
+    } else if (b.pieces) destroyBall(this, b)
+    else if (b.kind === 'bomb' || b.kind === 'pad') {
+      const holder = this.bodies.get(b.holder)
+      if (holder) holder.held = 0
+      this.bodies.delete(b.id)
+      this.queueReplacement(b)
+      this.fx('debris', b)
+    } else {
+      this.hurt(b, b.hp, owner, cause)
+      if (cause === 'volcano' && (isVehicle(b) || b.kind === 'npc')) {
+        if (b.holder) detachHeld(this, b)
+        this.bodies.delete(b.id)
+        this.queueReplacement(b)
+      }
+    }
+  }
   hurt(
     b: Body,
     amount: number,
     owner: number,
-    cause: 'train' | 'blast' | 'crush' | 'earth' | 'lava' | 'drown' | 'ball' | 'normal' = 'normal',
+    cause:
+      'train' | 'blast' | 'crush' | 'earth' | 'lava' | 'volcano' | 'drown' | 'ball' | 'normal' = 'normal',
     protectedBody = 0,
   ) {
     if (amount <= 0 || b.pieces) return
@@ -642,6 +670,7 @@ export class Simulation implements SceneState {
         !hazard &&
         cause !== 'drown' &&
         cause !== 'ball' &&
+        cause !== 'volcano' &&
         (owner === b.id || (cause !== 'train' && b.immune > 0)))
     )
       return
@@ -711,7 +740,7 @@ export class Simulation implements SceneState {
           p.y += 1.5
           impulse(p, b.yaw + Math.PI / 2, 7, 7)
         }
-      if (cause !== 'crush') this.explode(b, 9, owner, 1, protectedBody)
+      if (cause !== 'crush' && cause !== 'volcano') this.explode(b, 9, owner, 1, protectedBody)
       return
     }
     this.bodies.delete(b.id)
@@ -746,7 +775,15 @@ export class Simulation implements SceneState {
     if (radius === NUKE_BLAST) {
       // Always include the global flash in the next packet, even in a debris burst.
       this.effects.unshift({ type: 'blast', ...position(at), scale: radius })
-      levelBuildings(this, at, owner)
+      this.clouds.push({
+        ...position(at),
+        y: ground(at.x, at.z),
+        radius,
+        height: 19,
+        building: -1,
+        start: this.now,
+      })
+      levelBuildings(this, at, owner, radius)
     } else this.fx('blast', at, radius)
     const driver = this.bodies.get(owner)
     const car = driver && this.bodies.get(driver.ride)
@@ -825,8 +862,10 @@ export class Simulation implements SceneState {
         (c) => this.now - c.start < (c.building < 0 ? NUKE_DUST_MS : COLLAPSE_DUST_MS + 1000),
       )
     if (this.bossReturnsAt && this.bossReturnsAt <= this.now) this.spawnBoss()
+    const previous = this.earth.now
     restoreTerrain(this)
     this.earth.now = this.now
+    if (this.earth.volcanoes.length) updateVolcanoes(this, previous)
     if (!this.nuke && this.now >= this.nukeReady) this.nuke = hideNuke(this)
     for (const b of this.bodies.values()) {
       if (b.pieces && b.until <= this.now) {

@@ -1,6 +1,7 @@
 import { clamp, forward, add, rayBox, type Point, type Box } from './math.ts'
 import { panelPose, type Topple } from './fall.ts'
 import { tunnel } from './subway.ts'
+import { ERUPTION_MS } from './volcano.ts'
 import { nearScenery, buildings, parts, stairSteps, surface, nearby, storey, type Earth } from './map.ts'
 
 export function displayName(name: string) {
@@ -276,6 +277,7 @@ export const powerNames = {
   night: 'Nightmare',
   robot: 'Laser robot',
   winter: 'Black ice',
+  volcano: 'Volcano',
   eyes: 'Laser eyes',
 } as const
 export type PowerKind = keyof typeof powerNames
@@ -285,6 +287,7 @@ export const powerDuration: Record<PowerKind, number> = {
   night: 20_000,
   robot: 0,
   winter: 20_000,
+  volcano: ERUPTION_MS,
   eyes: 30_000,
 }
 export const DROP_LIFETIME = 60_000

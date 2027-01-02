@@ -1,4 +1,5 @@
 import { earthLift } from './earth.ts'
+import type { Volcano } from './volcano.ts'
 import { cloudPart } from './sky.ts'
 import {
   ballHolding,
@@ -119,6 +120,7 @@ export type Packet = {
   broken?: number[]
   restored?: number[]
   earth?: number[]
+  volcanoes?: Volcano[]
   water?: number[]
   transit?: number[]
   bridges?: [id: number, until: number, x: number, z: number][]
@@ -132,6 +134,7 @@ export class Encoder {
   removed = new Set<number>()
   cloudKey = ''
   drops = ''
+  volcanoes = ''
   wasFalling = false
   transitRevision = -1
   snapshot(sim: Simulation, full: boolean): Packet {
@@ -156,6 +159,11 @@ export class Encoder {
     const drops = JSON.stringify(sim.drops)
     if (full || drops !== this.drops) packet.drops = sim.drops.map((d) => ({ ...d }))
     this.drops = drops
+    // The cone, streams and ballistic arcs all advance on room time. Only
+    // send changes to the list of eruptions or flying balls.
+    const volcanoes = JSON.stringify(sim.earth.volcanoes)
+    if (full || volcanoes !== this.volcanoes) packet.volcanoes = structuredClone(sim.earth.volcanoes)
+    this.volcanoes = volcanoes
     if (sim.powers.length)
       packet.powers = sim.powers.map(({ kind, owner, target, until, robot, beam }) => ({
         kind,
@@ -318,8 +326,12 @@ export function decode(s: SceneState, packet: Packet) {
   if (packet.layout || s.earthRiseAt !== packet.earthRiseAt) {
     const old = s.earth
     s.earth = new Earth()
-    if (!packet.layout) s.earth.transit = old.transit
+    if (!packet.layout) {
+      s.earth.transit = old.transit
+      s.earth.volcanoes = old.volcanoes
+    }
   }
+  if (packet.volcanoes) s.earth.volcanoes = packet.volcanoes
   if (packet.transit) {
     const { transit } = s.earth
     transit.broken.clear()

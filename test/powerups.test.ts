@@ -1,4 +1,13 @@
-import { Earth } from '../src/shared/earth.ts'
+import { Earth, EARTH_RISE_MS, EARTH_LIFT_MS } from '../src/shared/earth.ts'
+import {
+  BASE,
+  ballPosition,
+  inFlow,
+  profile,
+  streamAngle,
+  streamReach,
+  volcanoShake,
+} from '../src/shared/volcano.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { powerNotice } from '../src/ui/context.ts'
@@ -55,7 +64,7 @@ function arena() {
   return { s, owner, target, collect, scene, sync }
 }
 
-test('each pedestrian rolls once, all five drops are reachable, and lone players leave the token intact', () => {
+test('each pedestrian rolls once, all six drops are reachable, and lone players leave the token intact', () => {
   const { s, owner, target, scene, sync } = arena()
   s.leave(target.id)
   function kill(roll: number, choice: number) {
@@ -67,20 +76,20 @@ test('each pedestrian rolls once, all five drops are reachable, and lone players
   }
   kill(0.15, 0)
   assert.equal(s.drops.length, 0)
-  for (let i = 0; i < 5; i++) kill(0.14999, (i + 0.5) / 5)
+  for (let i = 0; i < 6; i++) kill(0.14999, (i + 0.5) / 6)
   updatePowers(s, STEP)
   sync(true)
   assert.deepEqual(
     scene.drops?.map((d) => d.kind),
-    ['mob', 'freeze', 'night', 'robot', 'winter'],
+    ['mob', 'freeze', 'night', 'robot', 'winter', 'volcano'],
   )
   assert.equal(sync().drops, undefined)
   s.now += 30000
   s.restore()
   sync()
-  assert.equal(scene.drops?.length, 5)
+  assert.equal(scene.drops?.length, 6)
   for (let i = 0; i < 24; i++) kill(0, 0)
-  assert.equal(s.drops.length, 29)
+  assert.equal(s.drops.length, 30)
   const saved = s.save()
   const reload = new Simulation(s.now + 29_999, saved)
   assert.deepEqual(reload.drops, s.drops)
@@ -92,6 +101,156 @@ test('each pedestrian rolls once, all five drops are reachable, and lone players
   s.restore()
   assert.deepEqual(sync().drops, [])
   assert.equal(sync().drops, undefined)
+})
+
+test('Volcano chooses a random living rival and crushes the original footprint while rising', () => {
+  const { s, owner, target, scene, sync } = arena()
+  const far = s.bodies.get(s.join('Far'))!
+  const dead = s.bodies.get(s.join('Dead'))!
+  const { x, z } = buildings[0]
+  Object.assign(far, { x, z, y: 0.94 })
+  Object.assign(dead, { hp: 0, until: s.now + 30_000 })
+  Object.assign(owner, { x: -106, z: 40 })
+  Object.assign(target, { x: -100, z: 40 })
+  s.rng = () => 0.99
+  s.drops.push({ ...position(owner), kind: 'volcano', until: s.now + 60_000 })
+  updatePowers(s, STEP)
+  const power = powerOn(s, far.id, 'volcano')!
+  assert.equal(powerNotice(s, owner, power), 'Volcano → Far')
+  assert.equal(power.until, s.now + 60_000)
+  sync(true)
+  const [v] = scene.earth.volcanoes
+  assert.ok(volcanoShake(v, far.id, s.now) > 0)
+  assert.equal(volcanoShake(v, owner.id, s.now), 0)
+  assert.equal(volcanoShake(v, target.id, s.now), 0)
+  const tank = s.create('tank', x + 8, 1.35, z, 3.5, 2.7, 6)
+  const pad = s.create('pad', x, 0.21, z + 11, 2.8, 0.42, 2.8)
+  const high = s.create('car', x, 85, z, 2, 1.48, 4)
+  far.x += 2
+  s.now = v.start + 3500
+  s.restore()
+  sync()
+  assert.equal(ground(x, z, scene.earth), profile(0) / 2)
+  assert.ok(buildingParts[0].every((p) => scene.removed.has(p.id)))
+  assert.equal(far.hp, 0)
+  assert.equal(owner.kills, 1)
+  assert.equal(target.hp, 100)
+  assert.ok(!s.bodies.has(tank.id) && !s.bodies.has(pad.id) && s.bodies.has(high.id))
+  assert.ok(s.replacements.some((b) => b.id === tank.id))
+  s.now = v.start + 6000
+  s.restore()
+  assert.equal(sync().volcanoes, undefined)
+  assert.equal(ground(x, z, scene.earth), profile(0))
+  assert.equal(volcanoShake(v, far.id, s.now), 0)
+})
+
+test('lava advances onto the street, cools at one minute and sinks with the shared terrain reset', () => {
+  const { s, target, collect, scene, sync } = arena()
+  target.x = -106
+  const power = collect('volcano')
+  const [v] = s.earth.volcanoes
+  const r = BASE + 3
+  const a = streamAngle(0, r)
+  const x = v.x + r * Math.cos(a),
+    z = v.z + r * Math.sin(a)
+  assert.ok(!inFlow(v, x, z, v.start + 7000))
+  s.now = v.start + 12_000
+  s.restore()
+  assert.ok(inFlow(v, x, z, s.now))
+  const burn = () => s.create('pad', x, ground(x, z, s.earth) + 0.21, z, 2.8, 0.42, 2.8)
+  const hot = burn()
+  s.restore()
+  assert.ok(!s.bodies.has(hot.id))
+  sync(true)
+  assert.ok(scene.earth.volcanoes[0].balls.length)
+  s.now = power.until
+  const cold = burn()
+  s.restore()
+  sync()
+  assert.equal(streamReach(v, 0, s.now), 0)
+  assert.equal(s.bodies.get(cold.id), cold)
+  assert.equal(scene.earth.volcanoes[0].balls.length, 0)
+  assert.ok(!powerOn(scene, target.id, 'volcano'))
+  const saved = s.save()
+  const dormant = new Simulation(s.now + 90_000, saved)
+  assert.equal(ground(v.x, v.z, dormant.earth), profile(0))
+  assert.ok(dormant.removed.size > 0)
+  s.now = s.earthRiseAt - EARTH_LIFT_MS / 2
+  s.restore()
+  sync()
+  assert.equal(ground(v.x, v.z, scene.earth), profile(0) / 2)
+  s.now = s.earthRiseAt
+  s.restore()
+  assert.deepEqual(sync().volcanoes, [])
+  assert.equal(ground(v.x, v.z, scene.earth), 0)
+  assert.equal(new Simulation(s.now + 1, saved).earth.volcanoes.length, 0)
+})
+
+test('a lava ball can destroy a tank midair and its next launch has an independent delay', () => {
+  const { s, target, collect, sync, scene } = arena()
+  target.x = -106
+  s.rng = () => 0
+  collect('volcano')
+  const [v] = s.earth.volcanoes
+  s.now = v.nextShot
+  s.restore()
+  const [ball] = v.balls
+  assert.ok(ball.vy > 0)
+  sync(true)
+  assert.deepEqual(scene.earth.volcanoes[0].balls, [ball])
+  const at = ballPosition(v, ball, s.now + 300)
+  const tank = s.create('tank', at.x, at.y, at.z, 3.5, 2.7, 6)
+  const delay = v.nextShot - s.now
+  s.now += 350
+  s.restore()
+  sync()
+  assert.ok(!s.bodies.has(tank.id))
+  assert.equal(scene.earth.volcanoes[0].balls.length, 0)
+  s.rng = () => 0.8
+  s.now = v.nextShot
+  s.restore()
+  assert.equal(v.balls.length, 1)
+  assert.ok(v.nextShot - s.now > delay)
+})
+
+test('the last ball lands and cuts a crater after the vent has stopped firing', () => {
+  const { s, target, collect, sync, scene } = arena()
+  target.x = -106
+  const power = collect('volcano')
+  const [v] = s.earth.volcanoes
+  s.now = power.until - 100
+  s.restore()
+  // Send the final shot north along the middle of the street, clear of roofs.
+  Object.assign(v.balls[0], { vx: 0, vy: 21, vz: -15 })
+  sync(true)
+  s.now = power.until + 4000
+  s.restore()
+  sync()
+  assert.equal(scene.earth.volcanoes[0].balls.length, 0)
+  assert.ok(ground(-106, -15, scene.earth) < -1)
+})
+
+test('an active volcano survives a ground reset, a room reload and both players leaving', () => {
+  const { s, owner, target, collect, sync, scene } = arena()
+  target.x = -106
+  s.earthRiseAt = s.now + 15_000
+  s.dig({ x: 0, y: 0, z: 40 }, 4, owner.id)
+  collect('volcano')
+  const [v] = s.earth.volcanoes
+  assert.equal(v.resetAt, s.earthRiseAt + EARTH_RISE_MS)
+  s.leave(target.id)
+  s.leave(owner.id)
+  s.now = s.earthRiseAt - 1000
+  s.restore()
+  sync(true)
+  s.now = s.earthRiseAt
+  s.restore()
+  sync()
+  assert.equal(scene.earth.columns.size, 0)
+  assert.equal(ground(v.x, v.z, scene.earth), profile(0))
+  const reload = new Simulation(s.now + 1, s.save())
+  assert.equal(reload.earth.volcanoes[0].resetAt, reload.earthRiseAt)
+  assert.ok(streamReach(reload.earth.volcanoes[0], 0, reload.now) > BASE)
 })
 
 test('the closest living opponent gets winter, keeps sliding, then regains normal grip', () => {
