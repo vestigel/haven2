@@ -16,7 +16,7 @@ import { alertWitnesses, walk, routes, pedestrianCount, pedestrianSpawn } from '
 import { airborne, flyNet } from './net.ts'
 import { flyDrone } from './drones.ts'
 import { bounceOntoRoof, moveTrain, carSpacing } from './train.ts'
-import { destroyBall, rollBall } from './gravity.ts'
+import { destroyBall, rollBalls } from './gravity.ts'
 import { finishGrappleStep, landGrapple, moveGrapple, releaseGrapple } from './grapple.ts'
 import { grind, grindStarts, grindTarget, resolveGrinds } from './grind.ts'
 import { armedBombs, hold, release, detachHeld, updateWeapon } from './weapons.ts'
@@ -1245,7 +1245,8 @@ export class Simulation implements SceneState {
         }
       }
     if (starts) resolveGrinds(this, starts, dt)
-    for (const b of contacts) if (b.pieces?.length && !b.holder) rollBall(this, b, dt, contacts)
+    const balls = contacts.filter((b) => b.pieces?.length)
+    if (balls.length) rollBalls(this, balls, dt, contacts)
     this.resolveSupport()
     // Resolve mounts after all hosts have moved, even for a later-joining player.
     for (const b of this.bodies.values()) {

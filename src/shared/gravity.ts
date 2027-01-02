@@ -1,7 +1,7 @@
 import { panelPose } from './fall.ts'
-import { buildings, nearby, parts, surface, type Part } from './map.ts'
-import { add, forward, position, rayBox, touchesSphere, type Point } from './math.ts'
-import { contain, impulse } from './physics.ts'
+import { bridges, buildings, nearby, parts, surface, type Part } from './map.ts'
+import { add, dist, forward, mix, position, rayBox, touchesSphere, type Point } from './math.ts'
+import { contain, GRAVITY, impulse, tunnelContact, velocity } from './physics.ts'
 import { hitbox, isVehicle, type Body, type SceneState } from './state.ts'
 import { derail } from './train.ts'
 import type { Simulation } from './simulation.ts'
@@ -134,12 +134,17 @@ export function aimBall(sim: Simulation, ball: Body, p: Body, dt: number) {
   arrangePieces(sim, ball)
 }
 
+function removeBall(sim: Simulation, ball: Body) {
+  if (!sim.bodies.delete(ball.id)) return false
+  const holder = sim.bodies.get(ball.holder)
+  if (holder?.held === ball.id) holder.held = 0
+  return true
+}
+
 // Remove cargo directly. Ejecting each member creates a pile of overlapping
 // colliders and repeatedly searches and resizes the same shrinking array.
 export function destroyBall(sim: Simulation, ball: Body) {
-  if (!sim.bodies.delete(ball.id)) return
-  const holder = sim.bodies.get(ball.holder)
-  if (holder?.held === ball.id) holder.held = 0
+  if (!removeBall(sim, ball)) return
   for (const id of ball.pieces!) {
     const piece = sim.bodies.get(id)
     if (!piece || piece.holder !== ball.id) continue
@@ -176,10 +181,33 @@ export function releaseBall(sim: Simulation, ball: Body, launch: boolean) {
   sim.fx('launch', ball, 1, undefined, 'swish')
 }
 
+// Each piece contributes the same mass and volume. Transfer the cargo in
+// place so respawn timers and attachments survive, without triggering dust.
+function mergeBalls(sim: Simulation, ball: Body, balls: readonly Body[]) {
+  for (const other of balls) {
+    if (other === ball || !other.pieces?.length || (ball.holder && !other.holder)) continue
+    if (dist(ball, other) > (ball.w + other.w) / 2 || !removeBall(sim, other)) continue
+    const share = other.pieces.length / (ball.pieces!.length + other.pieces.length)
+    if (!ball.holder) {
+      for (const key of ['x', 'z', 'vx', 'vy', 'vz'] as const) ball[key] = mix(ball[key], other[key], share)
+      ball.y = mix(ball.y, other.y - (other.h - ball.h) / 2, share)
+      if (velocity(ball)) ball.yaw = Math.atan2(ball.vx, -ball.vz)
+    }
+    for (const id of other.pieces) {
+      sim.bodies.get(id)!.holder = ball.id
+      ball.pieces!.push(id)
+    }
+    other.pieces.length = 0
+    resize(ball)
+    contain(ball)
+  }
+}
+
 function impact(sim: Simulation, ball: Body, contacts?: readonly Body[]) {
   const r = ball.w / 2
   for (const hit of sim.earth.transit.targets(ball.x, ball.z, r))
-    if (touchesSphere(ball, hit)) sim.breakTransit(hit, ball.owner, ball)
+    if (hit.id < 0 && !bridges.some((b) => b.rail && b.id === hit.id) && touchesSphere(ball, hit))
+      sim.breakTransit(hit, ball.owner, ball)
   for (const part of nearby(ball.x, ball.z, r, ball.y, r)) {
     if (sim.removed.has(part.id) || !touchesSphere(ball, part)) continue
     attach(ball, pullPart(sim, part, ball.owner))
@@ -207,26 +235,44 @@ function impact(sim: Simulation, ball: Body, contacts?: readonly Body[]) {
   }
 }
 
-export function rollBall(sim: Simulation, ball: Body, dt: number, contacts?: readonly Body[]) {
-  const steps = Math.max(1, Math.ceil((speed * dt) / 0.8))
-  const slice = dt / steps
-  impact(sim, ball, contacts)
-  for (let i = 0; i < steps && ball.pieces!.length; i++) {
-    ball.x += ball.vx * slice
-    ball.z += ball.vz * slice
-    const r = ball.w / 2
-    const floor = surface(ball.x, ball.z, sim.earth, ball.y) + r
-    ball.vy -= 19 * slice
-    ball.y += ball.vy * slice
-    ball.grounded = ball.y <= floor || (ball.grounded && ball.y - floor < 0.5)
-    if (ball.grounded) {
-      ball.y = floor
-      ball.vy = 0
-    }
-    ball.pitch -= (speed * slice) / r
-    impact(sim, ball, contacts)
-    // A pickup can push the enlarged footprint over the edge on this same slice.
-    contain(ball)
+function moveBall(sim: Simulation, ball: Body, dt: number) {
+  const previous = position(ball)
+  ball.x += ball.vx * dt
+  ball.z += ball.vz * dt
+  const r = ball.w / 2
+  const space = tunnelContact(ball, sim, previous, ball.grounded)
+  const floor = (space?.floor ?? surface(ball.x, ball.z, sim.earth, ball.y)) + r
+  ball.vy -= GRAVITY * dt
+  ball.y += ball.vy * dt
+  if (space && ball.y + r > space.ceiling) {
+    ball.y = space.ceiling - r
+    ball.vy = Math.min(0, ball.vy)
   }
-  arrangePieces(sim, ball)
+  ball.grounded = ball.y <= floor || (!space && ball.grounded && ball.y - floor < 0.5)
+  if (ball.grounded) {
+    ball.y = floor
+    ball.vy = 0
+  }
+  ball.pitch -= (velocity(ball) * dt) / r
+}
+
+// Advance all spheres to the same instant before testing for contact. A
+// second ball rolling alongside the first should never hit its old position.
+export function rollBalls(sim: Simulation, balls: readonly Body[], dt: number, contacts?: readonly Body[]) {
+  if (balls.length === 1 && balls[0].holder) return
+  let fastest = speed
+  for (const ball of balls) fastest = Math.max(fastest, velocity(ball), Math.abs(ball.vy))
+  const steps = Math.max(1, Math.ceil((fastest * dt) / 0.8))
+  for (let i = 0; i <= steps; i++) {
+    if (i) for (const b of balls) if (b.pieces!.length && !b.holder) moveBall(sim, b, dt / steps)
+    for (const b of balls) {
+      if (!b.pieces!.length || (i && b.holder)) continue
+      mergeBalls(sim, b, balls)
+      if (b.holder) continue
+      impact(sim, b, contacts)
+      // A pickup can push the enlarged footprint over the edge on this same slice.
+      contain(b)
+    }
+  }
+  for (const b of balls) if (b.pieces!.length) arrangePieces(sim, b)
 }

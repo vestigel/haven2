@@ -31,7 +31,7 @@ import { Resolution } from '../src/render/resolution.ts'
 import { architecture, partModel } from '../src/render/architecture.ts'
 import { railPose, railOffset } from '../src/shared/railway.ts'
 import { sectionLength } from '../src/shared/transit.ts'
-import { distantTile, rail } from '../src/render/landscape.ts'
+import { distantTile, rail, scenery } from '../src/render/landscape.ts'
 import { drawDistance } from '../src/render/traffic.ts'
 import { gravityField } from '../src/render/gravity.ts'
 import { Simulation } from '../src/shared/simulation.ts'
@@ -151,6 +151,30 @@ test('tunnel faces point into the opening and shared walls disappear', () => {
   assert.equal(ground(1, 41, earth), -7.5)
   const across = new Raycaster(new Vector3(7, -12, 41), new Vector3(-1, 0, 0))
   assert.equal(across.intersectObject(shaft)[0].point.x, 4)
+})
+
+test('only cuts reaching the surface destroy bushes, and Earth Rise restores them', () => {
+  const scene = new Scene()
+  const { updateBushes } = scenery(scene)
+  const bushes = scene.children.find((m) => m instanceof InstancedMesh)!
+  const original = bushes.instanceMatrix.array.slice()
+  const count = bushes.count
+  const x = original[12],
+    z = original[14]
+  const earth = new Earth()
+  assert.ok(earth.dig({ x, y: -10, z }, 4))
+  updateBushes(earth)
+  assert.equal(bushes.count, count)
+  assert.ok(earth.dig({ x, y: 0, z }, 8))
+  updateBushes(earth)
+  assert.ok(bushes.count > 0 && bushes.count < count)
+  for (let i = 0; i < bushes.count; i++) {
+    const poses = bushes.instanceMatrix.array
+    assert.equal(ground(poses[i * 16 + 12], poses[i * 16 + 14], earth), 0)
+  }
+  updateBushes(new Earth())
+  assert.equal(bushes.count, count)
+  assert.deepEqual(bushes.instanceMatrix.array, original)
 })
 
 test('distant terrain keeps all edge vertices and covers the whole tile with fewer triangles', () => {

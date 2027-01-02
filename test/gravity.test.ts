@@ -1,10 +1,10 @@
 import { Earth } from '../src/shared/earth.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LAUNCH_PIECES, gather, pullPart, rollBall } from '../src/shared/gravity.ts'
+import { LAUNCH_PIECES, gather, pullPart, rollBalls } from '../src/shared/gravity.ts'
 import { Simulation } from '../src/shared/simulation.ts'
 import { idle, RESPAWN, STEP, type SceneState } from '../src/shared/state.ts'
-import { bounds, ground, parts, storey } from '../src/shared/map.ts'
+import { bounds, bridges, ground, parts, storey } from '../src/shared/map.ts'
 import { dist } from '../src/shared/math.ts'
 import { shoot } from '../src/shared/weapons.ts'
 import { Group } from 'three'
@@ -124,14 +124,14 @@ test('a rolling ball collects real scenery, crushes pedestrians and derails a ca
   fire(false)
   const width = ball.w
   const npc = s.create('npc', ball.x, 0.87, ball.z - 3, 0.68, 1.74, 0.68)
-  rollBall(s, ball, STEP)
+  rollBalls(s, [ball], STEP)
   assert.equal(npc.hp, 0)
   assert.equal(npc.holder, ball.id)
   assert.ok(ball.w > width)
   for (const kind of ['pine', 'palm', 'wall']) {
     const part = parts.find((q) => q.kind === kind && !q.level)!
     Object.assign(ball, { x: part.x, y: part.y, z: part.z + 1 })
-    rollBall(s, ball, STEP)
+    rollBalls(s, [ball], STEP)
     assert.ok(s.removed.has(part.id), kind)
     assert.ok(
       ball.pieces!.some((id) => s.bodies.get(id)!.source === part.id),
@@ -140,11 +140,44 @@ test('a rolling ball collects real scenery, crushes pedestrians and derails a ca
   }
   const car = s.train[1]
   Object.assign(ball, { x: car.x, y: car.y, z: car.z + 1 })
-  rollBall(s, ball, STEP)
+  rollBalls(s, [ball], STEP)
   assert.ok(s.derailed > s.now)
+  assert.ok(!s.earth.transit.gap(s.distance))
   assert.equal(s.effects.filter((e) => e.type === 'derail').length, 1)
   assert.equal(s.stats.get(ball.owner)!.trains, 1)
   assert.ok(s.bodies.has(ball.id))
+})
+
+test('balls leave the track and its rail bridges intact but can still break road bridges', () => {
+  const { s, fire, charge } = setup()
+  const ball = charge()
+  fire(false)
+  for (const { x, z, rail, id } of bridges) {
+    Object.assign(ball, { x, z, y: ball.h / 2 })
+    rollBalls(s, [ball], STEP)
+    assert.equal(s.earth.transit.broken.has(id), !rail)
+  }
+  assert.ok([...s.earth.transit.broken.keys()].every((id) => id < 0))
+})
+
+test('a fast ball clears a small cut but falls and stops inside a wide crater until Earth Rise', () => {
+  const { s, fire, charge, ticks } = setup()
+  const ball = charge()
+  fire(false)
+  s.dig({ x: ball.x, y: 0, z: -174 }, 2, ball.owner)
+  s.dig({ x: ball.x, y: 0, z: -210 }, 20, ball.owner)
+  ticks(15)
+  assert.ok(ball.z < -176 && ball.vz < -45)
+  ticks(60)
+  assert.ok(ball.grounded && ball.y < 0 && Math.abs(ball.z + 210) < 20)
+  assert.equal(Math.abs(ball.vz), 0)
+  const { z, pitch } = ball
+  ticks(30)
+  assert.equal(ball.z, z)
+  assert.equal(ball.pitch, pitch)
+  s.earthRiseAt = s.now
+  s.restore()
+  assert.equal(ball.y, ball.h / 2)
 })
 
 test('rifle hits and explosions preserve cargo and its replicated size and count', () => {
@@ -231,7 +264,7 @@ test('a large ball expires one minute from formation with no loose cargo on relo
   assert.ok(deadline > s.now + 58_000 && deadline < s.now + 60_000)
   fire(false)
   for (let i = 0; i < 1000; i++) s.create('pad', ball.x, ball.y, ball.z, 1, 1, 1)
-  rollBall(s, ball, STEP)
+  rollBalls(s, [ball], STEP)
   const ids = new Set(ball.pieces!)
   assert.ok(ids.size >= LAUNCH_PIECES + 1000)
   assert.ok(ball.w > 3 * storey)
@@ -273,7 +306,7 @@ test('a ball wider than three storeys keeps gathering vehicles, loose blocks and
   const ball = charge()
   fire(false)
   for (let i = 0; i < 80; i++) s.create('pad', ball.x, ball.y, ball.z, 1, 1, 1)
-  rollBall(s, ball, STEP)
+  rollBalls(s, [ball], STEP)
   const cargo = ball.pieces!.slice()
   const width = ball.w
   assert.ok(width > 3 * storey)
@@ -284,13 +317,13 @@ test('a ball wider than three storeys keeps gathering vehicles, loose blocks and
     0,
   )
   Object.assign(crate, { x: ball.x, y: ball.y, z: ball.z })
-  rollBall(s, ball, STEP)
+  rollBalls(s, [ball], STEP)
   assert.equal(car.holder, ball.id)
   assert.equal(crate.holder, ball.id)
   assert.ok(ball.w > width)
   const wall = parts.find((q) => q.kind === 'wall' && !q.level)!
   Object.assign(ball, { x: wall.x, y: wall.y, z: wall.z })
-  rollBall(s, ball, STEP)
+  rollBalls(s, [ball], STEP)
   assert.ok(s.removed.has(wall.id))
   assert.ok(ball.pieces!.some((id) => s.bodies.get(id)?.source === wall.id))
   assert.deepEqual(ball.pieces!.slice(0, cargo.length), cargo)
@@ -315,13 +348,13 @@ test('rails mirror the angle and remaining travel, including both axes at corner
   const margin = ball.w / 2 + 0.18
   const north = bounds.north + margin
   Object.assign(ball, { z: north + 0.1, vx: 28.8, vz: -38.4 })
-  rollBall(s, ball, 0.01)
+  rollBalls(s, [ball], 0.01)
   assert.ok(Math.abs(ball.z - north - 0.284) < 1e-6)
   assert.equal(ball.vx, 28.8)
   assert.equal(ball.vz, 38.4)
   assert.equal(ball.yaw, Math.atan2(28.8, -38.4))
   Object.assign(ball, { x: bounds.east - margin - 0.1, z: bounds.south - margin - 0.1 })
-  rollBall(s, ball, 0.01)
+  rollBalls(s, [ball], 0.01)
   assert.equal(ball.vx, -28.8)
   assert.equal(ball.vz, -38.4)
   assert.equal(ball.pieces!.length, LAUNCH_PIECES)
@@ -363,7 +396,7 @@ test('a blast leaves collected wall panels attached', () => {
   fire(false)
   const wall = parts.find((q) => q.kind === 'wall' && !q.level)!
   Object.assign(ball, { x: wall.x, y: wall.y, z: wall.z })
-  rollBall(s, ball, STEP)
+  rollBalls(s, [ball], STEP)
   const panel = ball.pieces!.at(-1)!
   assert.equal(s.bodies.get(panel)?.kind, 'block')
   s.explode({ x: ball.x, y: ball.y, z: ball.z }, 10, p.id)
@@ -406,7 +439,7 @@ test('a sustained sweep gathers a car, pedestrian, palm and wall into the same s
   }
 })
 
-test('two rolling balls claim a shared pickup only once and clients see its respawn', () => {
+function pair() {
   const { s, charge, fire, ticks } = setup()
   const first = charge()
   fire(false)
@@ -418,6 +451,39 @@ test('two rolling balls claim a shared pickup only once and clients see its resp
     pad.holder = other.id
     other.pieces.push(pad.id)
   }
+  return { s, first, other, ticks }
+}
+
+test('balls moving together stay separate until their spherical surfaces meet', () => {
+  const { s, first: a, other: b, ticks } = pair()
+  b.z -= a.w + 0.2
+  b.vz = a.vz
+  b.vy = a.vy
+  ticks(2)
+  assert.ok(s.bodies.has(b.id))
+  b.vz = -a.vz
+  ticks(1)
+  assert.ok(!s.bodies.has(b.id))
+  assert.equal(a.pieces!.length, LAUNCH_PIECES * 2)
+})
+
+test('a rolling ball absorbs a held charge without leaving the player holding an absent ball', () => {
+  const { s, first, other } = pair()
+  const holder = s.bodies.get(s.join('Builder'))!
+  other.holder = holder.id
+  holder.held = other.id
+  rollBalls(s, [other, first], STEP)
+  assert.equal(holder.held, 0)
+  assert.equal(first.holder, 0)
+  assert.ok(!s.bodies.has(other.id))
+  assert.equal(first.pieces!.length, 2 * LAUNCH_PIECES)
+})
+
+test('colliding balls merge all cargo once and clients see the larger ball and subsequent respawn', () => {
+  const { s, first, other, ticks } = pair()
+  const ids = [...first.pieces!, ...other.pieces!]
+  const width = first.w
+  other.vz = -first.vz
   const car = s.create('car', first.x, 0.74, first.z, 2, 1.48, 4.45)
   const encoder = new Encoder()
   const view: SceneState = { bodies: new Map(), earth: new Earth(), removed: new Map() }
@@ -429,14 +495,21 @@ test('two rolling balls claim a shared pickup only once and clients see its resp
   decode(view, delta)
   assert.ok(!view.bodies.has(car.id))
   assert.equal(car.holder, first.id)
-  assert.equal(view.bodies.get(first.id)?.pieceCount, LAUNCH_PIECES + 1)
-  assert.equal(view.bodies.get(other.id)?.pieceCount, LAUNCH_PIECES)
+  assert.equal(first.vz, 0)
+  assert.ok(first.w > width)
+  assert.equal(first.w, 2.6 * Math.cbrt(ids.length + 1))
+  assert.deepEqual(first.pieces, [...ids, car.id])
+  for (const id of ids) assert.equal(s.bodies.get(id)?.holder, first.id)
+  assert.ok(!s.bodies.has(other.id) && !view.bodies.has(other.id))
+  assert.equal(s.clouds.length, 0)
+  assert.equal(view.bodies.get(first.id)?.pieceCount, ids.length + 1)
+  assert.ok(view.bodies.get(first.id)!.w > width)
   assert.ok(!encoder.snapshot(s, false).gone.includes(car.id))
   s.now = car.until
   s.restore()
   decode(view, encoder.snapshot(s, false))
   assert.equal(view.bodies.get(car.id)?.holder, 0)
-  assert.equal(view.bodies.get(first.id)?.pieceCount, LAUNCH_PIECES)
+  assert.equal(view.bodies.get(first.id)?.pieceCount, ids.length)
 })
 
 test('damage updates send only changed parts and late joins see all missing parts', () => {

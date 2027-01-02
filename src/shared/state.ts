@@ -77,6 +77,7 @@ export const BREATH_MS = 15_000
 export const STEP = 1 / 30
 export const MOVE_SCALE = 1.5
 export const TRAIN_SPEED = 8
+export const TRAIN_AXLE = 4.3
 export const GRIND_SPEED = 42
 export const ROOM = 'ocean'
 export const ROOM_PATH = '/room/' + ROOM

@@ -1,18 +1,17 @@
 import type { Simulation } from './simulation.ts'
 import { clamp, add, angle, facing, forward, overlap, position } from './math.ts'
 import { parts, ground, inTunnel, loop, nearby, railPose, railSamples, stationDistance } from './map.ts'
-import { hitbox, restrained, DERAIL_MS, TRAIN_SPEED, type Body } from './state.ts'
+import { hitbox, restrained, DERAIL_MS, TRAIN_AXLE, TRAIN_SPEED, type Body } from './state.ts'
 import { integrate, impulse } from './physics.ts'
 import { clearingTrack } from './grind.ts'
 
 export const carSpacing = 12.1
 // Sweep from the last axle through the engine's leading wheels. Keep the
 // distance continuous here so a step across the loop seam can't skip a gap.
-const axle = 4.3
 function gap(sim: Simulation, distance: number, advance = 0) {
   return sim.earth.transit.gap(
-    distance - (sim.train.length - 1) * carSpacing - axle,
-    distance + axle + advance,
+    distance - (sim.train.length - 1) * carSpacing - TRAIN_AXLE,
+    distance + TRAIN_AXLE + advance,
   )
 }
 // Compare wheel height too, or a train on the street could snap into the subway.
@@ -60,8 +59,12 @@ export function derail(sim: Simulation, carriage: Body, owner: number) {
   sim.record(owner, 'trains')
   sim.stationUntil = 0
   sim.derailed = sim.now + DERAIL_MS
-  sim.train[0].yaw += 0.56
+  if (!sim.thrownTrain) sim.train[0].yaw += 0.56
   sim.fx('derail', carriage)
+}
+
+function enclosed(sim: Simulation) {
+  return sim.train.some((car) => inTunnel(car.x, car.z) && car.y < 0)
 }
 
 export function moveTrain(sim: Simulation, dt: number) {
@@ -92,11 +95,20 @@ export function moveTrain(sim: Simulation, dt: number) {
     // Brake on approach, dwell for boarding, then accelerate out of the station.
     const approach = remaining > 0 ? Math.sqrt(4 * remaining) : TRAIN_SPEED
     const departure = sim.stationUntil ? Math.max(0, (2 * (sim.now - sim.stationUntil)) / 1000) : TRAIN_SPEED
-    const travel = dt * Math.min(TRAIN_SPEED, approach, departure)
+    const speed = Math.min(TRAIN_SPEED, approach, departure)
+    const travel = dt * speed
     const stop = remaining > 0 && travel >= remaining
     const damage = gap(sim, sim.distance, stop ? remaining : travel)
-    if (damage) derail(sim, engine, damage.owner)
-    else if (stop) {
+    if (damage) {
+      sim.thrownTrain = !enclosed(sim)
+      derail(sim, engine, damage.owner)
+      // The first tick after spawning or rejoining may have no velocity yet.
+      for (const car of sim.train) {
+        const dir = forward(car.yaw)
+        car.vx = dir.x * speed
+        car.vz = dir.z * speed
+      }
+    } else if (stop) {
       sim.distance = stationDistance
       sim.stationUntil = sim.now + 10000
     } else sim.distance = (sim.distance + travel) % loop
@@ -106,16 +118,29 @@ export function moveTrain(sim: Simulation, dt: number) {
   for (const car of sim.train) car.owner = owner?.id ?? 0
   // A derailment in the enclosed section can rock the cars, but the lining
   // keeps them below the streets until service resumes.
-  const enclosed = sim.derailed && sim.train.some((car) => inTunnel(car.x, car.z) && car.y < 0)
+  const underground = sim.derailed && !sim.thrownTrain && enclosed(sim)
+  // If an already derailed carriage reaches a cut, let each car coast
+  // independently. Scripted links would drag a caught car up the far wall.
+  if (sim.derailed && !underground && !sim.thrownTrain && sim.earth.columns.size) {
+    for (const car of sim.train) {
+      const { w, d } = hitbox(car)
+      if (sim.earth.lowest(car.x, car.z, w, d, 0) < 0) {
+        sim.thrownTrain = true
+        // The scripted launch can change height by 18 m in one tick.
+        for (const b of sim.train) b.vy = Math.min(0, b.vy)
+        break
+      }
+    }
+  }
   for (const b of sim.train) {
     const prev = position(b)
     if (sim.thrownTrain) {
       integrate(b, sim, dt, (id) => id >= 0 && sim.breakPart(parts[id], 'train', b.owner))
-    } else if (!sim.derailed || enclosed) {
+    } else if (!sim.derailed || underground) {
       const r = railPose(sim.distance - b.style * carSpacing, 9)
       Object.assign(b, r)
       b.y += 2
-      if (enclosed) {
+      if (underground) {
         const elapsed = DERAIL_MS / 1000 - (sim.derailed - sim.now) / 1000
         b.roll += 0.32 * Math.sin(6 * elapsed + b.style) * Math.exp(-elapsed * 0.32)
         b.z += 0.4 * Math.sin(elapsed * 1.5) * Math.exp(-elapsed * 0.25)

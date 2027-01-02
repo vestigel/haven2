@@ -23,6 +23,7 @@ import {
   hitbox,
   powerOn,
   restrained,
+  TRAIN_AXLE,
   MOVE_SCALE,
   type Body,
   type Input,
@@ -215,10 +216,20 @@ function rampFaces(
 }
 // A column can have multiple floors. Sample at the previous center height
 // for the whole substep, so jumping into a ceiling cannot select the street.
-function tunnelContact(b: Body, s: SceneState, previous: { x: number; y: number; z: number }, was: boolean) {
+export function tunnelContact(
+  b: Body,
+  s: SceneState,
+  previous: { x: number; y: number; z: number },
+  was: boolean,
+) {
   const earth = s.earth
   const feet = previous.y - b.h / 2
-  if (!earth.columns.size || feet > 0 || (previous.y < tunnel.ceiling && inTunnel(previous.x, previous.z)))
+  const coasting = b.kind === 'ball' || b.kind === 'train'
+  if (
+    !earth.columns.size ||
+    (!coasting && feet > 0) ||
+    (previous.y < tunnel.ceiling && inTunnel(previous.x, previous.z))
+  )
     return
   if (!earth.passage(previous.x, previous.z, previous.y) && !earth.passage(b.x, b.z, previous.y)) return
   const bomb = b.kind === 'bomb'
@@ -229,21 +240,39 @@ function tunnelContact(b: Body, s: SceneState, previous: { x: number; y: number;
   function space(x: number, z: number) {
     // Follow the actual triangle under the centre instead of snapping to
     // the highest two-metre cell. Still reject walls across the footprint.
-    const floor = surface(x, z, earth, previous.y)
+    let floor = surface(x, z, earth, previous.y)
     let ceiling = earth.passage(x, z, previous.y)?.ceiling ?? Infinity
     let edge = floor
-    if (!bomb) {
-      for (const u of [x - dx, x + dx])
-        for (const v of [z - dz, z + dz]) {
-          edge = Math.max(edge, surface(u, v, earth, previous.y))
-          const gap = earth.passage(u, v, previous.y)
-          if (gap) ceiling = Math.min(ceiling, gap.ceiling)
-        }
+    function probe(u: number, v: number, clearance = 0) {
+      edge = Math.max(edge, surface(u, v, earth, previous.y) - clearance)
+      const gap = earth.passage(u, v, previous.y)
+      if (gap) ceiling = Math.min(ceiling, gap.ceiling + clearance)
+    }
+    // A sphere can rest on the lip of a small hole. At 80% of the
+    // radius its underside is 40% of the radius above the lowest point.
+    if (b.kind === 'ball') {
+      const r = b.w / 2
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4
+        probe(x + Math.cos(angle) * r * 0.8, z + Math.sin(angle) * r * 0.8, r * 0.4)
+      }
+      floor = edge
+    } else if (b.kind === 'train') {
+      // Sample the axles in the carriage frame, including on bends.
+      const f = forward(b.yaw)
+      for (const along of [-TRAIN_AXLE, TRAIN_AXLE])
+        for (const side of [-b.w / 2, b.w / 2])
+          probe(x + f.x * along - f.z * side, z + f.z * along + f.x * side)
+      floor = edge
+    } else if (!bomb) {
+      for (const u of [x - dx, x + dx]) for (const v of [z - dz, z + dz]) probe(u, v)
     }
     if (previous.y < bridgeBottom && intactBridge(x, z, earth)) ceiling = Math.min(ceiling, bridgeBottom)
+    // Unpowered bodies can only climb as far as their momentum carries them.
     const step = bomb ? 0 : was ? 1.05 : 0.15
     const blocked =
       floor > feet + step ||
+      (coasting && floor - feet > (b.vx ** 2 + b.vz ** 2) / (2 * GRAVITY) + 1e-6) ||
       edge > Math.max(floor, feet) + 1.05 ||
       ceiling < Math.max(floor, feet) + b.h - 0.001
     return { floor, ceiling, blocked }
@@ -260,7 +289,16 @@ function tunnelContact(b: Body, s: SceneState, previous: { x: number; y: number;
     b.vz *= car ? -0.28 : 0
     if (bomb) stick(b)
   }
-  return space(b.x, b.z)
+  const contact = space(b.x, b.z)
+  if (coasting && contact.floor > feet) {
+    const speed2 = b.vx ** 2 + b.vz ** 2
+    if (speed2) {
+      const scale = Math.sqrt(Math.max(0, 1 - (2 * GRAVITY * (contact.floor - feet)) / speed2))
+      b.vx *= scale
+      b.vz *= scale
+    }
+  }
+  return contact
 }
 
 const strides: Partial<Record<Body['kind'], number>> = {
@@ -477,7 +515,10 @@ function integrateSlice(
     b.grounded = true
     b.vy = car && was ? clamp((floor - base) / dt, -22, 22) : landingVy
     if (!car || b.hp <= 0) {
-      const damp = b.kind === 'player' && powerOn(s, b.id, 'winter') ? 0.989 : b.stun ? 0.89 : 0.78
+      // A heavy carriage coasts beyond its leading axle after losing the rails.
+      let damp = b.stun ? 0.89 : 0.78
+      if (b.kind === 'train') damp = 0.985
+      if (b.kind === 'player' && powerOn(s, b.id, 'winter')) damp = 0.989
       b.vx *= damp ** (dt * 30)
       b.vz *= damp ** (dt * 30)
     }

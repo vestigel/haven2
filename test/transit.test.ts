@@ -40,6 +40,27 @@ test('the leading wheels reach a track end, derail once and recover on a continu
   assert.equal(s.stats.get(p.id)!.trains, 1)
 })
 
+test('a train coasts into a cut and stays there until it can rejoin intact track', () => {
+  const { s, p } = setup()
+  const engine = s.train[0]
+  const cut = railPose(s.distance + 22)
+  assert.ok(s.dig(cut, 14, p.id))
+  for (let i = 0; i < 240; i++) {
+    s.now += STEP * 1000
+    moveTrain(s, STEP)
+  }
+  assert.ok(s.derailed && engine.grounded && engine.y < -5)
+  assert.ok(Math.abs(engine.x - cut.x) < 4)
+  assert.ok(Math.hypot(engine.vx, engine.vz) < 0.001)
+  const saved = new Simulation(s.now, s.save())
+  moveTrain(saved, STEP)
+  assert.equal(saved.train[0].y, engine.y)
+  saved.now = saved.derailed
+  moveTrain(saved, STEP)
+  assert.ok(!saved.derailed && !saved.thrownTrain)
+  assert.ok(!saved.earth.transit.gap(saved.distance - 4 * carSpacing, saved.distance))
+})
+
 test('a gap across the loop seam releases a grinder and prevents reacquisition', () => {
   const { s, p } = setup()
   const d = loop - 0.6

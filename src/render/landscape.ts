@@ -448,7 +448,7 @@ export function landscape(scene: T.Scene, low: boolean) {
   m.mesh(scene, false)
   const updateRail = rail(scene)
   let transitRevision = -1
-  const clouds = scenery(scene)
+  const { clouds, updateBushes } = scenery(scene)
   let previous: Earth | undefined
   return (earth: Earth, player: Point, night = false, winter = false) => {
     ice.value = winter
@@ -462,6 +462,7 @@ export function landscape(scene: T.Scene, low: boolean) {
     }
     const changed = previous !== earth || !!earth.changed.size
     if (changed) {
+      updateBushes(earth)
       const dirty = new Set<number>()
       function mark(id: number) {
         dirty.add(
@@ -616,7 +617,7 @@ export function rail(scene: T.Scene) {
     for (const update of chunks) update(transit)
   }
 }
-function scenery(scene: T.Scene) {
+export function scenery(scene: T.Scene) {
   const rng = random(195)
   const islands = new Model()
   // Distant islands and trading port outside the playable shoreline.
@@ -672,10 +673,23 @@ function scenery(scene: T.Scene) {
       x = 14 + rng() * 8
     if (!touchesRoad(x, z, 0, 0) && !nearRail(x, z, 1)) bushes.push({ x, z, y: 0, scale: 0.5 + rng() * 0.65 })
   }
-  instances(scene, b, bushes)
+  const shrubs = instances(scene, b, bushes)
+  const roots = bushes.map(({ x, z }) => column(x, z))
+  const intact = shrubs.instanceMatrix.array.slice()
+  shrubs.computeBoundingSphere()
+  // Keep one draw call. Covered tunnels leave the roots intact, and a
+  // fresh terrain snapshot restores the original poses after Earth Rise.
+  function updateBushes(earth: Earth) {
+    shrubs.count = 0
+    for (const [i, id] of roots.entries()) {
+      if (earth.openFloor(id) !== undefined) continue
+      shrubs.instanceMatrix.array.set(intact.subarray(i * 16, i * 16 + 16), shrubs.count++ * 16)
+    }
+    shrubs.instanceMatrix.needsUpdate = true
+  }
   const clouds = new Model()
   for (const { x, y, z, r, h } of skyClouds) clouds.cyl('#fffafa', x, y, z, r, h, 0, 0, cloudSides, cloudTop)
   const cloudMesh: T.Mesh = clouds.mesh(scene, false)
   cloudMesh.material = new T.MeshBasicMaterial({ color: '#fffdf6', fog: false })
-  return cloudMesh
+  return { clouds: cloudMesh, updateBushes }
 }
